@@ -5,7 +5,7 @@ Shell LPG hatası (yol haritası S1-1) aylarca fark edilmedi çünkü hiçbir ka
 0 < fiyat < 300 kontrolü yapıyor; kilogram başına fuel oil fiyatı (38,51) bu
 aralığa rahatça giriyor ve litre başına LPG diye yazılıyordu.
 
-Bu modül tek bir kural uygular:
+Bu modül üç kural ve bir referans düzeltmesi uygular. Ana kural:
 
     Bir markanın bir yakıttaki MEDYANI, aynı yakıtta diğer markaların
     medyanından %10'dan fazla sapıyorsa -> o yakıt YAZILMAZ, critical alarm.
@@ -31,6 +31,28 @@ yönlendirdi.
 Kural kasten dar tutuldu: Shell LPG hatasında Motorin %0,3 ile tertemizdi ve
 yazılmaya devam etmeliydi. Sorun tek kolondaysa kardeşine dokunulmaz; kardeşi
 de sapıyorsa tablonun bütünü şüphelidir.
+
+Üçüncü kural SATIR İÇİ ORANdır (Aralık 2026, TotalEnergies LPG vakası):
+
+    Aynı kaynak satırında LPG, benzin fiyatının makul bir oranında
+    değilse o satırın LPG'si yazılmaz. Bant dışı satır sayısı
+    MIN_SAMPLES_FOR_GATE'e ulaşırsa sorun tek satır değil sistematiktir:
+    o markanın LPG'si bu koşuda tamamen reddedilir, mevcut fiyatlar korunur.
+
+TotalEnergies'in fiyat API'si 81 il / 955 ilçe satırının yalnızca BİRİNDE
+otogaz verdi: İstanbul MERKEZ-ANADOLU = 69,64 TL. Piyasa 45,90 TL'ydi (PO
+aynı gün 45,90-46,59). Ülke medyanı kuralı bunu göremez çünkü TEK satırdır
+(MIN_SAMPLES_FOR_GATE altında). Ama aynı satırdaki benzin 74,80 TL'ydi:
+LPG/benzin = 0,93, otogazın hiçbir zaman görmediği bir oran.
+
+Referans düzeltmesi BAĞIMSIZ GÖZLEMdir (aynı vaka): 69,64 ilk kez 11 Aralık
+2026'da yazıldı; il yedeği (db_utils._apply_province_fallback_prices) onu
+İstanbul'da fiyatı eksik istasyonlara da taşıdı ve değer 90 istasyonda durdu.
+Referans medyan istasyon satırlarını saydığı için bu "90 örnek" oldu ve
+Petrol Ofisi'nin DOĞRU LPG'sini (46,80) %32,8 sapma ile 12 Aralık'tan
+itibaren reddetti; 15 Aralık'tan sonra hiç geçemedi, ülke genelinde LPG
+haritası 90 istasyona düştü. Referans artık istasyonları değil, bağımsız
+gözlemleri (marka + il + fiyat) sayıyor.
 """
 
 from __future__ import annotations
@@ -63,6 +85,24 @@ MIN_SAMPLES_FOR_GATE = 5
 # ortasında değil, sağlam tarafa yakın seçildi: amaç sağlam veriyi korumak.
 SIBLING_SUSPICION_DEVIATION = 0.03
 
+# Satır içi LPG/benzin oranı bandı (bkz. SATIR İÇİ ORAN kuralı).
+#
+# Ölçülen gerçek oranlar (fiyat_gecmisi, Haziran-Aralık 2026, PO ve Total,
+# iki yakıtın aynı andaki istasyon fiyatları):
+#     en düşük  0,388  (Total, Ekim)
+#     en yüksek 0,742  (PO, Kasım: 52,19 / 70,30)
+#     aylık medyan Ekim 0,48 -> Kasım 0,69: benzin düşerken LPG yükseldi,
+#     oran bir ayda %44 oynadı.
+# Bozuk satır:
+#     TotalEnergies İstanbul Anadolu, Aralık 2026  69,64 / 74,80 -> 0,93
+#
+# Bant, gerçek aralığın iki yanına pay bırakır (üstte ~%15, altta ~%23).
+# Amaç yalnızca birim/kolon hatası düzeyindeki saçmalığı durdurmak; piyasa
+# bandı aşacak kadar oynarsa sistematik kural devreye girer ve sağlam veri
+# silinmez, korunur (bkz. apply_sanity_gate).
+LPG_TO_GASOLINE_MIN_RATIO = 0.30
+LPG_TO_GASOLINE_MAX_RATIO = 0.85
+
 
 _PAGE_SIZE = 1000
 
@@ -83,7 +123,9 @@ def _reference_medians(exclude_brand: str) -> dict[str, float]:
         while True:
             page = (
                 supabase.table("fiyatlar")
-                .select("yakit_tipi, fiyat, price_status, istasyonlar!inner(marka)")
+                .select(
+                    "yakit_tipi, fiyat, price_status, istasyonlar!inner(marka, il)"
+                )
                 .neq("price_status", "unknown")
                 .order("id")
                 .range(start, start + _PAGE_SIZE - 1)
@@ -99,10 +141,34 @@ def _reference_medians(exclude_brand: str) -> dict[str, float]:
         print(f"[WARN] Çapraz doğrulama referansı okunamadı: {exc}")
         return {}
 
-    by_fuel: dict[str, list[float]] = {}
+    return _medians_from_rows(rows, exclude_brand)
+
+
+def _medians_from_rows(
+    rows: Iterable[dict[str, Any]],
+    exclude_brand: str,
+) -> dict[str, float]:
+    """Referans medyanları BAĞIMSIZ kaynak satırlarından hesaplar.
+
+    `fiyatlar` istasyon başına bir satır tutar, ama bölgesel botlar bir ilçe
+    fiyatını o ilçedeki bütün istasyonlara yazar. Satırları olduğu gibi
+    saymak, tek bir kaynak değerini istasyon sayısı kadar "örnek" yapar:
+    19 Aralık 2026'da TotalEnergies'in tek bozuk LPG satırı (69,64) 90
+    istasyona yazılmıştı ve referansın TAMAMI oydu.
+
+    Anahtar (marka, il, fiyat): ilçe DEĞİL. Bölgesel yazıcı bir satırı eşleşen
+    istasyonlara, il yedeği de ilin medyanını o ilde fiyatı eksik bütün
+    istasyonlara yazar; canlı ölçümde aynı 69,64 değeri 34 farklı ilçe adı
+    altındaydı ve (marka, il, ilçe) anahtarı onu yine 34 "örnek" sayıyordu.
+    Aynı markanın aynı ildeki aynı fiyatı tek gözlemdir; MIN_SAMPLES_FOR_GATE
+    bu gözlemlere uygulanır.
+    """
+    seen: dict[str, dict[tuple[str, str, float], float]] = {}
     for row in rows:
         station = row.get("istasyonlar") or {}
-        brand = station.get("marka") if isinstance(station, dict) else None
+        if not isinstance(station, dict):
+            continue
+        brand = station.get("marka")
         if not brand or brand == exclude_brand:
             continue
         price = row.get("fiyat")
@@ -110,15 +176,132 @@ def _reference_medians(exclude_brand: str) -> dict[str, float]:
         if fuel is None or price is None:
             continue
         try:
-            by_fuel.setdefault(fuel, []).append(float(price))
+            value = float(price)
         except (TypeError, ValueError):
             continue
+        source_key = (str(brand), str(station.get("il") or ""), round(value, 2))
+        seen.setdefault(fuel, {})[source_key] = value
 
     return {
-        fuel: statistics.median(values)
-        for fuel, values in by_fuel.items()
-        if len(values) >= MIN_SAMPLES_FOR_GATE
+        fuel: statistics.median(by_source.values())
+        for fuel, by_source in seen.items()
+        if len(by_source) >= MIN_SAMPLES_FOR_GATE
     }
+
+
+def _lpg_to_gasoline_ratio(prices: dict[str, Any]) -> float | None:
+    """Aynı satırdaki LPG/benzin oranı; ikisinden biri yoksa ya da okunamıyorsa None."""
+    lpg, gasoline = prices.get("LPG"), prices.get("Kursunsuz 95")
+    if lpg is None or gasoline is None:
+        return None
+    try:
+        lpg_value, gasoline_value = float(lpg), float(gasoline)
+    except (TypeError, ValueError):
+        return None
+    return lpg_value / gasoline_value if gasoline_value > 0 else None
+
+
+def drop_implausible_lpg(
+    items: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """LPG'si aynı satırdaki benzine göre imkânsız olan satırlardan LPG'yi atar.
+
+    Döner: (öğeler, atılan satırların kısa açıklamaları).
+
+    Saf fonksiyondur: alarm açmaz, veritabanına dokunmaz. Atılan LPG'nin
+    süpürgeyle ilişkisini çağıran belirler (bkz. apply_sanity_gate).
+    Benzini olmayan satırda oran kurulamaz; o satıra dokunulmaz.
+    """
+    kept: list[dict[str, Any]] = []
+    dropped: list[str] = []
+    for item in items:
+        prices = item.get("fiyatlar") or {}
+        ratio = _lpg_to_gasoline_ratio(prices)
+        if ratio is None or (
+            LPG_TO_GASOLINE_MIN_RATIO <= ratio <= LPG_TO_GASOLINE_MAX_RATIO
+        ):
+            kept.append(item)
+            continue
+        where = " / ".join(
+            part for part in (item.get("il"), item.get("ilce")) if part
+        ) or "?"
+        dropped.append(
+            f"{where}: LPG {prices['LPG']} / benzin {prices['Kursunsuz 95']} = {ratio:.3f}"
+        )
+        # Oran kurulabildiyse satırda benzin vardır; LPG çıkınca öğe boş kalmaz.
+        kept.append({
+            **item,
+            "fiyatlar": {fuel: price for fuel, price in prices.items() if fuel != "LPG"},
+        })
+    return kept, dropped
+
+
+def _gate_lpg_ratio(
+    items: list[dict[str, Any]],
+    brand: str,
+) -> tuple[list[dict[str, Any]], bool]:
+    """SATIR İÇİ ORAN kuralını uygular, alarmı açar ya da kapatır.
+
+    Döner: (öğeler, sistematik mi). İki durum bilerek farklı ele alınır:
+
+    - Tek tük bant dışı satır (< MIN_SAMPLES_FOR_GATE): yalnızca o satırların
+      LPG'si atılır ve "reddedildi" SAYILMAZ, "raporlanmadı" sayılır. Böylece
+      yazıcının süpürgesi, daha önce yazılmış bozuk değeri (Total'de 90
+      istasyon) unknown'a çeker. Warning alarmı.
+    - Sistematik (>= MIN_SAMPLES_FOR_GATE satır): sorun tek satırda değil;
+      kolon/birim değişmiş ya da piyasa bandı aşmış olabilir. Satırları
+      "raporlanmadı" saymak, markanın BÜTÜN sağlam LPG'sini süpürgeye
+      silerdi. Bu yüzden markanın LPG'si bu koşuda tamamen çıkarılır ve
+      çağıran onu reddedilen kümeye ekler; mevcut fiyatlar korunur.
+      Critical alarm (yeni başlıkla açılır ki bildirim gitsin).
+    """
+    items, dropped = drop_implausible_lpg(items)
+    source = f"sanity_gate_lpg_orani:{brand}"
+    title_warning = f"{brand} LPG satır oranı tutarsız"
+    title_critical = f"{brand} LPG oranı sistematik olarak bant dışında"
+
+    if not dropped:
+        resolve_system_alerts(source=source)
+        return items, False
+
+    band = f"{LPG_TO_GASOLINE_MIN_RATIO:.2f}-{LPG_TO_GASOLINE_MAX_RATIO:.2f}"
+    examples = "; ".join(dropped[:3])
+    metadata = {"brand": brand, "rows": dropped[:20]}
+
+    if len(dropped) < MIN_SAMPLES_FOR_GATE:
+        message = (
+            f"{brand}: {len(dropped)} kaynak satırında LPG, aynı satırdaki benzine "
+            f"göre imkânsız (oran bandı {band}). Bu satırların LPG'si YAZILMADI. "
+            f"Eşleşen istasyonlardaki eski LPG süpürgeye bırakıldı: LPG aynı koşuda "
+            f"başka bir kuralla reddedilmediyse unknown'a çekilir. Örnek: {examples}"
+        )
+        print(f"[WARN] {message}")
+        create_system_alert(
+            severity="warning", source=source, title=title_warning,
+            message=message, metadata=metadata,
+        )
+        resolve_system_alerts(source=source, title=title_critical)
+        return items, False
+
+    message = (
+        f"{brand}: {len(dropped)} kaynak satırında LPG oran bandının ({band}) "
+        f"dışında. Bu tek tük bir bozuk satır değil, sistematik bir sorun: kaynakta "
+        f"kolon/birim değişmiş ya da piyasa oranı bandı aşmış olabilir. Bu koşuda "
+        f"{brand} LPG'sinin TAMAMI reddedildi, mevcut fiyatlar korundu. Piyasa "
+        f"gerçekten bu orandaysa LPG_TO_GASOLINE_*_RATIO gözden geçirilmeli. "
+        f"Örnek: {examples}"
+    )
+    print(f"[CRITICAL] {message}")
+    create_system_alert(
+        severity="critical", source=source, title=title_critical,
+        message=message, metadata=metadata,
+    )
+    resolve_system_alerts(source=source, title=title_warning)
+    without_lpg = [
+        {**item, "fiyatlar": {f: p for f, p in (item.get("fiyatlar") or {}).items() if f != "LPG"}}
+        for item in items
+    ]
+    return [item for item in without_lpg if item["fiyatlar"]], True
 
 
 def _incoming_medians(items: Iterable[dict[str, Any]]) -> dict[str, list[float]]:
@@ -225,8 +408,18 @@ def apply_sanity_gate(
     süpürge onu "raporlanmadı" sayıp mevcut SAĞLAM fiyatları unknown'a
     çeviriyordu — yani kapı, koruması gereken veriyi siliyordu. Çağıran bu
     kümeyi süpürgeden muaf tutar (bkz. db_utils).
+
+    SATIR İÇİ ORAN kuralının tek tük attığı LPG bu kümeye GİRMEZ (süpürülsün
+    diye); sistematik durumda ise LPG kümeye eklenir (korunsun diye). Ayrıntı
+    için bkz. _gate_lpg_ratio.
     """
+    # Satır içi oran kontrolü medyan kuralından ÖNCE çalışır: bozuk tek bir
+    # satır hem gelen medyanı kirletmesin hem de kapıdan sızmasın.
+    items, lpg_systematic = _gate_lpg_ratio(items, brand)
+
     rejected, reasons = check_fuel_sanity(items, brand)
+    if lpg_systematic:
+        rejected.add("LPG")
     source = f"sanity_gate:{brand}"
 
     if not rejected:
@@ -234,6 +427,10 @@ def apply_sanity_gate(
         return items, rejected
 
     for fuel in sorted(rejected):
+        if fuel not in reasons:
+            # Sistematik LPG oranı reddi: alarmı _gate_lpg_ratio kendi
+            # kaynağıyla açtı; burada ikinci kez açılmaz.
+            continue
         print(f"[CRITICAL] {reasons[fuel]}")
         create_system_alert(
             severity="critical",

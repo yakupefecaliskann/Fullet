@@ -178,5 +178,181 @@ class KaynakButunluguTest(unittest.TestCase):
         self.assertEqual(rejected, set())
 
 
+class TotalLpgVakasiTest(unittest.TestCase):
+    """19 Aralık 2026 TotalEnergies LPG vakası regresyon kilidi.
+
+    TotalEnergies API'si 955 ilçe satırının yalnızca birinde otogaz verdi:
+    İstanbul MERKEZ-ANADOLU = 69,64 TL (piyasa 45,90; aynı satırda benzin
+    74,80). Değer 11 Aralık'tan itibaren 34 ilçe adı altındaki 90 istasyonda
+    durdu, referans medyanın tamamı oldu ve Petrol Ofisi'nin DOĞRU LPG'si
+    (46,80) %32,8 sapmayla 12 Aralık'tan itibaren reddedildi. Ülke genelinde
+    LPG 90 istasyona düştü.
+    """
+
+    def _total_rows(self):
+        # Canlıdan: aynı değer, aynı il, 34 farklı ilçe adı, 90 istasyon.
+        return [
+            {"yakit_tipi": "LPG", "fiyat": 69.64,
+             "istasyonlar": {"marka": "TotalEnergies", "il": "ISTANBUL",
+                             "ilce": f"ILCE{i % 34}"}}
+            for i in range(90)
+        ]
+
+    def test_tek_kaynak_degeri_referans_olamaz(self):
+        from sanity_gate import _medians_from_rows
+
+        self.assertNotIn("LPG", _medians_from_rows(self._total_rows(), "Petrol Ofisi"))
+
+    def test_dogru_po_lpg_artik_reddedilmez(self):
+        from sanity_gate import _medians_from_rows, check_fuel_sanity
+
+        reference = _medians_from_rows(self._total_rows(), "Petrol Ofisi")
+        items = [
+            {"marka": "Petrol Ofisi", "il": f"IL{i}",
+             "fiyatlar": {"LPG": 46.80, "Kursunsuz 95": 75.00, "Motorin": 86.00}}
+            for i in range(81)
+        ]
+        with unittest.mock.patch("sanity_gate._reference_medians", return_value=reference):
+            rejected, _ = check_fuel_sanity(items, "Petrol Ofisi")
+        self.assertEqual(rejected, set())
+
+    def test_kopyalar_ve_bagimsiz_gozlemler_karisikken_medyan_gozlemlere_yakin(self):
+        # Asıl mekanizma: 90 kopya tek gözlem sayılınca bozuk değer medyanı
+        # sürükleyemez. Eski satır sayan mantık burada 69,64 verirdi.
+        from sanity_gate import _medians_from_rows
+
+        independent = [
+            {"yakit_tipi": "LPG", "fiyat": 46.50 + i * 0.01,
+             "istasyonlar": {"marka": "Opet", "il": f"IL{i}", "ilce": "MERKEZ"}}
+            for i in range(10)
+        ]
+        reference = _medians_from_rows(self._total_rows() + independent, "Petrol Ofisi")
+        self.assertAlmostEqual(reference["LPG"], 46.55, places=2)
+
+    def test_bagimsiz_gozlemler_hala_referans_olur(self):
+        # Kapı devre dışı kalmamalı: farklı illerden gelen gerçek gözlemler
+        # referans kurmaya devam eder ve birim hatasını yakalar.
+        from sanity_gate import _medians_from_rows
+
+        rows = [
+            {"yakit_tipi": "LPG", "fiyat": 46.50 + i * 0.01,
+             "istasyonlar": {"marka": "Opet", "il": f"IL{i}", "ilce": "MERKEZ"}}
+            for i in range(10)
+        ]
+        self.assertAlmostEqual(_medians_from_rows(rows, "Petrol Ofisi")["LPG"], 46.545, places=3)
+
+    def test_satir_ici_imkansiz_lpg_atilir(self):
+        from sanity_gate import drop_implausible_lpg
+
+        items = [{"marka": "TotalEnergies", "il": "ISTANBUL", "ilce": "MERKEZ-ANADOLU",
+                  "fiyatlar": {"Kursunsuz 95": 74.80, "Motorin": 85.80, "LPG": 69.64}}]
+        kept, dropped = drop_implausible_lpg(items)
+
+        self.assertEqual(kept[0]["fiyatlar"], {"Kursunsuz 95": 74.80, "Motorin": 85.80})
+        self.assertEqual(len(dropped), 1)
+        self.assertIn("69.64", dropped[0])
+
+    def test_gercek_piyasa_oranlari_korunur(self):
+        from sanity_gate import drop_implausible_lpg
+
+        items = [
+            # 19 Ara 2026 PO İstanbul Avrupa: 46,50 / 75,00 = 0,62
+            {"marka": "Petrol Ofisi", "il": "ISTANBUL",
+             "fiyatlar": {"Kursunsuz 95": 75.00, "LPG": 46.50}},
+            # Ağustos 2026 kayıtları: ~31,30 / ~68,20 = 0,46
+            {"marka": "Petrol Ofisi", "il": "ANKARA",
+             "fiyatlar": {"Kursunsuz 95": 68.20, "LPG": 31.30}},
+            # fiyat_gecmisi'nde ölçülen uçlar (Haz-Ara 2026): 0,742 ve 0,388
+            {"marka": "Petrol Ofisi", "il": "IZMIR",
+             "fiyatlar": {"Kursunsuz 95": 70.30, "LPG": 52.19}},
+            {"marka": "TotalEnergies", "il": "BURSA",
+             "fiyatlar": {"Kursunsuz 95": 87.00, "LPG": 33.76}},
+        ]
+        kept, dropped = drop_implausible_lpg(items)
+        self.assertEqual(kept, items)
+        self.assertEqual(dropped, [])
+
+    def test_benzini_olmayan_satira_dokunulmaz(self):
+        from sanity_gate import drop_implausible_lpg
+
+        items = [{"marka": "X", "il": "IL", "fiyatlar": {"LPG": 69.64}}]
+        kept, dropped = drop_implausible_lpg(items)
+        self.assertEqual(kept, items)
+        self.assertEqual(dropped, [])
+
+    def test_atilan_lpg_reddedilmis_sayilmaz_ve_uyari_acilir(self):
+        """Atılan LPG süpürgeden MUAF olmamalı: yazılmış bozuk değer
+        (90 istasyondaki 69,64) unknown'a çekilsin ki kullanıcı görmesin."""
+        from sanity_gate import apply_sanity_gate
+
+        items = [{"marka": "TotalEnergies", "il": "ISTANBUL", "ilce": "MERKEZ-ANADOLU",
+                  "fiyatlar": {"Kursunsuz 95": 74.80, "Motorin": 85.80, "LPG": 69.64}}]
+        with unittest.mock.patch("sanity_gate._reference_medians", return_value={}), \
+                unittest.mock.patch("sanity_gate.create_system_alert") as alert, \
+                unittest.mock.patch("sanity_gate.resolve_system_alerts"):
+            filtered, rejected = apply_sanity_gate(items, "TotalEnergies")
+
+        self.assertEqual(rejected, set())
+        self.assertNotIn("LPG", filtered[0]["fiyatlar"])
+        alert.assert_called_once()
+        self.assertEqual(alert.call_args.kwargs["severity"], "warning")
+        self.assertEqual(alert.call_args.kwargs["source"],
+                         "sanity_gate_lpg_orani:TotalEnergies")
+
+
+    def test_sistematik_bant_disi_lpg_korunur_ve_kritik_alarm_acilir(self):
+        """Piyasa oranı bandı aşarsa sağlam LPG süpürgeye SİLİNMEMELİ.
+
+        Ekim'den Kasım'a oran medyanı 0,48'den 0,69'a çıktı. Benzer bir hareket
+        PO'nun bütün satırlarını bant dışına itse ve bunlar "raporlanmadı"
+        sayılsa, süpürge 2.586 doğru LPG fiyatını unknown'a çekerdi.
+        """
+        from sanity_gate import apply_sanity_gate
+
+        items = [
+            {"marka": "Petrol Ofisi", "il": f"IL{i}",
+             "fiyatlar": {"Kursunsuz 95": 75.00, "Motorin": 86.00, "LPG": 67.50}}
+            for i in range(82)
+        ]
+        with unittest.mock.patch("sanity_gate._reference_medians", return_value={}), \
+                unittest.mock.patch("sanity_gate.create_system_alert") as alert, \
+                unittest.mock.patch("sanity_gate.resolve_system_alerts"):
+            filtered, rejected = apply_sanity_gate(items, "Petrol Ofisi")
+
+        self.assertEqual(rejected, {"LPG"})  # süpürgeden muaf -> korunur
+        self.assertEqual(len(filtered), 82)
+        self.assertTrue(all("LPG" not in item["fiyatlar"] for item in filtered))
+        self.assertTrue(all(item["fiyatlar"]["Motorin"] == 86.00 for item in filtered))
+        alert.assert_called_once()
+        self.assertEqual(alert.call_args.kwargs["severity"], "critical")
+        self.assertEqual(alert.call_args.kwargs["source"],
+                         "sanity_gate_lpg_orani:Petrol Ofisi")
+
+    def test_oran_atmasi_ve_medyan_reddi_ayni_kosuda(self):
+        """Birleşik durum: oran kuralı bir satırı atar, medyan kuralı da LPG'yi
+        reddeder. LPG reddedildiği için süpürgeden muaftır; eski değerler
+        (atılan satırınki dahil) bu koşuda yerinde kalır. Alarm metni bunu
+        kesin bir unknown vaadi gibi değil, koşullu anlatır."""
+        from sanity_gate import apply_sanity_gate
+
+        items = [{"marka": "TotalEnergies", "il": "ISTANBUL", "ilce": "MERKEZ-ANADOLU",
+                  "fiyatlar": {"Kursunsuz 95": 74.80, "LPG": 69.64}}]
+        items += [{"marka": "TotalEnergies", "il": f"IL{i}",
+                   "fiyatlar": {"Kursunsuz 95": 75.00, "LPG": 60.00}}
+                  for i in range(10)]
+        with unittest.mock.patch("sanity_gate._reference_medians",
+                                 return_value={"LPG": 46.50, "Kursunsuz 95": 75.00}), \
+                unittest.mock.patch("sanity_gate.create_system_alert") as alert, \
+                unittest.mock.patch("sanity_gate.resolve_system_alerts"):
+            filtered, rejected = apply_sanity_gate(items, "TotalEnergies")
+
+        self.assertEqual(rejected, {"LPG"})
+        self.assertTrue(all("LPG" not in item["fiyatlar"] for item in filtered))
+        warning = next(c for c in alert.call_args_list
+                       if c.kwargs["source"].startswith("sanity_gate_lpg_orani:"))
+        self.assertEqual(warning.kwargs["severity"], "warning")
+        self.assertIn("reddedilmediyse", warning.kwargs["message"])
+
+
 if __name__ == "__main__":
     unittest.main()
