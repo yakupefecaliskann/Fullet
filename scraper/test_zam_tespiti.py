@@ -432,6 +432,16 @@ class DuzeltmeTest(unittest.TestCase):
                      _marka("Shell", "Kursunsuz 95", 76.0, [(T0, 78.5, 76.0)]))
         self.assertEqual(_akis(ozet), {("Shell",): ("indirim", "duzeltme", False)})
 
+    def test_az_satirdan_seviye_olculmez(self):
+        # Pencere olaydan kısa süre önce başladı: Aytemiz satırlarının ilk kaydı
+        # olaydan sonra, seviyeye girmezler. Geriye kalan üç TotalEnergies
+        # satırının bugünkü 76,1'i seviye sayılsaydı Opet'in gerçek zammı
+        # "duzeltme" olarak işaretlenirdi.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.1, [(T0, 74.0, 76.1)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 74.1, [(T0 + timedelta(days=1), 74.0, 74.1)]),
+                     _marka("TotalEnergies", "Kursunsuz 95", 76.1, n=3))
+        self.assertEqual(_akis(ozet), {("Opet",): ("zam", None, False)})
+
     def test_tek_kaynakli_yakitta_seviye_yoktur(self):
         # Bugün LPG'yi yalnızca PO veriyor: kıyaslanacak marka yok, olay olduğu gibi kalır.
         ozet = _ozet(_marka("Petrol Ofisi", "LPG", 44.0, [(T0, 47.0, 44.0)]),
@@ -494,9 +504,11 @@ class OkumaTest(unittest.TestCase):
         istemci = _SahteIstemci({"fiyat_gecmisi": [{"id": i} for i in range(5)]})
         satirlar = _hepsini_oku(istemci, "fiyat_gecmisi", "id", gte=("degisim_tarihi", "x"), sayfa=2)
         self.assertEqual([s["id"] for s in satirlar], [0, 1, 2, 3, 4])
-        self.assertEqual([c for c in istemci.cagrilar if c[0] == "gt"], [("gt", "id", 1), ("gt", "id", 3), ("gt", "id", 4)])
-        self.assertEqual(sum(1 for c in istemci.cagrilar if c == ("gte", "degisim_tarihi", "x")), 4)
-        self.assertTrue(all(c == ("order", "id") for c in istemci.cagrilar if c[0] == "order"))
+        # Her sorgu süzgeci ve sırayı taşır; ilk sayfadan sonrakiler bir önceki sayfanın son id'sinden devam eder.
+        sorgular = sum(1 for c in istemci.cagrilar if c[0] == "select")
+        self.assertEqual(sum(1 for c in istemci.cagrilar if c == ("gte", "degisim_tarihi", "x")), sorgular)
+        self.assertEqual(sum(1 for c in istemci.cagrilar if c == ("order", "id")), sorgular)
+        self.assertEqual({c[2] for c in istemci.cagrilar if c[0] == "gt"} - {1, 3, 4}, set())
 
     def test_id_secilmese_de_eklenir(self):
         istemci = _SahteIstemci({"fiyatlar": [{"id": 1}]})

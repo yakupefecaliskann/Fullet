@@ -31,7 +31,13 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
 - `--gun` penceresi bir kümeyi ortasından kesebilir. Markalar zamı saatlerce
   arayla uyguladığı için bir olay önce tek markalı (`teyitli` değil) görünür,
   sonra teyitli olur. Bildirim yalnızca teyitli olaydan ve kararlı bir olay
-  kimliğiyle gönderilmeli.
+  kimliğiyle gönderilmeli. Pencerenin en eski ucundaki geç kalan tek marka
+  "duzeltme" olarak da işaretlenebilir (ör. 5 Kasım Aytemiz -5,99, pencere
+  olaydan birkaç saat sonra başlarsa).
+- "duzeltme" kuralı yalnızca belirgin düzelmeleri yakalar: eski fiyat
+  seviyeye 1 TL'den yakınsa ya da yeni fiyat seviyeye yarı yarıya
+  yaklaşmıyorsa olay işaretlenmez. Shell benzinde piyasanın 1 TL ya da daha
+  fazla üstünde dönerse il özetinde sahte bir "son değişim" görünebilir.
 - Eşikler mutlak TL'dir; enflasyonla yeniden ölçülmelidir.
 - Elle çalışan araçlar fiyat_gecmisi'ni etkiler: merge_duplicate_stations bayat
   bir fiyatı toplu yazarsa sahte değişim kaydı düşer; satırı silip yeniden
@@ -47,7 +53,7 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from freshness import parse_timestamp
 
@@ -115,6 +121,7 @@ def _gorunur(istasyon: Mapping[str, Any]) -> bool:
 
 
 def _gosterilen_fiyat(satir: Mapping[str, Any], istasyonlar: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Uygulamanın bugün gösterdiği fiyat satırı: istasyonu görünür, durumu fresh ya da stale."""
     istasyon = istasyonlar.get(satir["istasyon_id"])
     return (istasyon is not None and _gorunur(istasyon)
             and satir.get("price_status") in GOSTERILEN_DURUMLAR)
@@ -319,24 +326,29 @@ def piyasa_olaylari(olaylar: Iterable[MarkaOlayi]) -> list[PiyasaOlayi]:
         hedef.oranlar[olay.marka] = olay.oran
         hedef.baslangiclar[olay.marka] = olay.baslangic
 
-    sonuc = [
-        PiyasaOlayi(
-            yakit=yakit,
-            yon=yon,
-            fark=_yuvarla(statistics.median(grup.farklar.values())),
-            zaman=grup.zaman,
-            marka_farklari=dict(sorted(grup.farklar.items())),
-            marka_baslangiclari=dict(sorted(grup.baslangiclar.items())),
-            supheli_neden="oran" if len(grup.farklar) == 1
-            and any(abs(oran) > SUPHELI_ORAN for oran in grup.oranlar.values()) else None,
-        )
-        for (yakit, yon), gruplar in acik.items()
-        for grup in gruplar
-    ]
+    sonuc = []
+    for (yakit, yon), gruplar in acik.items():
+        for grup in gruplar:
+            tek_markali = len(grup.farklar) == 1
+            asiri = any(abs(oran) > SUPHELI_ORAN for oran in grup.oranlar.values())
+            sonuc.append(PiyasaOlayi(
+                yakit=yakit,
+                yon=yon,
+                fark=_yuvarla(statistics.median(grup.farklar.values())),
+                zaman=grup.zaman,
+                marka_farklari=dict(sorted(grup.farklar.items())),
+                marka_baslangiclari=dict(sorted(grup.baslangiclar.items())),
+                supheli_neden="oran" if tek_markali and asiri else None,
+            ))
     return sorted(sonuc, key=lambda o: (o.zaman, o.yakit, o.yon))
 
 
 SeviyeFonksiyonu = Callable[[str, datetime, frozenset[str]], float | None]
+
+
+def _an_fiyati(liste: Sequence[Degisim], bugun: float, an: datetime) -> float:
+    """Satırın `an` anındaki fiyatı: `an`dan sonraki ilk değişimin eski fiyatı, yoksa bugünkü fiyat."""
+    return next((d.eski for d in liste if d.zaman >= an), bugun)
 
 
 def piyasa_seviyesi(
@@ -353,7 +365,10 @@ def piyasa_seviyesi(
     güncellemeyi kaydeder, ilk yazımı değil) ve fiyatı bilinmez. 1 Aralık'ta
     eklenen 143 TP istasyonu bu yüzden Kasım seviyesine katılmaz. Gösterilen
     satırı olmayan (ör. fiyatsız Shell, bozuk TotalEnergies LPG) markalar da
-    girmez; hiç satır kalmazsa (bugün LPG'yi yalnızca PO veriyor) sonuç None'dır.
+    girmez. MIN_ISTASYON'dan az satır kalırsa sonuç None'dır: bugün LPG'yi
+    yalnızca PO veriyor, ya da `--gun` penceresi olaydan kısa süre önce
+    başladığı için satırların çoğu dışarıda kaldı (8 Aralık motorini, pencere
+    olaydan 2 gün önce başlarsa 4914 yerine 3 satır ve 6 TL hatalı seviye).
     """
     gecmis: dict[tuple[str, str], list[Degisim]] = defaultdict(list)
     for degisim in degisimler:
@@ -371,16 +386,17 @@ def piyasa_seviyesi(
 
     def seviye(yakit: str, an: datetime, haric: frozenset[str]) -> float | None:
         fiyatlar = [
-            next((d.eski for d in liste if d.zaman >= an), bugun)
+            _an_fiyati(liste, bugun, an)
             for marka, bugun, liste in satirlar.get(yakit, [])
             if marka not in haric and not (liste and liste[0].zaman >= an)
         ]
-        return statistics.median(fiyatlar) if fiyatlar else None
+        return statistics.median(fiyatlar) if len(fiyatlar) >= MIN_ISTASYON else None
 
     return seviye
 
 
 def _duzeltme_mi(eski: float, yeni: float, seviye: float) -> bool:
+    """Eski fiyat seviyeden DUZELTME_ESIGI_TL'den uzak ve yeni fiyat bu uzaklığın yarısından yakın mı."""
     uzaklik = abs(eski - seviye)
     return uzaklik > DUZELTME_ESIGI_TL and abs(yeni - seviye) < uzaklik / 2
 
@@ -401,14 +417,14 @@ def duzeltmeleri_isaretle(
     """
     dizin = {(o.marka, o.yakit, o.baslangic): o for o in olaylar}
     sonuc = []
-    for p in piyasa:
-        if not p.supheli and not p.teyitli:
-            (marka, an), = p.marka_baslangiclari.items()
-            olay = dizin[(marka, p.yakit, an)]
-            s = seviye(p.yakit, p.zaman, frozenset({marka}))
-            if s is not None and _duzeltme_mi(olay.eski, olay.eski + olay.fark, s):
-                p = replace(p, supheli_neden="duzeltme")
-        sonuc.append(p)
+    for piyasa_olayi in piyasa:
+        if not piyasa_olayi.supheli and not piyasa_olayi.teyitli:
+            [(marka, an)] = piyasa_olayi.marka_baslangiclari.items()
+            marka_olayi = dizin[(marka, piyasa_olayi.yakit, an)]
+            duzey = seviye(piyasa_olayi.yakit, piyasa_olayi.zaman, frozenset({marka}))
+            if duzey is not None and _duzeltme_mi(marka_olayi.eski, marka_olayi.eski + marka_olayi.fark, duzey):
+                piyasa_olayi = replace(piyasa_olayi, supheli_neden="duzeltme")
+        sonuc.append(piyasa_olayi)
     return sonuc
 
 
@@ -422,9 +438,9 @@ def supheli_olmayanlar(
     marka olayları buradan geçirilir.
     """
     supheli = {
-        (marka, p.yakit, an)
-        for p in piyasa if p.supheli
-        for marka, an in p.marka_baslangiclari.items()
+        (marka, piyasa_olayi.yakit, an)
+        for piyasa_olayi in piyasa if piyasa_olayi.supheli
+        for marka, an in piyasa_olayi.marka_baslangiclari.items()
     }
     return [o for o in olaylar if (o.marka, o.yakit, o.baslangic) not in supheli]
 
@@ -469,8 +485,9 @@ def il_ozeti(
     """il → yakıt → markalar (alfabetik) özetini kurar.
 
     Yalnızca görünür istasyonların gösterilen (fresh/stale) fiyatları sayılır.
-    İlde fresh satır varsa özet yalnızca fresh satırlardan kurulur ve durum
-    "fresh" olur; yoksa stale satırlardan ve durum "stale"dir. Bir zamdan
+    Her il × marka × yakıt grubu ayrı özetlenir: grupta fresh satır varsa özet
+    yalnızca fresh satırlardan kurulur ve durum "fresh" olur; yoksa stale
+    satırlardan ve durum "stale"dir. Bir zamdan
     hemen sonra eski fiyatlı stale satırlar böylece taze fiyatı geri çekmez.
     Fiyat, satırların alt medyanıdır (çift sayıda satırda ikisinin ortası
     değil, küçüğü): gösterilen fiyat her zaman ildeki gerçek bir istasyonun
@@ -529,11 +546,15 @@ def piyasa_olayi_json(olay: PiyasaOlayi) -> dict[str, Any]:
 
 def ozet_olustur(
     gecmis_satirlari: Iterable[Mapping[str, Any]],
-    fiyat_satirlari: list[Mapping[str, Any]],
+    fiyat_satirlari: Sequence[Mapping[str, Any]],
     istasyon_satirlari: Iterable[Mapping[str, Any]],
     simdi: datetime,
 ) -> dict[str, Any]:
-    """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar."""
+    """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar.
+
+    `fiyat_satirlari` üç kez dolaşılır; bu yüzden tek geçişlik bir yineleyici değil,
+    bir dizi olmalıdır.
+    """
     istasyonlar = {s["id"]: s for s in istasyon_satirlari}
     degisimler = degisimleri_hazirla(gecmis_satirlari, istasyonlar)
     olaylar = marka_olaylari(degisimler, populasyon_hesapla(fiyat_satirlari, istasyonlar))
@@ -554,7 +575,8 @@ def _hepsini_oku(istemci, tablo: str, kolonlar: str, gte: tuple[str, str] | None
     (offset) okumanın aksine okuma sırasında eklenen ya da silinen satır,
     sayfalardaki satırları kaydırıp tekrar ya da kayıp üretmez. Boş sayfaya
     dek okumak, sunucunun satır sınırı `sayfa`dan küçük olsa bile tabloyu
-    sessizce yarıda kesmez.
+    sessizce yarıda kesmez. Okuma sırasında eklenen bir satır, imlecin
+    gerisinde kalan bir `id` aldıysa bu okumada görünmez; sonraki koşuda gelir.
     """
     secim = kolonlar if "id" in kolonlar.split(",") else f"id,{kolonlar}"
     satirlar: list[dict[str, Any]] = []
@@ -585,8 +607,8 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
     args = parser.parse_args(argv)
 
     if istemci is None:
-        from config import supabase as istemci  # yalnızca komut satırında; testler kendi istemcisini verir
-
+        import config  # yalnızca komut satırında; testler kendi istemcisini verir
+        istemci = config.supabase
     if istemci is None:
         print("[FAIL] Supabase istemcisi yok (SUPABASE_URL ve anahtar gerekli).")
         return 1
