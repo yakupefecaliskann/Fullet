@@ -349,13 +349,16 @@ Kaynağı kaybolmuyor: commit `224d200` içinde duruyor
 ### 10.3 Shell fiyat kaynağı kararı — ✅ KARAR VERİLDİ (10 Kasım 2026): fiyatsız, konum olarak
 
 **Karar seçenek (c).** Shell istasyonları haritada görünür, fiyat gösterilmez ve en
-ucuz/en mantıklı hesabına girmez. `shell_bot.py` rotasyondan çıktı, `known_outages`
+ucuz/en mantıklı hesabına girmez. `shell_bot.py` rotasyondan çıktı (20 Ara 2026'da
+depodan da silindi, son hâli git geçmişinde), `known_outages`
 kaydı kapandı, envanter botu sürer. `ops_report.LOCATION_ONLY_BRANDS` fiyat
 kontrollerini Shell için atlar. Görünürlük istisnası: migration `20261110130000`.
 
 Geri almak veya resmi kaynak eklemek için: migration'daki `marka = 'Shell'`
-istisnalarını ve `LOCATION_ONLY_BRANDS` kaydını kaldırın, `shell_bot.py`'yi
-`PRICE_BOTS`'a geri ekleyin. Yan etki: yoğun merkezlerde 250 sonuçluk listede
+istisnalarını ve `LOCATION_ONLY_BRANDS` kaydını kaldırın, yeni kaynak için bir fiyat
+botu yazıp `PRICE_BOTS`'a ekleyin (eski `shell_bot.py` kapanan siteye göreydi).
+Playwright gerekirse requirements'a ve workflow'a `playwright install chromium`
+adımıyla birlikte geri eklenmeli. Yan etki: yoğun merkezlerde 250 sonuçluk listede
 Shell yer kaplıyor (İstanbul merkezde 67 istasyon).
 
 Aşağıdaki metin 14 Ekim tarihli kayıttır.

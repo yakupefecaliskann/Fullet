@@ -5,7 +5,6 @@ from typing import Any, Iterable
 
 from config import (
     supabase,
-    CANONICAL_FUELS,
     ISTANBUL_REGION_DISTRICTS,
     OFFICIAL_STATION_SOURCES,
 )
@@ -303,29 +302,6 @@ def _bulk_write_station_inventory(items: list[dict[str, Any]]) -> int:
         supabase.table("istasyonlar").insert(batch).execute()
 
     return len(unique_updates) + len(unique_inserts)
-
-def _mark_unreported_prices_unknown(station_ids: list[str], fuels: set[str]) -> int:
-    assert supabase is not None
-    updated = 0
-    if not station_ids:
-        return updated
-    for fuel in CANONICAL_FUELS:
-        if fuel in fuels:
-            continue
-        for batch in _chunks(station_ids, 200):
-            try:
-                response = (
-                    supabase.table("fiyatlar")
-                    .update({"price_status": "unknown"})
-                    .in_("istasyon_id", batch)
-                    .eq("yakit_tipi", fuel)
-                    .neq("price_status", "unknown")
-                    .execute()
-                )
-                updated += len(response.data or [])
-            except Exception as exc:
-                print(f"[WARN] unknown price status update failed for {fuel}: {exc}")
-    return updated
 
 def _reset_split_region_targets(items: list[dict[str, Any]]) -> None:
     assert supabase is not None

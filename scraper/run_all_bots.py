@@ -45,9 +45,10 @@ PRICE_BOTS = [
     "total_bot.py",
     "tp_bot.py",
 ]
-# shell_bot.py 10 Kas 2026'da rotasyondan çıktı: resmi kaynak kapalı, Shell
-# istasyonları fiyatsız gösteriliyor (bkz. ops_report.LOCATION_ONLY_BRANDS).
-# Dosya, resmi bir kaynak açılırsa geri dönüş noktası olarak depoda duruyor.
+# Shell fiyat botu 10 Kas 2026'da rotasyondan çıktı (resmi kaynak kapalı, Shell
+# istasyonları fiyatsız gösteriliyor, bkz. ops_report.LOCATION_ONLY_BRANDS) ve
+# 20 Ara 2026'da depodan silindi; son hâli git geçmişinde. Kapanan site için
+# yazılmıştı, Shell'e yeni bir resmi kaynak açılırsa yeni bot yazılır.
 
 BOT_TIMEOUTS_SECONDS = {
     # 25 Ağu 2026 — 600'den 900'e. Bot 09.08-25.08 arasında KIRIKTI ve saniyeler
@@ -56,11 +57,6 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
-    # shell_bot kendi RUN_BUDGET_SECONDS'ında (1700) temiz çıkar; buradaki
-    # timeout ondan BELİRGİN ölçüde büyük olmalı, yoksa süreç kazıma bitmiş
-    # ama kaydetme sürerken öldürülür ve hem veri hem kapsama raporu kaybolur.
-    # 280 hedef kararı için bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN.
-    "shell_bot.py": 2100,
     "news_bot.py": 90,
 }
 
@@ -73,10 +69,8 @@ DEFAULT_BOT_TIMEOUT_SECONDS = 300
 TOLERATED_FAILURE_BOTS: set[str] = set()
 
 # Her bot bağımsız bir web sitesini kazıyor — aynı anda birden fazla botun
-# ayrı subprocess olarak çalışması, tek bir botun (örn. shell_bot.py) kendi
-# içindeki sıralı kazıma mantığını etkilemez. shell_bot.py'nin KENDİ hedef
-# döngüsü hâlâ tek sayfa/tek tarayıcı ile sıralı çalışıyor (site eşzamanlı
-# bağlantıyı engelliyor, bkz. commit b5bc23e) — burada değiştirilmiyor.
+# ayrı subprocess olarak çalışması, tek bir botun kendi içindeki sıralı
+# kazıma mantığını etkilemez.
 BOT_MAX_RETRIES = 1  # ek deneme sayısı — toplam deneme = 1 + BOT_MAX_RETRIES
 BOT_RETRY_BACKOFF_SECONDS = 20
 
@@ -118,7 +112,8 @@ def _parse_scraped_records(stdout):
 def _parse_target_coverage(stdout):
     """'[RECORDS] ... targets_ok=A targets_total=B' -> (A, B) ya da None.
 
-    Yalnızca hedef bazlı kazıma yapan botlar (shell_bot) bu alanları basar;
+    Yalnızca hedef bazlı kazıma yapan botlar bu alanları basar (silinen Shell
+    fiyat botu basıyordu; 20 Ara 2026 itibarıyla rotasyonda böyle bot yok);
     bölgesel botlarda tek sayfa okunduğu için kapsama kavramı yoktur."""
     if not stdout:
         return None
@@ -185,7 +180,8 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
 
     # --- Kaynağı ölmüş bot: "kırık" değil, "yok" -----------------------------
     # EXIT_SOURCE_GONE, botun kaynağın ayakta OLMADIĞINI doğruladığı anlamına
-    # gelir (shell_bot._verify_source). Bunu yalnızca known_outages.py'de
+    # gelir (örnek: silinen Shell fiyat botunun _verify_source'u, git
+    # geçmişinde). Bunu yalnızca known_outages.py'de
     # GEÇERLİ bir kaydı varsa hoş görürüz; kaydı yoksa ya da süresi dolmuşsa
     # bu YENİ bir haberdir ve normal bir arıza gibi gürültü çıkarmalıdır.
     outage = active_outage_for_bot(script_name)
