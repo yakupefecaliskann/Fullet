@@ -146,7 +146,8 @@ def _write_price_rows(rows_to_upsert: list[dict[str, Any]]) -> int:
             raise
         print(
             f"[WARN] fiyatlar.{missing} kolonu yok; "
-            "database/add_price_verification.sql (ve production_hardening.sql) çalıştırılmalı."
+            "canlıyı database/canli_sema_okuma.sql ile okuyup supabase/migrations/ "
+            "ve database/add_price_verification.sql ile karşılaştırın."
         )
         fallback_rows = [
             {key: value for key, value in row.items() if key != missing}

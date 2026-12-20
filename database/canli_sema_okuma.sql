@@ -10,6 +10,12 @@
 -- Tek satır, tek hücre (`canli_sema`) döner; hücreyi kopyalayıp bir dosyaya
 -- kaydedin.
 --
+-- ⚠️ ÇIKTIYI DEPOYA KOYMAYIN, HERKESE AÇIK YERDE PAYLAŞMAYIN. Depo herkese
+-- açık. Cron komutları ve fonksiyon gövdeleri gizli anahtar taşıyabilir
+-- (18 Eylül 2026'ya kadar push tetikleyicisinde düz metin service_role
+-- anahtarı vardı). Bilinen anahtar biçimleri (JWT, sb_secret_, Bearer)
+-- aşağıda maskelenir, ama maskeleme her biçimi yakalamaz.
+--
 -- Hiçbir şey YAZMAZ: yalnızca SELECT ve katalog okuması. Eski
 -- verify_live_schema.sql'in yerini alır (o dosya kaldırılmış push_tokens
 -- tablosunu "olmalı" diye denetliyordu; database/arsiv/ altında).
@@ -21,7 +27,9 @@ SELECT jsonb_pretty(jsonb_build_object(
   'pg_cron_isleri', (
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'jobname', j.jobname, 'schedule', j.schedule, 'active', j.active,
-      'command', j.command) ORDER BY j.jobname), '[]'::jsonb)
+      'command', regexp_replace(j.command,
+        '(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]+|sb_secret_[A-Za-z0-9_-]+|Bearer [A-Za-z0-9._-]{20,})',
+        '<GIZLI>', 'g')) ORDER BY j.jobname), '[]'::jsonb)
     FROM cron.job j
   ),
 
@@ -32,8 +40,8 @@ SELECT jsonb_pretty(jsonb_build_object(
     FROM (
       SELECT j.jobname,
              count(*) AS kosu,
-             count(*) FILTER (WHERE d.status <> 'succeeded') AS basarisiz,
-             max(left(d.return_message, 200)) FILTER (WHERE d.status <> 'succeeded') AS son_hata
+             count(*) FILTER (WHERE d.status = 'failed') AS basarisiz,
+             max(left(d.return_message, 200)) FILTER (WHERE d.status = 'failed') AS son_hata
       FROM cron.job_run_details d
       JOIN cron.job j ON j.jobid = d.jobid
       WHERE d.start_time > now() - interval '24 hours'
@@ -67,12 +75,15 @@ SELECT jsonb_pretty(jsonb_build_object(
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'ad', p.proname, 'argumanlar', pg_get_function_identity_arguments(p.oid),
       'security_definer', p.prosecdef, 'ayarlar', p.proconfig,
-      'tanim', pg_get_functiondef(p.oid)) ORDER BY p.proname), '[]'::jsonb)
+      'tanim', regexp_replace(pg_get_functiondef(p.oid),
+        '(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]+|sb_secret_[A-Za-z0-9_-]+|Bearer [A-Za-z0-9._-]{20,})',
+        '<GIZLI>', 'g')) ORDER BY p.proname), '[]'::jsonb)
     FROM pg_proc p
     WHERE p.pronamespace = 'public'::regnamespace
       AND p.prokind IN ('f', 'p')
       AND NOT EXISTS (  -- eklentiye ait fonksiyonları ele
-        SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
   ),
 
   'tetikleyiciler', (
@@ -99,16 +110,44 @@ SELECT jsonb_pretty(jsonb_build_object(
     WHERE v.schemaname = 'public'
   ),
 
-  'anon_authenticated_yetkileri', (
+  -- information_schema yalnızca çalıştıran rolün gördüğü yetkileri listeler;
+  -- ACL'yi doğrudan açmak, supabase_admin'in verdiği yetkileri de gösterir.
+  'tablo_yetkileri_anon_authenticated', (
     SELECT coalesce(jsonb_agg(jsonb_build_object(
-      'tablo', g.table_name, 'rol', g.grantee, 'yetkiler', g.yetkiler)
-      ORDER BY g.table_name, g.grantee), '[]'::jsonb)
+      'tablo', g.relname, 'rol', g.rolname, 'yetkiler', g.yetkiler)
+      ORDER BY g.relname, g.rolname), '[]'::jsonb)
     FROM (
-      SELECT table_name, grantee, string_agg(privilege_type, ',' ORDER BY privilege_type) AS yetkiler
-      FROM information_schema.role_table_grants
-      WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')
-      GROUP BY table_name, grantee
+      SELECT cl.relname, r.rolname,
+             string_agg(a.privilege_type, ',' ORDER BY a.privilege_type) AS yetkiler
+      FROM pg_class cl
+      CROSS JOIN LATERAL aclexplode(cl.relacl) a
+      JOIN pg_roles r ON r.oid = a.grantee
+      WHERE cl.relnamespace = 'public'::regnamespace
+        AND cl.relkind IN ('r', 'p', 'v', 'm')
+        AND r.rolname IN ('anon', 'authenticated')
+      GROUP BY cl.relname, r.rolname
     ) g
+  ),
+
+  -- RPC erişimi. proacl NULL ise varsayılan geçerlidir: herkes (PUBLIC) çalıştırır.
+  'fonksiyon_execute_yetkileri', (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'ad', f.proname, 'argumanlar', f.args, 'calistirabilen', f.roller)
+      ORDER BY f.proname), '[]'::jsonb)
+    FROM (
+      SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args,
+             CASE WHEN p.proacl IS NULL THEN 'PUBLIC (varsayılan)'
+                  ELSE (SELECT string_agg(coalesce(r.rolname, 'PUBLIC'), ',' ORDER BY coalesce(r.rolname, 'PUBLIC'))
+                        FROM aclexplode(p.proacl) a
+                        LEFT JOIN pg_roles r ON r.oid = a.grantee
+                        WHERE a.privilege_type = 'EXECUTE')
+             END AS roller
+      FROM pg_proc p
+      WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_depend d
+          WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+    ) f
   ),
 
   'eklentiler', (

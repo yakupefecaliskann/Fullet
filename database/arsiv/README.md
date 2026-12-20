@@ -24,7 +24,6 @@ Bir kez çalıştırıldılar; etkileri canlıda ve (çoğu) migration'larda var
 
 | Dosya | Ne yaptı |
 |---|---|
-| `add_status_columns.sql` | `visibility_status` ve `price_status` kolonlarını ekledi. |
 | `drop_unique_koordinat.sql` | Eski benzersiz koordinat kısıtını kaldırdı. |
 | `drop_fiyat_push_trigger.sql` | 18 Eylül 2026: düz metin anahtar taşıyan push tetikleyicisini kaldırdı. |
 | `repair_composite_province_values.sql` | "İLÇE/İL" biçimli il değerlerini onardı. |
