@@ -276,6 +276,11 @@ def normalize_station_inventory_data(
     return valid, skipped
 
 
+# İl yedeğinin bir yakıtı yazması için o ilde gereken en az kaynak satırı.
+# Gerekçe ve ölçüm: _apply_province_fallback_prices docstring'i (B11).
+PROVINCE_FALLBACK_MIN_ROWS = 2
+
+
 def _apply_province_fallback_prices(
     *,
     normalized: list[dict[str, Any]],
@@ -312,6 +317,18 @@ def _apply_province_fallback_prices(
 
     Bu bir tahmin üretmek değil, granülerlik farkını eşitlemektir: aksi hâlde
     aynı veri modelinde ilçe yayınlayan marka daha AZ istasyona ulaşıyor.
+
+    --- Tek satır yayılmaz (20 Ara 2026, B11) ----------------------------
+    Medyan ancak birden fazla satır varsa "il fiyatı"dır; tek satırın medyanı o
+    satırın kendisidir. 15-20 Aralık'ta TotalEnergies'in İstanbul'daki TEK LPG
+    satırı (69,64 TL, bozuk) bu yoldan 90 istasyona yayıldı. Oran kontrolü artık
+    o satırı atıyor, ama banda sığan ve yine de yanlış bir tek satır aynı
+    yoldan yayılabilirdi. Bu yüzden yedek, bir yakıt için ilde en az
+    `PROVINCE_FALLBACK_MIN_ROWS` satır yoksa o yakıtı yazmaz; tek satır yalnızca
+    kendi ilçesindeki istasyonlara (doğrudan eşleşmeyle) gider.
+    Ölçüm (20 Ara, kuru simülasyon): benzin ve motorinde yedeğin yazdığı her
+    istasyon (Total 137, TP 56) en az 3 satırın medyanından besleniyordu; kural
+    bugün yalnızca Total'ın tek İstanbul LPG satırının yayılmasını kesiyor.
     """
     by_brand_city: dict[tuple[str, str], dict[str, list[float]]] = {}
     source_by_brand: dict[str, str] = {}
@@ -331,7 +348,7 @@ def _apply_province_fallback_prices(
         medians = {
             fuel: statistics.median(values)
             for fuel, values in fuels.items()
-            if values
+            if len(values) >= PROVINCE_FALLBACK_MIN_ROWS
         }
         source = source_by_brand.get(brand, "")
         for station in stations:

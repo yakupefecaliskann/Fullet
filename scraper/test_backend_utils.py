@@ -469,9 +469,13 @@ class ProvinceFallbackPricesTest(unittest.TestCase):
     def test_station_with_real_district_price_is_not_overwritten(self):
         # EN KRITIK GARANTI: gercek ilce fiyati alan istasyona il medyani
         # YAZILMAZ. Aksi halde dogru veriyi tahminle ezerdik.
+        # Iki satir: yedek bu ilde gercekten devrede (B11 tek satiri yaymaz),
+        # yani test ezmeme garantisini sinar, yedegin kapali olmasini degil.
         normalized = [
             {"marka": "TotalEnergies", "il": "KOCAELI", "ilce": "GEBZE",
              "fiyatlar": {"Motorin": 82.00}, "veri_kaynagi": "src"},
+            {"marka": "TotalEnergies", "il": "KOCAELI", "ilce": "DERINCE",
+             "fiyatlar": {"Motorin": 82.10}, "veri_kaynagi": "src"},
         ]
         stations = {("TotalEnergies", "KOCAELI"): [{"id": "gebze-1"}]}
         rows, _ = self._run(normalized, stations, station_fuels={"gebze-1": {"Motorin"}})
@@ -481,6 +485,8 @@ class ProvinceFallbackPricesTest(unittest.TestCase):
         normalized = [
             {"marka": "TotalEnergies", "il": "BURSA", "ilce": "NILUFER",
              "fiyatlar": {"Motorin": 82.0, "LPG": 31.0}, "veri_kaynagi": "src"},
+            {"marka": "TotalEnergies", "il": "BURSA", "ilce": "OSMANGAZI",
+             "fiyatlar": {"Motorin": 82.1, "LPG": 31.1}, "veri_kaynagi": "src"},
         ]
         stations = {("TotalEnergies", "BURSA"): [{"id": "s1"}]}
         rows, _ = self._run(normalized, stations, station_fuels={"s1": {"Motorin"}})
@@ -490,6 +496,8 @@ class ProvinceFallbackPricesTest(unittest.TestCase):
         normalized = [
             {"marka": "TotalEnergies", "il": "ANKARA", "ilce": "CANKAYA",
              "fiyatlar": {"Motorin": 82.0}, "veri_kaynagi": "src"},
+            {"marka": "TotalEnergies", "il": "ANKARA", "ilce": "KECIOREN",
+             "fiyatlar": {"Motorin": 82.1}, "veri_kaynagi": "src"},
         ]
         stations = {
             ("TotalEnergies", "ANKARA"): [{"id": "total-1"}],
@@ -497,6 +505,20 @@ class ProvinceFallbackPricesTest(unittest.TestCase):
         }
         rows, _ = self._run(normalized, stations)
         self.assertEqual([r["istasyon_id"] for r in rows], ["total-1"])
+
+    def test_single_row_is_not_spread(self):
+        # B11: tek satirin "medyani" satirin kendisidir; il fiyati sayilmaz.
+        # 15-20 Ara 2026'da Total'in tek Istanbul LPG satiri bu yoldan 90
+        # istasyona yayildi. Iki satirli yakit (Motorin) yine yazilir.
+        normalized = [
+            {"marka": "TotalEnergies", "il": "ISTANBUL", "ilce": "KADIKOY",
+             "fiyatlar": {"Motorin": 82.0, "LPG": 46.8}, "veri_kaynagi": "src"},
+            {"marka": "TotalEnergies", "il": "ISTANBUL", "ilce": "USKUDAR",
+             "fiyatlar": {"Motorin": 82.2}, "veri_kaynagi": "src"},
+        ]
+        stations = {("TotalEnergies", "ISTANBUL"): [{"id": "s1"}]}
+        rows, _ = self._run(normalized, stations)
+        self.assertEqual([r["yakit_tipi"] for r in rows], ["Motorin"])
 
     def test_province_without_stations_is_noop(self):
         normalized = [

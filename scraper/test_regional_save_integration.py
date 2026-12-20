@@ -7,6 +7,7 @@ süpürmesi. 15-20 Aralık 2026 olayında tek bozuk Total satırı (LPG 69,64, b
 
   1) Kapının satırdan attığı LPG hiçbir istasyona yazılmaz, il yedeği onu geri
      getirmez ve eşleşen istasyonların eski LPG'si unknown'a süpürülür.
+     Banda sığan tek satır da il yedeğiyle yayılmaz (B11).
   2) Referansı olmayan tek kaynaklı LPG (PO) oran bandındaysa yazılır.
   3) Kapının bütünüyle REDDETTİĞİ yakıt süpürülmez: mevcut sağlam fiyatlar
      korunur (reddetmek "güvenmiyorum" demektir, "yakıt yok" değil).
@@ -141,6 +142,34 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
         # Yedek, ANKARA'daki iki ilçe satırının medyanını yazar: (74,8 + 74,9) / 2.
         self.assertAlmostEqual(prices[("st_e", "Kursunsuz 95")], 74.85, places=2)
         self.assertEqual(swept.get("LPG"), {"st_c", "st_k", "st_e"})
+
+    def test_il_yedegi_tek_satiri_yaymaz(self):
+        """B11: banda sığan ama tek olan LPG satırı yalnızca kendi ilçesine gider.
+
+        Kapı satırı geçirir (oran ~0,63). Yedek ise ilde tek LPG satırı olduğu
+        için LPG yazmaz: KECIOREN ve ETIMESGUT LPG almaz, eski LPG'leri
+        süpürülür. Benzinde iki satır var, yedek ETIMESGUT'a medyanı yazar."""
+        items = [
+            {"marka": "TotalEnergies", "il": "ANKARA", "ilce": "CANKAYA",
+             "fiyatlar": {"Kursunsuz 95": 74.8, "Motorin": 76.0, "LPG": 46.8},
+             "veri_kaynagi": TOTAL_SOURCE},
+            {"marka": "TotalEnergies", "il": "ANKARA", "ilce": "KECIOREN",
+             "fiyatlar": {"Kursunsuz 95": 74.9, "Motorin": 76.1},
+             "veri_kaynagi": TOTAL_SOURCE},
+        ]
+        stations = [
+            _station("st_c", "TotalEnergies", "ANKARA", "CANKAYA"),
+            _station("st_k", "TotalEnergies", "ANKARA", "KECIOREN"),
+            _station("st_e", "TotalEnergies", "ANKARA", "ETIMESGUT"),
+        ]
+
+        written, swept, prices = self._save(
+            items, stations, reference={"Kursunsuz 95": 74.8, "Motorin": 76.0}
+        )
+
+        self.assertEqual(written.get("LPG"), {"st_c"})
+        self.assertEqual(swept.get("LPG"), {"st_k", "st_e"})
+        self.assertAlmostEqual(prices[("st_e", "Kursunsuz 95")], 74.85, places=2)
 
     def test_referanssiz_tek_kaynakli_lpg_bant_icindeyse_yazilir(self):
         """PO vakası: başka markada LPG yok, oran 0,63 bandın içinde."""
