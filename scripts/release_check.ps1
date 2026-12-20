@@ -54,7 +54,7 @@ try {
     Invoke-Step "Backend unit tests" {
         Push-Location $ScraperDir
         # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
-        # CI butun modulleri kosarken yayin kontrolu 14 modulun 12'sini atliyordu.
+        # CI ile ayni sekilde butun test modulleri kosulur.
         try { python -m unittest discover -p "test_*.py" } finally { Pop-Location }
     }
 

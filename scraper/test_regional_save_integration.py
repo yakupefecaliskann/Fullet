@@ -107,9 +107,11 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
             db_utils.save_regional_prices_to_supabase(items)
 
         written_fuels: dict[str, set[str]] = {}
+        prices: dict[tuple[str, str], float] = {}
         for row in written:
             written_fuels.setdefault(row["yakit_tipi"], set()).add(row["istasyon_id"])
-        return written_fuels, _swept(client)
+            prices[(row["istasyon_id"], row["yakit_tipi"])] = row["fiyat"]
+        return written_fuels, _swept(client), prices
 
     def test_atilan_lpg_yazilmaz_il_yedegiyle_donmez_ve_supurulur(self):
         """Total vakası: bozuk satırın LPG'si atılır, benzini yazılır.
@@ -130,12 +132,14 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
             _station("st_e", "TotalEnergies", "ANKARA", "ETIMESGUT"),
         ]
 
-        written, swept = self._save(
+        written, swept, prices = self._save(
             items, stations, reference={"Kursunsuz 95": 74.8, "Motorin": 76.0}
         )
 
         self.assertNotIn("LPG", written, "atılan LPG hiçbir istasyona yazılmamalı")
         self.assertEqual(written["Kursunsuz 95"], {"st_c", "st_k", "st_e"})
+        # Yedek, ANKARA'daki iki ilçe satırının medyanını yazar: (74,8 + 74,9) / 2.
+        self.assertAlmostEqual(prices[("st_e", "Kursunsuz 95")], 74.85, places=2)
         self.assertEqual(swept.get("LPG"), {"st_c", "st_k", "st_e"})
 
     def test_referanssiz_tek_kaynakli_lpg_bant_icindeyse_yazilir(self):
@@ -150,7 +154,7 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
             _station("po_2", "Petrol Ofisi", "ANKARA", ""),
         ]
 
-        written, swept = self._save(
+        written, swept, _ = self._save(
             items, stations, reference={"Kursunsuz 95": 74.5, "Motorin": 75.9}
         )
 
@@ -172,7 +176,7 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
         ]
         stations = [_station(f"po_{city}", "Petrol Ofisi", city, "") for city in cities]
 
-        written, swept = self._save(
+        written, swept, _ = self._save(
             items, stations, reference={"Kursunsuz 95": 74.8, "Motorin": 76.0}
         )
 
