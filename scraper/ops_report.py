@@ -143,7 +143,9 @@ def _select_prices(station_ids):
 
 
 def _is_shown(price_row):
-    return price_row.get("price_status") in SHOWN_PRICE_STATUSES
+    # Durumu boş satırı uygulama `fresh` sayar (FuelPrice.fromJson); rapor da
+    # kullanıcının gördüğünü söylemeli.
+    return (price_row.get("price_status") or "fresh") in SHOWN_PRICE_STATUSES
 
 
 def _fuel_coverage_warnings(brand, active, prices):

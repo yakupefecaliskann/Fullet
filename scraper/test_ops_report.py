@@ -329,8 +329,7 @@ class OpsReportVisibilityTest(unittest.TestCase):
         )
 
 
-
-def _shown_price(station_id: str, fuel: str, status: str = "fresh") -> dict:
+def _shown_price(station_id: str, fuel: str, status: str | None = "fresh") -> dict:
     return {
         "istasyon_id": station_id,
         "yakit_tipi": fuel,
@@ -360,7 +359,7 @@ class OpsReportFuelCoverageTest(unittest.TestCase):
         ):
             return self._run_main(prices, stations=self._stations(station_count))
 
-    def _prices(self, fuel: str, count: int, status: str = "fresh") -> list[dict]:
+    def _prices(self, fuel: str, count: int, status: str | None = "fresh") -> list[dict]:
         return [_shown_price(f"st_{i}", fuel, status) for i in range(count)]
 
     def test_tamami_unknown_olan_yakit_alarm_uretir(self):
@@ -443,6 +442,15 @@ class OpsReportFuelCoverageTest(unittest.TestCase):
     def test_gosterilen_durumlar_uygulamayla_ayni(self):
         """Uygulama yalnızca `unknown`u gizler (FuelPrice.isUnknown)."""
         self.assertEqual(ops_report.SHOWN_PRICE_STATUSES, frozenset({"fresh", "stale"}))
+
+    def test_durumu_bos_satir_uygulama_gibi_gosterilir_sayilir(self):
+        """Uygulama boş durumu `fresh` okur; rapor onu kayıp saymamalı."""
+        code, alerts = self._run(
+            self._prices("Motorin", 10, status=None) + self._prices("LPG", 10)
+        )
+
+        self.assertEqual((code, alerts), (0, []))
+
 
 class LocationOnlyBrandsSyncTest(unittest.TestCase):
     """Admin paneli `ops_report` ile aynı "yalnızca konum" listesini taşımalı.
