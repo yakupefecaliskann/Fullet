@@ -1,0 +1,64 @@
+# Fullet
+
+Türkiye için Android akaryakıt fiyatı uygulaması. Yakındaki istasyonları
+haritada gösterir; Petrol Ofisi, Opet, TotalEnergies, TP ve Aytemiz için
+benzin ve motorin fiyatlarını (kaynağın yayımladığı yerde LPG'yi de)
+markaların resmî kaynaklarından alır.
+Shell istasyonları fiyatsız, yalnızca konum olarak görünür.
+
+Fiyatlar **il bazlıdır**: markalar fiyatı il düzeyinde yayımlar (İstanbul'da
+yakaya, bazı markalarda ilçeye göre ayrılır) ve uygulama bunu istasyon kartında
+açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
+
+## Depo yapısı
+
+| Klasör | Ne |
+|---|---|
+| `fullet_flutter/` | Mobil uygulama (Flutter, Android). Harita, istasyon listesi, sürüş modu, yerel bildirimler. |
+| `scraper/` | Python veri botları ve testleri. Fiyat botları (`*_bot.py`), istasyon envanteri botları (`*_station_bot.py`), haber botu, orkestratör (`run_all_bots.py`), çapraz doğrulama kapısı (`sanity_gate.py`), sağlık raporları. |
+| `supabase/migrations/` | Veritabanı şemasının tek doğruluk kaynağı (Postgres + PostGIS, RLS, RPC). |
+| `database/` | Migration'a henüz alınmamış canlı yapıların kaynağı (pg_cron işleri, admin gözlem tabloları) ve canlı şemayı okuyan salt okur sorgu. `database/arsiv/` çalıştırılmaz. |
+| `admin_panel/` | Yönetim ve gözlem paneli (Vite + React), GitHub Pages'te yayında. |
+| `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB imza doğrulaması. |
+| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` panel yayını. |
+| `docs/` | Belgeler (aşağıda). |
+
+## Veri akışı
+
+1. GitHub Actions (`otopilot.yml`) fiyat botlarını günde dört kez (UTC 03:20,
+   09:20, 15:20, 21:20), haber botunu iki kez, istasyon envanterini haftada bir
+   (Pazar) çalıştırır. GitHub zamanlanmış işleri bazen saatlerce geciktirir ya da
+   atlar.
+2. Her fiyat botu kendi markasının resmî kaynağını okur. Yazmadan önce çapraz
+   doğrulama kapısı değerleri diğer markaların medyanıyla ve satır içi oranlarla
+   (ör. LPG/benzin) karşılaştırır; tutarsız satırı atar, sistematik bozuklukta
+   yakıtın tamamını reddeder ve alarm açar.
+3. Fiyatlar il/bölge düzeyinde eşleşen istasyonlara yazılır. Kaynakta artık
+   bulunmayan fiyat `unknown` olur ve uygulamada gösterilmez.
+4. Supabase'deki pg_cron işleri doğrulanmayan fiyatları yaşa göre `fresh` →
+   `stale` → `unknown` olarak eskitir.
+5. Koşu sonunda sağlık raporu (`ops_report.py`) marka başına istasyon tabanını
+   ve beklenen yakıtların gösterilme kapsamını denetler; sorun `system_alerts`
+   tablosuna ve Discord alarm kanalına düşer.
+
+## Testler
+
+```text
+cd scraper && python -m unittest discover -p "test_*.py"
+cd fullet_flutter && flutter analyze --no-fatal-infos && flutter test
+```
+
+CI (`tests.yml`) her PR'da Python ve Flutter testlerini çalıştırır.
+`scripts/release_check.ps1` yayın öncesi kontrolün tamamıdır.
+
+## Belgeler
+
+| Belge | Ne zaman okunur |
+|---|---|
+| `docs/BACKEND_RUNBOOK.md` | Canlı backend'i işletmek: şema, sağlık raporu, botlar, otomasyon, bilinen kesintiler. |
+| `docs/RELEASE_QA_CHECKLIST.md` | Her sürümden önce. |
+| `docs/GOOGLE_PLAY_LAUNCH_CHECKLIST.md` | Play gereksinimleri, imzalama ve AAB doğrulama (§2.1, §2.2). |
+| `docs/RELEASE_NOTES.md` | Sürüm geçmişi. |
+| `database/README.md` | Hangi SQL dosyası neden duruyor; açık şema soruları. |
+| `docs/KOD_DENETIM_ARSIVI.md` | Geçmiş kod denetimleri ve kararların gerekçeleri (tarihsel). |
+| `docs/arsiv/` | Bayatlamış belgeler; güncel değiller (bkz. `docs/arsiv/README.md`). |

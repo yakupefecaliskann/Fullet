@@ -167,7 +167,7 @@ istasyonu gösteririz.
 
 ### 🎯 Uzun sürüm (iç kullanım)
 
-W1 taban ölçüm raporunda (`docs/baseline.md`) `garage_vehicle_set` %18,3 ile kırmızı
+W1 taban ölçüm raporunda (`docs/arsiv/baseline.md`) `garage_vehicle_set` %18,3 ile kırmızı
 alarm eşiğinin altında çıktı. Kök neden koddaydı: onboarding'te "Atla"ya
 basanlarda `openGarageOnStart` bayrağı hiç set edilmiyordu, bu yüzden Garajım
 paneli kimseye gösterilmiyordu. Onboarding'i bitirenlerin zaten **%75'i** araç

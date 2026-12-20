@@ -59,7 +59,7 @@ try {
     if ($null -eq $sigEntry) {
         Write-Host "[BASARISIZ] Paket IMZASIZ." -ForegroundColor Red
         Write-Host "  android/key.properties eksik olabilir." -ForegroundColor Red
-        Write-Host "  Bkz. GOOGLE_PLAY_LAUNCH_CHECKLIST.md ss.2.1" -ForegroundColor Red
+        Write-Host "  Bkz. docs/GOOGLE_PLAY_LAUNCH_CHECKLIST.md ss.2.1" -ForegroundColor Red
         exit 1
     }
 

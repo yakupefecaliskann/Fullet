@@ -20,7 +20,7 @@ The schema is defined by `../supabase/migrations/`. Read the live schema with
 Detailed backend operations live here:
 
 ```text
-../BACKEND_RUNBOOK.md
+../docs/BACKEND_RUNBOOK.md
 ```
 
 ## Scrapers
