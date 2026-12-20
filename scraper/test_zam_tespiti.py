@@ -1,6 +1,11 @@
+import contextlib
+import io
 import json
+import os
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from zam_tespiti import (
     Degisim,
@@ -224,7 +229,7 @@ class IlOzetiTest(unittest.TestCase):
     def test_medyan_aralik_durum_ve_alfabetik_siralama(self):
         fiyatlar = [
             _fiyat("o1", "Motorin", 87.81), _fiyat("o2", "Motorin", 87.81, dogrulama="2026-12-20T09:25:00.734512+00:00"),
-            _fiyat("o3", "Motorin", 87.95, durum="stale", dogrulama="2026-12-19T21:25:00+00:00"),
+            _fiyat("o3", "Motorin", 87.95, dogrulama="2026-12-19T21:25:00+00:00"),
             _fiyat("a1", "Motorin", 87.79, durum="stale"),
             _fiyat("pasif", "Motorin", 10.0), _fiyat("gizli", "Motorin", 10.0),
             _fiyat("p1", "Motorin", 87.90, durum="unknown"),
@@ -241,6 +246,21 @@ class IlOzetiTest(unittest.TestCase):
         self.assertEqual((opet["en_dusuk"], opet["en_yuksek"]), (87.81, 87.95))
         self.assertEqual(opet["son_dogrulama"], "2026-12-20T09:25:00Z")
         self.assertIsNone(opet["son_degisim"])
+
+    def test_taze_satir_varsa_bayat_satirlar_fiyati_geri_cekmez(self):
+        # Zamdan hemen sonra: iki istasyon yeni fiyatla taze, üçü eski fiyatla bayat.
+        fiyatlar = [_fiyat("o1", "Motorin", 88.0), _fiyat("o2", "Motorin", 88.0),
+                    _fiyat("o3", "Motorin", 85.0, durum="stale"),
+                    _fiyat("o4", "Motorin", 85.0, durum="stale"), _fiyat("a1", "Motorin", 85.0, durum="stale")]
+        self.istasyonlar["o4"] = _istasyon("o4", "Opet", "ISTANBUL")
+        opet = il_ozeti(fiyatlar, self.istasyonlar, [])["ISTANBUL"]["Motorin"][1]
+        self.assertEqual((opet["marka"], opet["fiyat"], opet["istasyon"], opet["durum"]), ("Opet", 88.0, 2, "fresh"))
+        self.assertNotIn("en_dusuk", opet)
+
+    def test_cift_sayida_satirda_fiyat_gercek_bir_istasyonun_fiyatidir(self):
+        # İstanbul Avrupa ve Anadolu: iki küme, ortası hiçbir istasyonun fiyatı değil.
+        fiyatlar = [_fiyat("o1", "Motorin", 85.78), _fiyat("o2", "Motorin", 85.91)]
+        self.assertEqual(il_ozeti(fiyatlar, self.istasyonlar, [])["ISTANBUL"]["Motorin"][0]["fiyat"], 85.78)
 
     def test_dogrulamasi_olmayan_satir_son_guncellemeyle_doldurulmaz(self):
         satir = {"istasyon_id": "o1", "yakit_tipi": "Motorin", "fiyat": 87.81, "price_status": "fresh",
@@ -278,12 +298,13 @@ class HazirlikVeUcTanUcaTest(unittest.TestCase):
         self.assertEqual(len(degisimler), 1)
         self.assertEqual((degisimler[0].eski, degisimler[0].yeni), (51.0, 46.8))
 
-    def test_populasyon_yalnizca_gosterilen_fiyatlari_sayar(self):
+    def test_populasyon_fiyat_durumuna_bakmaz(self):
+        # Bugün bilinmeyen durumdaki satır geçmişteki olay anında fiyat gösteriyordu.
         istasyonlar = {"s1": {"marka": "Opet"}, "s2": {"marka": "Opet"}}
         fiyatlar = [_fiyat("s1", "LPG", 46.8), _fiyat("s2", "LPG", 46.8, durum="unknown"),
                     _fiyat("s1", "Motorin", 87.8, durum="stale")]
         self.assertEqual(populasyon_hesapla(fiyatlar, istasyonlar),
-                         {("Opet", "LPG"): 1, ("Opet", "Motorin"): 1})
+                         {("Opet", "LPG"): 2, ("Opet", "Motorin"): 1})
 
     def test_supheli_olay_akista_isaretlenir_il_ozetine_sizmaz(self):
         # 11 Aralık: tek markalı +%58,7 LPG. Akışta görünür ama şüpheli; il özetinde
@@ -293,7 +314,8 @@ class HazirlikVeUcTanUcaTest(unittest.TestCase):
         gecmis = [{"istasyon_id": f"t{i}", "yakit_tipi": "LPG", "eski_fiyat": 43.88, "yeni_fiyat": 69.64,
                    "degisim_tarihi": (T0 + timedelta(seconds=i)).isoformat()} for i in range(30)]
         ozet = ozet_olustur(gecmis, fiyatlar, istasyon_satirlari, T0 + timedelta(hours=1))
-        self.assertEqual([(o["supheli"], o["teyitli"]) for o in ozet["zam_akisi"]], [(True, False)])
+        self.assertEqual([(o["supheli"], o["supheli_neden"], o["teyitli"]) for o in ozet["zam_akisi"]],
+                         [(True, "oran", False)])
         self.assertIsNone(ozet["iller"]["ISTANBUL"]["LPG"][0]["son_degisim"])
 
     def test_ozet_json_olarak_yazilabilir_ve_zam_akisi_yeniden_eskiye(self):
@@ -312,53 +334,224 @@ class HazirlikVeUcTanUcaTest(unittest.TestCase):
         self.assertEqual(set(ozet["iller"]), set(ILLER))
 
 
+def _marka(marka, yakit, bugun, degisimler=(), n=30, il="ANKARA", durum="fresh"):
+    """Bir markanın n istasyonu: bugünkü fiyat ve (zaman, eski, yeni) değişimleri."""
+    kimlik = [f"{marka}-{yakit}-{i}" for i in range(n)]
+    return (
+        [_istasyon(k, marka, il) for k in kimlik],
+        [_fiyat(k, yakit, bugun, durum=durum) for k in kimlik],
+        [{"istasyon_id": k, "yakit_tipi": yakit, "eski_fiyat": eski, "yeni_fiyat": yeni,
+          "degisim_tarihi": (zaman + timedelta(seconds=i)).isoformat()}
+         for zaman, eski, yeni in degisimler for i, k in enumerate(kimlik)],
+    )
+
+
+def _ozet(*parcalar):
+    istasyonlar, fiyatlar, gecmis = [], [], []
+    for ist, fiy, gec in parcalar:
+        istasyonlar += ist
+        fiyatlar += fiy
+        gecmis += gec
+    return ozet_olustur(gecmis, fiyatlar, istasyonlar, T0 + timedelta(days=3))
+
+
+def _akis(ozet):
+    return {tuple(o["markalar"]): (o["yon"], o["supheli_neden"], o["teyitli"]) for o in ozet["zam_akisi"]}
+
+
+class DuzeltmeTest(unittest.TestCase):
+    def test_bozuk_fiyatin_piyasaya_donmesi_duzeltmedir(self):
+        # TotalEnergies LPG 69,64'te kaldı, PO LPG 47. Toparlanınca 49,0'a inerse
+        # oran %-29,6'dır ve "oran" kuralına takılmaz; olay bir düzeltmedir.
+        ozet = _ozet(_marka("Petrol Ofisi", "LPG", 47.0),
+                     _marka("TotalEnergies", "LPG", 49.0, [(T0, 69.64, 49.0)]))
+        self.assertEqual(_akis(ozet), {("TotalEnergies",): ("indirim", "duzeltme", False)})
+        total = [k for k in ozet["iller"]["ANKARA"]["LPG"] if k["marka"] == "TotalEnergies"][0]
+        self.assertIsNone(total["son_degisim"])
+
+    def test_aylarca_bayat_kalan_fiyatin_gelmesi_duzeltmedir(self):
+        # Shell: Eylül fiyatı 78,5; bugün piyasa 76.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.0), _marka("Aytemiz", "Kursunsuz 95", 76.0),
+                     _marka("Shell", "Kursunsuz 95", 76.0, [(T0, 78.5, 76.0)]))
+        self.assertEqual(_akis(ozet), {("Shell",): ("indirim", "duzeltme", False)})
+
+    def test_seviyeye_gosterilmeyen_bayat_satirlar_girmez(self):
+        # TotalEnergies'in bilinmeyen durumdaki 90 benzin satırı eski 78,5'te kalmış;
+        # seviyeye girselerdi medyanı 78,5'e çeker, Shell'in düzelmesi gizlenirdi.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.0), _marka("Aytemiz", "Kursunsuz 95", 76.0),
+                     _marka("TotalEnergies", "Kursunsuz 95", 78.5, n=90, durum="unknown"),
+                     _marka("Shell", "Kursunsuz 95", 76.0, [(T0, 78.5, 76.0)]))
+        self.assertEqual(_akis(ozet), {("Shell",): ("indirim", "duzeltme", False)})
+
+    def test_piyasaya_yakin_markanin_piyasaya_inmesi_gercek_indirimdir(self):
+        # Opet piyasanın 0,60 TL üstündeydi; 0,60 TL indirim müşteri için gerçek bir değişim.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.0, [(T0, 76.6, 76.0)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 76.0))
+        self.assertEqual(_akis(ozet), {("Opet",): ("indirim", None, False)})
+
+    def test_tek_markanin_gercek_indirimi_supheli_degil(self):
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 75.0, [(T0, 76.0, 75.0)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 76.0))
+        self.assertEqual(_akis(ozet), {("Opet",): ("indirim", None, False)})
+
+    def test_zammi_ilk_uygulayan_marka_supheli_degil(self):
+        # Diğer markalar henüz uygulamadı: onların fiyatı Opet'in eski fiyatına eşit.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.1, [(T0, 74.0, 76.1)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 74.0))
+        self.assertEqual(_akis(ozet), {("Opet",): ("zam", None, False)})
+
+    def test_butun_markalarin_zammi_supheli_degil(self):
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.1, [(T0, 74.0, 76.1)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 76.1, [(T0 + timedelta(hours=7), 74.0, 76.1)]))
+        self.assertEqual(_akis(ozet), {("Aytemiz", "Opet"): ("zam", None, True)})
+
+    def test_seviye_olay_anindaki_fiyattan_olculur(self):
+        # Aytemiz olay anında 76'daydı, ertesi gün 78'e çıktı. Seviye bugünkü 78
+        # olsaydı Opet'in 80 → 76 inişi düzeltme sayılmazdı. Önceki günkü küçük
+        # değişim, Aytemiz istasyonlarının olay anında var olduğunu gösterir.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.0, [(T0, 80.0, 76.0)]),
+                     _marka("Aytemiz", "Kursunsuz 95", 78.0, [(T0 - timedelta(days=1), 75.8, 76.0),
+                                                             (T0 + timedelta(days=1), 76.0, 78.0)]))
+        self.assertEqual(_akis(ozet), {("Opet",): ("indirim", "duzeltme", False),
+                                       ("Aytemiz",): ("zam", None, False)})
+
+    def test_teyitli_olaya_duzeltme_kurali_uygulanmaz(self):
+        # İki bağımsız kaynağın birlikte değişmesi teyittir. Geri hesaplanan
+        # seviyenin hatası teyitli gerçek bir zammı gizlememeli.
+        ozet = _ozet(_marka("Petrol Ofisi", "LPG", 47.0),
+                     _marka("TotalEnergies", "LPG", 47.2, [(T0, 52.0, 47.2)]),
+                     _marka("Shell", "LPG", 47.0, [(T0 + timedelta(hours=1), 51.5, 47.0)]))
+        self.assertEqual(_akis(ozet), {("Shell", "TotalEnergies"): ("indirim", None, True)})
+
+    def test_olay_aninda_var_olmayan_istasyon_seviyeye_girmez(self):
+        # 1 Aralık'ta eklenen TP istasyonları gibi: ilk kayıtlı değişimleri olaydan
+        # sonra, olay anındaki fiyatları bilinmez. Girselerdi seviyeyi 78,5'e çeker
+        # ve Shell'in düzelmesini gizlerdi.
+        ozet = _ozet(_marka("Opet", "Kursunsuz 95", 76.0),
+                     _marka("Türkiye Petrolleri", "Kursunsuz 95", 78.6, [(T0 + timedelta(days=1), 78.5, 78.6)], n=90),
+                     _marka("Shell", "Kursunsuz 95", 76.0, [(T0, 78.5, 76.0)]))
+        self.assertEqual(_akis(ozet), {("Shell",): ("indirim", "duzeltme", False)})
+
+    def test_tek_kaynakli_yakitta_seviye_yoktur(self):
+        # Bugün LPG'yi yalnızca PO veriyor: kıyaslanacak marka yok, olay olduğu gibi kalır.
+        ozet = _ozet(_marka("Petrol Ofisi", "LPG", 44.0, [(T0, 47.0, 44.0)]),
+                     _marka("TotalEnergies", "LPG", 69.64))
+        self.assertEqual(_akis(ozet), {("Petrol Ofisi",): ("indirim", None, False)})
+
+
 class _SahteSorgu:
-    def __init__(self, satirlar, cagrilar):
-        self.satirlar, self.cagrilar = satirlar, cagrilar
+    def __init__(self, istemci, satirlar):
+        self.istemci = istemci
+        self.satirlar = satirlar
+        self.alt_sinir = None
+        self.sinir = None
+
+    def _kaydet(self, *cagri):
+        self.istemci.cagrilar.append(cagri)
+        return self
 
     def select(self, kolonlar):
-        self.cagrilar.append(("select", kolonlar)); return self
+        return self._kaydet("select", kolonlar)
 
     def gte(self, kolon, deger):
-        self.cagrilar.append(("gte", kolon, deger)); return self
+        return self._kaydet("gte", kolon, deger)
 
     def order(self, kolon):
-        self.cagrilar.append(("order", kolon)); return self
+        return self._kaydet("order", kolon)
 
-    def range(self, bas, son):
-        self.cagrilar.append(("range", bas, son)); self.aralik = (bas, son); return self
+    def gt(self, kolon, deger):
+        self.alt_sinir = deger
+        return self._kaydet("gt", kolon, deger)
+
+    def limit(self, adet):
+        self.sinir = min(adet, self.istemci.sunucu_siniri)
+        return self._kaydet("limit", adet)
 
     def execute(self):
-        bas, son = self.aralik
-        return type("Yanit", (), {"data": self.satirlar[bas:son + 1]})()
+        uygun = sorted((s for s in self.satirlar if self.alt_sinir is None or s["id"] > self.alt_sinir),
+                       key=lambda s: s["id"])
+        veri = uygun[:self.sinir]
+        self.istemci.sayfa_sonrasi()
+        return SimpleNamespace(data=veri)
 
 
 class _SahteIstemci:
-    def __init__(self, satirlar):
-        self.satirlar, self.cagrilar = satirlar, []
+    """Tablo adı → satırlar. `sunucu_siniri`: PostgREST'in max-rows ayarı."""
+
+    def __init__(self, tablolar, sunucu_siniri=1000, sayfa_sonrasi=lambda: None):
+        self.tablolar = tablolar
+        self.sunucu_siniri = sunucu_siniri
+        self.sayfa_sonrasi = sayfa_sonrasi
+        self.cagrilar = []
 
     def table(self, ad):
-        self.cagrilar.append(("table", ad)); return _SahteSorgu(self.satirlar, self.cagrilar)
+        self.cagrilar.append(("table", ad))
+        return _SahteSorgu(self, self.tablolar.get(ad, []))
 
 
 class OkumaTest(unittest.TestCase):
-    def test_sayfalama_id_sirasiyla_butun_satirlari_bir_kez_okur(self):
-        istemci = _SahteIstemci([{"id": i} for i in range(5)])
+    def test_sayfalar_son_idden_devam_eder_ve_bos_sayfada_durur(self):
+        istemci = _SahteIstemci({"fiyat_gecmisi": [{"id": i} for i in range(5)]})
         satirlar = _hepsini_oku(istemci, "fiyat_gecmisi", "id", gte=("degisim_tarihi", "x"), sayfa=2)
         self.assertEqual([s["id"] for s in satirlar], [0, 1, 2, 3, 4])
-        self.assertEqual([c for c in istemci.cagrilar if c[0] == "range"],
-                         [("range", 0, 1), ("range", 2, 3), ("range", 4, 5)])
+        self.assertEqual([c for c in istemci.cagrilar if c[0] == "gt"], [("gt", "id", 1), ("gt", "id", 3), ("gt", "id", 4)])
+        self.assertEqual(sum(1 for c in istemci.cagrilar if c == ("gte", "degisim_tarihi", "x")), 4)
         self.assertTrue(all(c == ("order", "id") for c in istemci.cagrilar if c[0] == "order"))
-        self.assertIn(("gte", "degisim_tarihi", "x"), istemci.cagrilar)
 
-    def test_tam_dolu_son_sayfadan_sonra_bos_sayfayla_durur(self):
-        istemci = _SahteIstemci([{"id": i} for i in range(4)])
-        self.assertEqual(len(_hepsini_oku(istemci, "fiyatlar", "id", sayfa=2)), 4)
-        self.assertEqual(sum(1 for c in istemci.cagrilar if c[0] == "range"), 3)
+    def test_id_secilmese_de_eklenir(self):
+        istemci = _SahteIstemci({"fiyatlar": [{"id": 1}]})
+        _hepsini_oku(istemci, "fiyatlar", "istasyon_id,fiyat")
+        self.assertIn(("select", "id,istasyon_id,fiyat"), istemci.cagrilar)
+
+    def test_okuma_sirasinda_eklenen_satir_tekrar_uretmez(self):
+        satirlar = [{"id": i} for i in range(10, 15)]
+        eklendi = []
+
+        def ekle():
+            if not eklendi:
+                eklendi.append(True)
+                satirlar.append({"id": 0})  # ilk sayfadan sonra, okunanlardan küçük bir id
+
+        istemci = _SahteIstemci({"fiyatlar": satirlar}, sayfa_sonrasi=ekle)
+        okunan = [s["id"] for s in _hepsini_oku(istemci, "fiyatlar", "id", sayfa=2)]
+        self.assertEqual(okunan, [10, 11, 12, 13, 14])
+
+    def test_sunucu_siniri_sayfadan_kucukse_tablo_yarida_kesilmez(self):
+        istemci = _SahteIstemci({"fiyatlar": [{"id": i} for i in range(5)]}, sunucu_siniri=2)
+        self.assertEqual(len(_hepsini_oku(istemci, "fiyatlar", "id", sayfa=3)), 5)
+
+
+class MainTest(unittest.TestCase):
+    def setUp(self):
+        self.klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(self.klasor.cleanup)
+        self.cikti = os.path.join(self.klasor.name, "ozet.json")
+
+    def _calistir(self, tablolar):
+        with contextlib.redirect_stdout(io.StringIO()) as cikti:
+            sonuc = main(["--gun", "1", "--cikti", self.cikti], istemci=_SahteIstemci(tablolar))
+        return sonuc, cikti.getvalue()
+
+    def test_bos_okuma_ozet_yazmaz(self):
+        sonuc, metin = self._calistir({"istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA"}]})
+        self.assertEqual(sonuc, 1)
+        self.assertIn("[FAIL]", metin)
+        self.assertFalse(os.path.exists(self.cikti))
+
+    def test_ozet_dosyaya_yazilir_ve_gecici_dosya_kalmaz(self):
+        sonuc, metin = self._calistir({
+            "istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True, "visibility_status": "visible"}],
+            "fiyatlar": [{"id": 1, **_fiyat("o1", "Motorin", 87.8)}],
+        })
+        self.assertEqual(sonuc, 0)
+        self.assertIn("[WARN]", metin)
+        with open(self.cikti, encoding="utf-8") as dosya:
+            self.assertEqual(json.load(dosya)["iller"]["ANKARA"]["Motorin"][0]["fiyat"], 87.8)
+        self.assertEqual(os.listdir(self.klasor.name), ["ozet.json"])
 
     def test_gun_en_az_bir_olmali(self):
-        with self.assertRaises(SystemExit):
-            main(["--gun", "0", "--cikti", "x.json"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["--gun", "0", "--cikti", self.cikti], istemci=_SahteIstemci({}))
 
 
 if __name__ == "__main__":
