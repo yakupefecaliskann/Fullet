@@ -18,10 +18,12 @@ except AttributeError:
     pass
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION_PATH = ROOT / "database" / "add_status_columns.sql"
-RPC_PATH = ROOT / "database" / "create_postgis_rpc.sql"
-RLS_PATH = ROOT / "database" / "rls_policies.sql"
-LIVE_FIX_PATH = ROOT / "database" / "live_public_schema_fix.sql"
+# Şemanın doğruluk kaynağı migration'lar; canlı okuma sorgusu ayrı. Eski ipucu
+# operatöre database/ altındaki betikleri sırayla çalıştırmasını söylüyordu.
+# O betikler 20 Ara 2026'da arşivlendi: kaldırılmış push_tokens'ı geri kuruyor
+# ve harita RPC'lerini search_path'siz yeniden tanımlıyorlardı.
+MIGRATIONS_DIR = ROOT / "supabase" / "migrations"
+LIVE_SCHEMA_QUERY = ROOT / "database" / "canli_sema_okuma.sql"
 NEWS_STALE_WARN_HOURS = 24
 NEWS_STALE_FAIL_HOURS = 48
 
@@ -117,8 +119,8 @@ def _fail(label: str, detail: str = "") -> None:
 
 def _migration_hint() -> str:
     return (
-        f"run {MIGRATION_PATH}, then {RPC_PATH}, then {RLS_PATH}; "
-        f"do not use legacy {LIVE_FIX_PATH.name} unless intentionally repairing an old schema"
+        f"read the live schema with {LIVE_SCHEMA_QUERY} and compare it with {MIGRATIONS_DIR}; "
+        f"never run the scripts under database/arsiv/"
     )
 
 
@@ -372,7 +374,7 @@ def main() -> int:
         with_prices = sum(1 for r in rows_v2 if r.get("prices") and r["prices"] != {})
         _ok("RPC get_nearby_stations_v2", f"{len(rows_v2)} stations, {with_prices} with prices")
     except Exception as exc:
-        _warn("RPC get_nearby_stations_v2", f"not yet deployed — run database/create_postgis_rpc.sql: {exc}")
+        _warn("RPC get_nearby_stations_v2", f"not deployed — compare with {MIGRATIONS_DIR}: {exc}")
 
     try:
         anon.table("istasyonlar").select("id").limit(1).execute()

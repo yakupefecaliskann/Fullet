@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- Add visibility and price status columns to implement enterprise data quality logic
 -- Preserves backwards compatibility for the 'aktif' column
 

@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- Run this in Supabase SQL Editor after production_hardening.sql.
 -- It verifies that the live database schema contains the release-critical pieces.
 

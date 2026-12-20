@@ -256,13 +256,11 @@ işler) · Data encrypted in transit = **Yes** (HTTPS) · Users can request data
 ## 4. Backend Kırmızı Çizgileri (yayın öncesi)
 
 - `python scraper\backend_health_check.py` temiz bitmeden yayın yok.
-- Canlı DB'de şu betikler bu sırayla çalışmış olmalı:
-  `database/production_hardening.sql` → `database/add_status_columns.sql` →
-  `database/create_postgis_rpc.sql` → `database/rls_policies.sql`
-- `database/live_public_schema_fix.sql` legacy onarım betiğidir; normal yayın
-  hazırlığında çalıştırılmaz.
-- `verify_live_schema.sql` çıktısında `fiyatlar_veri_kaynagi_exists`,
-  `istasyonlar_rls_enabled` ve `istasyonlar_anon_policy_filters_active` **true** dönmeli.
+- Şema `supabase/migrations/` ile tanımlıdır; canlı `database/canli_sema_okuma.sql`
+  ile okunur (bkz. `BACKEND_RUNBOOK.md` §1). `database/arsiv/` altındaki
+  betikler çalıştırılmaz.
+- `canli_sema_okuma.sql` çıktısında `istasyonlar` ve `fiyatlar` için RLS açık
+  (`rls_acik_mi`) olmalı.
 - Anon kullanıcı pasif istasyonları okuyamamalı (health check bunu fail eder).
 - Fiyat ve istasyon verisi **sadece resmi kaynaklardan** gelmeli; tahmini fiyat
   canlıya yazılmaz.

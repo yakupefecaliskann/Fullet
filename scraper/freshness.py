@@ -11,7 +11,8 @@ Denetim öncesi dört bileşen dört farklı eşik kullanıyordu (yol haritası 
 Sonuç: admin panel "Temiz" derken uygulama aynı fiyata "⚠️ Bayat" diyordu.
 Artık tüm Python bileşenleri buradaki değerleri kullanır; SQL tarafındaki
 karşılıkları database/add_price_verification.sql içinde aynı sayılarla
-tanımlıdır (ikisi birlikte değiştirilmeli).
+tanımlıdır (ikisi birlikte değiştirilmeli). Dikkat: 18 saatin canlı pg_cron'a
+uygulandığı doğrulanmadı; database/README.md "Açık soru" bölümüne bakın.
 
 --- Neden `son_dogrulama` ayrı bir kolon? -------------------------------------
 
