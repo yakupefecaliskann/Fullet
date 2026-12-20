@@ -212,7 +212,7 @@ Kalan alt maddeler:
   vurgusu bulunmalı.
 - Sürüm notu metni: `RELEASE_NOTES.md`
 
-> **11 Ağustos 2026:** Başlık zaten `FULLET_GROWTH_STRATEGY.md` §5.2 önerisiyle
+> **11 Ağustos 2026:** Başlık zaten `arsiv/FULLET_GROWTH_STRATEGY.md` §5.2 önerisiyle
 > uyumluydu (`Fullet: Akaryakıt Fiyatları`). Kısa açıklama (§5.3) ve uzun
 > açıklama (Ek A) Play Console → Varsayılan mağaza girişi'nde güncellenip
 > **taslak olarak kaydedildi**, **incelemeye gönderilmedi** — 1.0.4+7'nin
