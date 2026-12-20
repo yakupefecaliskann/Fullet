@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- Fullet admin observability simple repair.
 -- This version avoids long CREATE TABLE column lists so Supabase SQL Editor
 -- cannot fail on a dangling comma while copying or running selected chunks.

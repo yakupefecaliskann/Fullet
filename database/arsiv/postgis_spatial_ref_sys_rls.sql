@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- public.spatial_ref_sys: anon ve authenticated rollerinin YAZMA yetkisini kaldırır.
 --
 -- OKUMA YETKİSİNE DOKUNMAYIN. Bu betiğin önceki hâli `REVOKE ALL` yapıyor ve RLS'i

@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- !! BAYAT BOLUM UYARISI — 3 Agustos 2026 !!
 -- Bu dosya `push_tokens` tablosunu OLUSTURUR ve politikalarini kurar.
 -- Push altyapisi kaldirildi (yol haritasi madde 22/23) ve tablo canlida

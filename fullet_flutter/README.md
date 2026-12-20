@@ -13,13 +13,9 @@ flutter build appbundle --release
 
 ## Backend
 
-Run the idempotent SQL hardening scripts in Supabase SQL Editor before production use:
-
-```text
-../database/production_hardening.sql
-../database/rls_policies.sql
-../database/verify_live_schema.sql
-```
+The schema is defined by `../supabase/migrations/`. Read the live schema with
+`../database/canli_sema_okuma.sql` (read-only). Never run the scripts under
+`../database/arsiv/`.
 
 Detailed backend operations live here:
 

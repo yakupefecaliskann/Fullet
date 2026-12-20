@@ -77,7 +77,7 @@ MIN_FUEL_COVERAGE = 0.90
 MAX_PRICE_AGE_HOURS = STALE_MAX_HOURS
 VERIFIED_SOURCES = OFFICIAL_REGIONAL_SOURCES | OFFICIAL_STATION_SOURCES
 
-# RLS'in anon rolüne açtığı görünürlük durumları — `rls_policies.sql`,
+# RLS'in anon rolüne açtığı görünürlük durumları — canlıdaki
 # "public read istasyonlar" politikasının allowlist'iyle BİREBİR aynı olmalı.
 #
 # 14 Ekim 2026 denetimi, §D-7: bu rapor yalnızca `aktif=true` sayıyordu ve

@@ -2,33 +2,25 @@
 
 Bu dosya canlı Supabase backend'ini güvenli çalıştırmak için kısa operasyon rehberi.
 
-## 1. Migration
+## 1. Şema ve Migration
 
-Supabase Dashboard > SQL Editor içinde sırayla çalıştır:
+Şemanın tek doğruluk kaynağı `supabase/migrations/`. Yeni değişiklik oraya
+zaman damgalı dosya olarak yazılır ve Supabase Dashboard > SQL Editor'da
+çalıştırılır (yerelde Supabase CLI yok).
 
-```text
-database/production_hardening.sql      ← Tablolar, indexler, constraint'ler (fiyat: 5-200 TL)
-database/add_status_columns.sql        ← visibility_status + price_status
-database/create_postgis_rpc.sql        ← get_nearby_stations v1 + v2 (istasyon+fiyat birleşik)
-database/rls_policies.sql              ← RLS politikaları
-database/drop_unique_koordinat.sql     ← Eski unique koordinat constraint'i temizle
-database/auto_price_staleness.sql      ← pg_cron: otomatik fresh→stale→unknown + token temizleme
-database/verify_live_schema.sql        ← Doğrulama sorguları
-```
+Canlıyı okumak için `database/canli_sema_okuma.sql` kullanılır: salt okurdur ve
+tek bir JSON hücresi döndürür. Dosyalar canlının kanıtı değildir; şema hakkında
+bir iddiada bulunmadan önce canlıyı okuyun.
 
-`verify_live_schema.sql` çıktısında ilgili kontroller `true` dönmeli. Özellikle
-`istasyonlar_rls_enabled` ve `istasyonlar_anon_policy_filters_active` `true`
-olmadan yayın hazır sayılmaz. Eski canlı şemada eksik kolon/RPC varsa:
+Migration'a henüz alınmamış canlı yapılar (pg_cron işleri, admin gözlem
+tabloları, `fullet_users`/`fullet_favorites`) `database/` altındadır. Liste ve
+açık sorular (ör. tazelik eşiği canlıda 12 mi 18 saat mi) `database/README.md`'de.
 
-```text
-database/add_status_columns.sql
-database/create_postgis_rpc.sql
-database/rls_policies.sql
-```
-
-`database/live_public_schema_fix.sql` legacy onarım betiğidir; modern
-`visibility_status`/`price_status` mimarisini geri alabilecği için normal
-release sırasında çalıştırılmaz.
+**`database/arsiv/` altındaki hiçbir betiği çalıştırmayın.** Bu bölüm eskiden
+`production_hardening.sql` → `add_status_columns.sql` → `create_postgis_rpc.sql`
+→ `rls_policies.sql` sırasını öneriyordu. O betikler kaldırılmış `push_tokens`
+tablosunu geri kurar ve harita RPC'lerini `search_path` sabitlemeden yeniden
+tanımlar; 20 Aralık 2026'da arşivlendi.
 
 
 ## 2. Health Check
@@ -253,47 +245,15 @@ npm run dev
 Bot çalışmaları `bot_runs`, açık sorunlar `system_alerts`, anonim cihaz
 heartbeat kayıtları `app_heartbeats` tablosundan takip edilir.
 
-## 9. Kabul Edilmiş Güvenlik Uyarısı — `public.spatial_ref_sys`
+## 9. `public.spatial_ref_sys` güvenlik uyarısı — ✅ 24 Kasım 2026'da kapandı
 
-*(Son inceleme: 2026-05-09. Eskiden `docs/SUPABASE_SECURITY_ADVISOR_NOTES.md`.)*
+PostGIS `extensions` şemasına taşındı
+(`supabase/migrations/20261124120000_postgis_extensions_semasina_tasindi.sql`);
+tablo artık Data API'de yok (`/rest/v1/spatial_ref_sys` 404). Ayrıntı §10.4.
 
-Supabase Security Advisor, `public.spatial_ref_sys` için `RLS Disabled in Public`
-uyarısı gösterebilir. Bu tablo PostGIS eklentisi tarafından oluşturulur ve
-koordinat sistemi meta verisi tutar — Fullet'in kullanıcı, istasyon, fiyat, admin
-veya token verisi **değildir**. Uyarı, Data API'ye açık tüm public şema
-tablolarında RLS istenmesi genel kuralından geliyor.
-
-Bu projede SQL Editor'den RLS açmayı denemek şu hatayla düşer:
-
-```text
-ERROR: 42501: must be owner of table spatial_ref_sys
-```
-
-Yani tablo PostGIS eklenti sahibine ait. **Bu uyarıyı gidermek için canlıda
-`DROP EXTENSION postgis CASCADE` ÇALIŞTIRMA** — PostGIS, istasyon konum kolonunu
-ve yakındaki-istasyon RPC'lerini besliyor.
-
-Güvenli teşhis:
-
-```text
-database/postgis_spatial_ref_sys_owner_check.sql
-```
-
-Uzun vadeli kalıcı çözüm:
-
-- Önce veritabanı yedeği al.
-- PostGIS'i `extensions`/`gis` gibi public olmayan bir şemaya taşı/yeniden kur
-  (Supabase'in PostGIS sorun giderme rehberine göre).
-- PostGIS 2.3+ normalde yeniden konumlandırılabilir olmadığı için Supabase ya
-  yedek/drop/recreate/restore akışını ya da taşımayı Supabase Support'un
-  yapmasını öneriyor.
-
-**Yayın kararı:** Bu uyarı Fullet'in yayınını engellemez.
-
-> **10 Kasım 2026 düzeltmesi:** Bu bölüm riski yalnızca okuma olarak ele alıyordu.
-> Ölçüm: `anon` ve `authenticated` rollerinde INSERT/UPDATE/DELETE/TRUNCATE yetkisi
-> var, tablo REST'ten erişilebilir. Yani "kabul edilmiş uyarı" değil, kapatılması
-> gereken bir yazma yüzeyi. `postgres` rolünde grant option da yok; adımlar §10.4.
+**`DROP EXTENSION postgis` komutunu tek başına çalıştırmayın:** istasyonların
+konum kolonu ve harita RPC'leri PostGIS'e bağlı. Yeni bir RPC ya da tetikleyici
+yazarken `search_path`'e `extensions` eklenmeli.
 
 ---
 
@@ -415,28 +375,7 @@ baştan yapmasın.
 > `/rest/v1/spatial_ref_sys` artık **404** (okuma da yazma da Data API'de yok).
 > Yeni bir RPC/tetikleyici yazarken `search_path`'e `extensions` eklemeyi unutma.
 
-> **Migration hazır:** `supabase/migrations/20261124120000_postgis_extensions_semasina_tasindi.sql`
-> (tek transaction, sonunda konum + iki RPC + spatial_ref_sys doğrulaması; tutmazsa
-> hiçbir şey değişmez). Canlı bağımlılıklar 24 Kas'ta ölçüldü: eklenti dışı yalnızca
-> `istasyonlar.konum` ve indeksi. Dashboard SQL Editor'da çalıştırılmalı.
->
-> **24 Kasım 2026:** Talep SU-547101, 11 Kasım'da otomatik yanıtla kapatıldı.
-> Supabase yetki değiştirmeyi önermiyor; çözüm PostGIS'i `extensions` şemasına
-> taşımak (yedek → `DROP EXTENSION postgis` → `extensions`'ta yeniden kur →
-> veriyi geri yükle). `istasyonlar.konum` (geography) kolonu, GIST indeksi ve
-> `get_nearby_stations*` fonksiyonları buna bağlı; fonksiyonların `search_path`'i
-> `extensions`'ı içermeli. Plansız yapılmaz, bakım penceresi ister.
-
-10 Kasım 2026: SQL Editor'dan denendi, `42501 must be owner` verdi ve hiçbir satır
-uygulanmadı. Supabase Support talebi açıldı (proje erişimi kapalı gönderildi).
-Yanıt `yakupefecaliskann@gmail.com` adresine gelir. Uygulandıktan sonra anon ile
-`get_nearby_stations_v2` çağrısını doğrulayın.
-
-SQL Editor'da `database/postgis_spatial_ref_sys_rls.sql` çalıştır. Betik yalnızca
-yazma yetkilerini kaldırır, **okumayı açık tutar**: yakın istasyon RPC'leri bu
-tabloyu anon rolüyle okur. `42501 must be owner` verirse tablonun sahibi
-`supabase_admin` olduğu için çözüm Supabase Support'tur: anon ve authenticated
-rollerinden yazma yetkilerinin alınmasını iste, SELECT'e dokunulmasın.
+Destek talebi ve önceki denemelerin geçmişi git geçmişinde.
 
 ### 10.5 `fiyat_gecmisi` bileşik indeksi — ✅ 10 Kasım 2026'da uygulandı
 

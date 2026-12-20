@@ -1,3 +1,9 @@
+-- #############################################################################
+-- ARŞİV (20 Aralık 2026): BU DOSYAYI ÇALIŞTIRMAYIN.
+-- Tarihsel kayıttır; canlı şemayı temsil etmez ve bazıları kaldırılmış
+-- yapıları geri getirir. Neden arşivde olduğu: database/arsiv/README.md
+-- #############################################################################
+
 -- !! BAYAT BOLUM UYARISI — 3 Agustos 2026 !!
 -- Bu dosyanin `push_tokens` bolumleri artik gecersiz: tablo kaldirildi
 -- (bkz. supabase/migrations/20260803150000_drop_push_infrastructure.sql).

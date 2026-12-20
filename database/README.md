@@ -1,7 +1,8 @@
-# database/ — Şema Değişiklik Disiplini
+# database/ — Migration'a henüz alınmamış canlı yapılar
 
-> **Güncellendi: 3 Ağustos 2026 (yol haritası madde 24).** Tek doğruluk kaynağı
-> artık `supabase/migrations/`. Bu klasör onun *ikizi* değil, tamamlayıcısıdır.
+> **Güncellendi: 20 Aralık 2026.** Tarihsel ve tehlikeli SQL dosyaları
+> `database/arsiv/` altına taşındı (orada çalıştırılmaz; nedenleri
+> `arsiv/README.md`'de).
 
 ## Doğruluk kaynağı
 
@@ -9,52 +10,47 @@
 değiştirilemez geçmiş. Yeni her şema değişikliği (tablo, kolon, RLS, RPC,
 index, pg_cron job) buraya `YYYYMMDDHHMMSS_kisa_aciklama.sql` olarak yazılır.
 
-**`database/` = iki tür dosya barındırır**, ikisi de doğruluk kaynağı DEĞİLDİR:
+Bu klasörde yalnızca **migration'larda tanımı olmayan ama canlıda çalışan**
+yapıların kaynağı ve canlıyı okuyan sorgu kalır. Hedef, canlı okuma çıktısıyla
+bunları bir "taban" migration'ına almak ve bu klasörü boşaltmak (plan: B5).
 
-1. **Tek seferlik onarım script'leri** — `repair_composite_province_values.sql`,
-   `reset_hidden_regional_stations.sql` gibi. Bir kez çalıştırılır, tarihsel
-   kayıt olarak kalır.
-2. **Doğrulama script'leri** — `verify_live_schema.sql`. Şema değiştirmez.
+## Dosyalar
 
-Tek istisna `auto_price_staleness.sql`: pg_cron job'ları migration'la değil
-elle kurulduğu için okunabilir kaynak burada tutuluyor. **Bu dosya canlıyla
-BİREBİR aynı olmak zorundadır** — birini değiştiren diğerini de değiştirmeli.
+| Dosya | Canlıdaki karşılığı | Durum |
+|---|---|---|
+| `canli_sema_okuma.sql` | — | **Salt okur.** pg_cron işleri, kısıtlar, RLS, fonksiyon gövdeleri, tetikleyiciler, indeksler ve yetkileri tek JSON hücresinde döndürür. SQL Editor'da çalıştırılır. **Çıktısı depoya girmez** (gizli anahtar taşıyabilir). |
+| `auto_price_staleness.sql` | pg_cron işleri (`fullet-mark-*`, görünürlük, low_priority) | İşler migration'la değil elle kuruldu; okunabilir kaynak bu dosya. Tazelik eşiği için aşağıdaki uyarıya bakın. |
+| `add_price_verification.sql` | `son_dogrulama` kolonu + JOB 1/2'nin 18 saatlik sürümü | `test_freshness.SqlThresholdsMatchPythonTest` bu dosyayı ayrıştırıyor. **Dosyanın tamamını çalıştırmayın:** kaldırılmış `push_tokens` için bir temizlik işi de içeriyor. |
+| `admin_observability.sql` + `admin_observability_grants.sql` | `admin_emails`, `app_heartbeats`, `bot_runs`, `system_alerts`, `is_fullet_admin()`, `record_app_heartbeat()` | Tanımları migration'da yok. |
+| `add_bot_runs_records_written.sql`, `add_bot_runs_degraded_status.sql`, `add_bot_runs_target_coverage.sql` | `bot_runs` kolonları ve durumları | Canlıya uygulandı (20 Ara 2026 OpenAPI okumasında kolonlar var). |
+| `add_status_columns.sql` | `istasyonlar.visibility_status`, `fiyatlar.price_status` ve `chk_visibility_status`/`chk_price_status` CHECK kısıtları | Tanımları migration'da yok (arşivdeki `production_hardening.sql` dışında). Taban migration'ı yazılmadan arşivlenmez. |
+| `sprint4_users_favorites.sql` | `fullet_users`, `fullet_favorites` (Firebase kimlikli) | Tablo tanımı migration'da yok; RLS'i `20260708120000`'da. |
 
-## Neden değişti — gerçek bir drift yaşandı
+## ⚠️ Açık soru: taze → bayat eşiği canlıda 12 mi, 18 saat mi?
 
-Eski kural "`database/` ve `supabase/migrations/` içeriği birbirinin aynısı
-olmalı" diyordu. Bu kural pratikte tutmadı ve **3 Ağustos 2026'da canlı bir
-tuzağa dönüştü**: Faz 1'de `son_dogrulama` kolonu eklenip pg_cron JOB 1/2
-canlıda `COALESCE(son_dogrulama, son_guncelleme)`ye çevrilmişti, ama
-`auto_price_staleness.sql` hâlâ `son_guncelleme` diyordu. Dosyayı iyi niyetle
-yeniden çalıştıran biri Faz 1'in en değerli düzeltmesini geri alır ve
-fiyatların `fresh → stale → fresh` salınımını geri getirirdi.
+Dosyalar çelişiyor ve hangisinin canlı olduğu bilinmiyor:
 
-İki kaynağı senkron tutmak insan disiplinine bağlıydı; disiplin tutmadı.
-Artık tek kaynak var.
+- `scraper/freshness.py` `FRESH_MAX_HOURS = 18` (1 Eylül 2026, commit 31de696).
+- `add_price_verification.sql` JOB 1'i 18 saatle tanımlıyor.
+- `auto_price_staleness.sql` JOB 1'i 12 saatle tanımlıyor.
 
-## Bayat dosya uyarıları
+31de696'nın mesajı açıkça şunu söylüyor: üretimdeki pg_cron işi o gün hâlâ 12
+saatle çalışıyordu ve 18'e geçmek için `add_price_verification.sql`'deki iki
+`cron.schedule` bloğunun SQL Editor'da çalıştırılması gerekiyordu. Çalıştırıldığına
+dair kayıt yok. Çalıştırılmadıysa efektif eşik 12 saattir (pg_cron daha agresif
+olduğu için kazanır). Bu durumda GitHub'ın bir koşuyu atladığı gecelerde doğru
+fiyatlar uygulamada birkaç saat "bayat" rozetiyle görünür.
 
-Aşağıdaki dosyalar hâlâ **kaldırılmış** yapıları oluşturuyor ve başlıklarına
-uyarı bandı eklendi. Çalıştırılırlarsa ölü yapıları geri getirirler:
+20 Aralık 2026 REST ölçümü bunu ayırt edemedi: o an bütün `fresh` satırlar 1
+saatlikti. Kesin cevap `canli_sema_okuma.sql` çıktısındaki `pg_cron_isleri`.
+Cevap gelince tek kaynak `auto_price_staleness.sql` olacak, test o dosyaya
+bağlanacak ve `add_price_verification.sql` arşive gidecek.
 
-| Dosya | Sorun |
-|---|---|
-| `production_hardening.sql` | `push_tokens` tablosunu oluşturur (tablo düşürüldü) |
-| `live_public_schema_fix.sql` | aynı |
-| `rls_policies.sql` | aynı |
-| `add_price_verification.sql` | `push_tokens` temizlik job'u içerir |
-| `supabase/migrations/20260708120100_*` | `get_nearby_stations`i 4 argümanlı tanımlar; bir sonraki migration onu ezer. Tek başına çalıştırılırsa iki overload kalır, PostgREST çağrıyı çözemez |
+## Geçmiş: neden tek kaynak
 
-`production_hardening.sql` ve `live_public_schema_fix.sql` ayrıca kendi
-başlıklarında "normal release sırasında production'da çalıştırma" uyarısı
-taşıyor — geçmişte bir kez yanlışlıkla çalıştırılıp `visibility_status`
-mimarisini bozmuş olabilir.
-
-## Kaldırılmış yapılar (3 Ağustos 2026)
-
-* `push_tokens` tablosu, `price_alerts.push_token` kolonu, `fiyat-push` Edge
-  Function, `fullet-cleanup-push-tokens` pg_cron job'u — push altyapısı uçtan
-  uca kopuktu ve kaldırıldı (madde 22/23). Bkz.
-  `supabase/migrations/20260803150000_drop_push_infrastructure.sql`.
-  **Cihaz üstü yerel bildirimler kaldırılmadı**, onlar çalışıyor.
+Eski kural "`database/` ve `supabase/migrations/` birbirinin aynısı olmalı"
+diyordu. 3 Ağustos 2026'da canlı bir tuzağa dönüştü: pg_cron JOB 1/2 canlıda
+`COALESCE(son_dogrulama, son_guncelleme)`ye çevrilmişti, dosya hâlâ
+`son_guncelleme` diyordu. Dosyayı iyi niyetle yeniden çalıştıran biri en değerli
+düzeltmeyi geri alırdı. Yukarıdaki 12/18 saat çelişkisi aynı sınıftan ikinci
+örnek. İki kaynağı insan disipliniyle senkron tutmak tutmuyor.
