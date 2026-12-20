@@ -320,7 +320,13 @@ Yapısal kurallar:
 
 ### 5.5 Görsel varlıklar
 
-Elde hazır:
+> **20 Aralık 2026:** Aşağıdaki üç klasör depodan çıkarıldı ve depo dışında
+> `C:\dev\Fullet-arsiv\magaza-gorselleri-2026-12\` altına taşındı (git
+> geçmişinde de duruyorlar). Yeni kimlikle (Faz 2) mağaza görselleri baştan
+> üretilecek. Play'de şu an yayında olan 4 ekran görüntüsü YAYINA_HAZIR_FOTOLAR'daki
+> 01, 03, 04 ve 06; 02 ("7 marka") ve 05 ("Şarj") 20 Aralık'ta listeden kaldırıldı.
+
+Eski hâli (arşivdeki yerleri):
 
 | Klasör | İçerik | Durum |
 |---|---|---|
