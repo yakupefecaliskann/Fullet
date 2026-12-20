@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Iterable, Mapping
 
-from zam_tespiti import PiyasaOlayi, _iso, _zaman
+from freshness import parse_timestamp
+from zam_tespiti import PiyasaOlayi, iso_utc
 
 YAKITLAR = (
     ("Kursunsuz 95", re.compile(r"benzin")),
@@ -131,9 +132,10 @@ def beklentiler(haberler: Iterable[Mapping[str, Any]]) -> list[Beklenti]:
     """Haber satırlarından (baslik, kaynak, tarih) beklentileri kurar."""
     iddialar: dict[tuple[str, str], list[tuple[datetime, str, float | None]]] = defaultdict(list)
     for haber in haberler:
-        if not haber.get("tarih") or not haber.get("baslik"):
+        zaman = parse_timestamp(haber.get("tarih"))
+        if zaman is None or not haber.get("baslik"):
             continue
-        zaman, kaynak = _zaman(haber["tarih"]), _kaynak(haber.get("kaynak") or "")
+        kaynak = _kaynak(haber.get("kaynak") or "")
         for iddia in basligi_coz(haber["baslik"]):
             iddialar[(iddia.yakit, iddia.yon)].append((zaman, kaynak, iddia.tutar))
 
@@ -193,9 +195,9 @@ def beklenti_json(beklenti: Beklenti, olaylar: Iterable[PiyasaOlayi], simdi: dat
         "yon": beklenti.yon,
         "tutar": beklenti.tutar,
         "kaynak_sayisi": len(beklenti.kaynaklar),
-        "ilk_haber": _iso(beklenti.ilk_haber),
-        "son_haber": _iso(beklenti.son_haber),
+        "ilk_haber": iso_utc(beklenti.ilk_haber),
+        "son_haber": iso_utc(beklenti.son_haber),
         "durum": durum,
         "gerceklesen_fark": olay.fark if olay else None,
-        "gerceklesme": _iso(olay.zaman) if olay else None,
+        "gerceklesme": iso_utc(olay.zaman) if olay else None,
     }
