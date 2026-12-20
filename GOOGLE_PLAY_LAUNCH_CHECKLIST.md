@@ -203,8 +203,10 @@ Kalan alt maddeler:
 ### 2.4 Store listing
 
 - Kısa açıklama, uzun açıklama, kategori, iletişim e-postası.
-- Görseller hazır: `play_store_assets/upload/` (telefon 6 + 7"/10" tablet),
-  feature graphic 1024×500, 512×512 ikon
+- Görseller: ilk yayın seti (`play_store_assets/upload/`, telefon 6 + 7"/10"
+  tablet) 20 Aralık 2026'da depodan çıkarıldı, depo dışında
+  `C:\dev\Fullet-arsiv\magaza-gorselleri-2026-12\` altında; feature graphic
+  1024×500, 512×512 ikon
   (`fullet_flutter/assets/brand/fullet_play_icon_512.png`).
 - Açıklamada **"fiyatlar resmi/marka kaynaklarından; tahmini fiyat gösterilmez"**
   vurgusu bulunmalı.
