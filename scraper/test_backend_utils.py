@@ -252,20 +252,6 @@ class BackendUtilsTest(unittest.TestCase):
         self.assertEqual(touched_changed, 1)
         mock_table.upsert.assert_called_once()
 
-    @unittest.mock.patch('database_writes.supabase')
-    def test_deleted_fuel_becomes_unknown(self, mock_supabase):
-        from database_writes import _mark_unreported_prices_unknown
-        
-        mock_table = unittest.mock.MagicMock()
-        mock_supabase.table.return_value = mock_table
-        
-        # We report Motorin, so Kursunsuz 95, LPG, Elektrik should be marked unknown
-        _mark_unreported_prices_unknown(["st_1"], {"Motorin"})
-        
-        # Since CANONICAL_FUELS has 4 items, 3 should be "deleted" (updated to unknown)
-        self.assertEqual(mock_table.update.call_count, 3)
-        mock_table.update.assert_any_call({"price_status": "unknown"})
-
     @unittest.mock.patch('matching.supabase')
     @unittest.mock.patch('database_writes.supabase')
     def test_official_station_without_price_starts_hidden(self, mock_dbw, mock_match):

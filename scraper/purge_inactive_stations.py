@@ -4,9 +4,10 @@ Varsayılan DRY-RUN'dır. Yazmak için `FULLET_ALLOW_DB_WRITE=1`.
 
 --- Neden gerekli? -----------------------------------------------------------
 
-`matching._station_inventory_target` envanterde görüp doğrulayamadığı
-istasyonu `aktif=False` ile yazar. Bu doğru davranıştır — ama kayıt bir daha
-hiç doğrulanmazsa sonsuza kadar birikir. Canlı ölçüm (3 Ağustos 2026):
+Envanterde görülüp doğrulanamayan ya da bir temizlik adımında pasife alınan
+istasyon `aktif=False` kalır (envanterdeki eski `_station_inventory_target`
+yolu 20 Ara 2026'da ölü kod olarak silindi). Kayıt bir daha hiç doğrulanmazsa
+sonsuza kadar birikir. Canlı ölçüm (3 Ağustos 2026):
 544 pasif istasyon, 729 fiyat satırı, 2.047 fiyat geçmişi satırı. Fiyat
 satırlarının **tamamı** `unknown`'dı, yani tek bir gösterilebilir fiyat yoktu.
 

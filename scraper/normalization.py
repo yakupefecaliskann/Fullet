@@ -36,8 +36,6 @@ def normalize_city(value: Any) -> str:
     return city_aliases.get(text, text)
 
 # Türkiye'nin 81 ili, normalize edilmiş (ASCII, büyük harf) biçimde.
-# shell_bot._split_city bu listeyi buradan alır — eskiden kendi kopyasını
-# taşıyordu ve iki liste ayrışabilirdi.
 PROVINCES = frozenset({
     "ADANA", "ADIYAMAN", "AFYONKARAHISAR", "AGRI", "AKSARAY", "AMASYA",
     "ANKARA", "ANTALYA", "ARDAHAN", "ARTVIN", "AYDIN", "BALIKESIR",

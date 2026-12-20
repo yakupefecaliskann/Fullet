@@ -4,7 +4,7 @@ Sabit kolon indeksleri, Fullet'in en pahalı veri hatası sınıfıydı: kaynak
 tabloya bir kolon eklendiğinde ya da bir hücre boş geldiğinde bot sessizce
 YANLIŞ ürünün fiyatını yazıyordu. Somut örnek (yol haritası S1-1):
 
-    shell_bot: "LPG": _price_at(cols, 12) or _price_at(cols, 10)
+    eski Shell fiyat botu: "LPG": _price_at(cols, 12) or _price_at(cols, 10)
 
     [12] "Otogaz (TL/Lt) Shell Autogas LPG"        <- gerçek LPG, çoğu ilçede "-"
     [10] "Yüksek Kükürtlü Fuel Oil (TL/Kg)"        <- `or` fallback'inin okuduğu

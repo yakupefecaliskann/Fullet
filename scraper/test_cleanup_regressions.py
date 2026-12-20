@@ -76,40 +76,6 @@ class PassiveDuplicateTest(unittest.TestCase):
         self.assertIsNone(merger._better_name(cluster, survivor))
 
 
-class VisibilityConsistencyTest(unittest.TestCase):
-    """A3: `aktif` ve `visibility_status` birbiriyle çelişiyordu.
-
-    Canlıda 232 satır "aktif ama hidden", 354 satır "pasif ama visible"ydı.
-    `_station_inventory_target` insert'i `aktif=False` yazarken görünürlüğü
-    hiç yazmıyordu ve kolon varsayılanı 'visible'dı.
-    """
-
-    def test_inactive_insert_is_always_hidden(self):
-        source = (SCRAPER_DIR / "matching.py").read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        function = next(
-            node for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef)
-            and node.name == "_station_inventory_target"
-        )
-        inserted_keys = set()
-        has_inactive = False
-        for node in ast.walk(function):
-            if isinstance(node, ast.Dict):
-                for key, value in zip(node.keys, node.values):
-                    if not isinstance(key, ast.Constant):
-                        continue
-                    inserted_keys.add(key.value)
-                    if key.value == "aktif" and getattr(value, "value", None) is False:
-                        has_inactive = True
-        self.assertTrue(has_inactive, "insert hâlâ aktif=False yazmalı")
-        self.assertIn(
-            "visibility_status", inserted_keys,
-            "aktif=False yazan insert visibility_status'ü de yazmalı, "
-            "yoksa kolon varsayılanı 'visible' ile çelişir",
-        )
-
-
 class PaginationOrderTest(unittest.TestCase):
     """A5: `ORDER BY` olmadan sayfalama satır kaybettirir.
 

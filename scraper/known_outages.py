@@ -23,7 +23,8 @@ anda gizler ve hiçbir zaman sona ermez. Buradaki kayıt üç noktada ondan ayr�
 
 1. **Sadece çalışma anında DOĞRULANMIŞ tek bir imzayı** susturur: bot
    `EXIT_SOURCE_GONE` ile çıkmalı, ki bunu yalnızca kaynağın gerçekten
-   erişilemez/tanınmaz olduğunu kanıtladığında yapar (`shell_bot._verify_source`).
+   erişilemez/tanınmaz olduğunu kanıtladığında yapar (örnek: silinen Shell fiyat
+   botunun `_verify_source`'u, git geçmişinde).
    Parser kırılıp 0 kayıt dönerse çıkış kodu yine 1'dir ve pipeline yine kırmızı.
 2. **Süresi dolar.** `review_by` geçtiğinde kayıt susturmayı BIRAKIR ve sağlık
    kontrolü "bu arıza gözden geçirilmedi" diye kırmızıya döner. Kalıcı bir göz

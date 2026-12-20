@@ -86,36 +86,6 @@ class ExitCodeContractTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
-class ShellBotWiringTest(unittest.TestCase):
-    """`source_dead` -> `source_gone` kablosu kopmamalı.
-
-    Bu tek parametre kopsa mekanizmanın geri kalanı kusursuz çalışır ve yine de
-    hiçbir işe yaramaz: bot exit 1 döner, orkestratör "parser kırık" sanır,
-    pipeline kalıcı kırmızıya geri döner."""
-
-    def _run_main(self, *, source_dead, scraped):
-        import shell_bot
-
-        stats = {"planned": 280, "attempted": 0, "ok": 0, "missing": 0,
-                 "failed": 0, "budget_exhausted": False, "source_dead": source_dead}
-        data = [{"marka": "Shell"}] * scraped
-        with unittest.mock.patch.object(
-            shell_bot, "scrape_shell_data", return_value=(data, stats)
-        ), unittest.mock.patch.object(
-            shell_bot, "save_regional_prices_to_supabase", return_value=SaveSummary()
-        ), contextlib.redirect_stdout(io.StringIO()):
-            return shell_bot.main()
-
-    def test_dead_source_exits_with_source_gone_code(self):
-        self.assertEqual(self._run_main(source_dead=True, scraped=0), EXIT_SOURCE_GONE)
-
-    def test_zero_records_with_live_source_still_exits_one(self):
-        self.assertEqual(self._run_main(source_dead=False, scraped=0), 1)
-
-    def test_successful_run_exits_zero(self):
-        self.assertEqual(self._run_main(source_dead=False, scraped=280), 0)
-
-
 class ExpiryTest(unittest.TestCase):
     """Kayıt kalıcı bir göz bağına dönüşememeli."""
 

@@ -174,49 +174,6 @@ def _station_targets(item: dict[str, Any]) -> list[dict[str, Any]]:
     }).execute()
     return [{"id": inserted.data[0]["id"]}]
 
-def _station_inventory_target(item: dict[str, Any]) -> str:
-    assert supabase is not None
-    query = (
-        supabase.table("istasyonlar")
-        .select("id")
-        .eq("marka", item["marka"])
-        .eq("isim", item["isim"])
-        .eq("il", item["il"])
-    )
-    if item["ilce"]:
-        query = query.eq("ilce", item["ilce"])
-
-    existing = query.limit(1).execute()
-    now = datetime.now(timezone.utc).isoformat()
-    payload = {
-        "il": item["il"],
-        "ilce": item["ilce"],
-        "adres": item.get("adres"),
-        "enlem": item["enlem"],
-        "boylam": item["boylam"],
-        "veri_kaynagi": item["veri_kaynagi"],
-        "guncellenme_tarihi": now,
-    }
-
-    if existing.data:
-        station_id = existing.data[0]["id"]
-        supabase.table("istasyonlar").update(payload).eq("id", station_id).execute()
-        return station_id
-
-    inserted = supabase.table("istasyonlar").insert({
-        "marka": item["marka"],
-        "isim": item["isim"],
-        **payload,
-        "aktif": False,
-        # `aktif=False` ise `visibility_status` DAİMA 'hidden' olmalı. Bu satır
-        # eskiden yoktu ve kolon varsayılanı 'visible' olduğu için canlıda 354
-        # "pasif ama visible" kayıt oluşmuştu — iki bayrak birbiriyle çelişiyordu.
-        # Tek kural: durum bayrağı ile görünürlük bayrağı ASLA çelişmez.
-        "visibility_status": "hidden",
-        "olusturulma_tarihi": now,
-    }).execute()
-    return inserted.data[0]["id"]
-
 def _station_inventory_key(item: dict[str, Any]) -> tuple[str, str, str, str]:
     return (
         item["marka"],
