@@ -306,15 +306,17 @@ class RetiredBrandTest(unittest.TestCase):
                 self.assertTrue((run_all_bots.SCRAPER_DIR / bot).is_file())
 
 
-class ShellLocationOnlyTest(unittest.TestCase):
-    """Shell fiyatsız gösterilir: envanter sürer, fiyat botu rotasyonda yok."""
+class ShellRotationTest(unittest.TestCase):
+    """Shell fiyatı EPDK'dan gelir: envanter de fiyat da rotasyonda, sağlık raporu fiyatı denetler."""
 
     def test_shell_rotation_matches_the_product_decision(self):
         import ops_report
 
         self.assertNotIn("shell_bot.py", run_all_bots.PRICE_BOTS)
+        self.assertIn("epdk_bot.py", run_all_bots.PRICE_BOTS)
         self.assertIn("shell_station_bot.py", run_all_bots.STATION_BOTS)
-        self.assertIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
+        self.assertNotIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
+        self.assertEqual(ops_report.EXPECTED_FUELS["Shell"], ("Kursunsuz 95", "Motorin"))
         self.assertIn("Shell", ops_report.BRANDS)
 
 

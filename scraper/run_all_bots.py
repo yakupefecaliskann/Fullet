@@ -44,11 +44,11 @@ PRICE_BOTS = [
     "aytemiz_bot.py",
     "total_bot.py",
     "tp_bot.py",
+    "epdk_bot.py",
 ]
-# Shell fiyat botu 10 Kas 2026'da rotasyondan çıktı (resmi kaynak kapalı, Shell
-# istasyonları fiyatsız gösteriliyor, bkz. ops_report.LOCATION_ONLY_BRANDS) ve
-# 20 Ara 2026'da depodan silindi; son hâli git geçmişinde. Kapanan site için
-# yazılmıştı, Shell'e yeni bir resmi kaynak açılırsa yeni bot yazılır.
+# Shell'in kendi fiyat sitesi 9 Eyl 2026'da kapandı; eski shell_bot.py 20 Ara
+# 2026'da silindi (son hâli git geçmişinde). Shell fiyatı artık EPDK'nın açık
+# web servisinden geliyor: epdk_bot.py.
 
 BOT_TIMEOUTS_SECONDS = {
     # 25 Ağu 2026 — 600'den 900'e. Bot 09.08-25.08 arasında KIRIKTI ve saniyeler
@@ -57,6 +57,9 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
+    # 82 bölge, istek başına ~3,5 sn + 0,5 sn bekleme ≈ 330 sn (20 Ara 2026,
+    # yerel ölçüm). Varsayılan 300 sn yetmez; kaynak yavaşlarsa pay kalsın.
+    "epdk_bot.py": 600,
     "news_bot.py": 90,
 }
 

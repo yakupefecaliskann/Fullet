@@ -71,10 +71,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip check
-          # Chromium KURULMUYOR: tarayıcı isteyen tek bot shell_bot.py ve
-          # 10 Kasım 2026'dan beri rotasyonda değil (run_all_bots.PRICE_BOTS).
-          # Shell'e resmi kaynak dönerse shell_bot ile birlikte
-          # `playwright install chromium` adımı da geri eklenmeli.
+          # Chromium KURULMUYOR: tarayıcı isteyen tek bot eski shell_bot.py'ydi
+          # ve 20 Ara 2026'da silindi. Shell fiyatı artık EPDK'nın SOAP
+          # servisinden düz HTTP ile geliyor (epdk_bot.py).
 
       - name: Resolve bot mode
         id: mode

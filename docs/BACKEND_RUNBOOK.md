@@ -306,7 +306,27 @@ Ya da Dashboard → Edge Functions → `fiyat-push` → Delete.
 Kaynağı kaybolmuyor: commit `224d200` içinde duruyor
 (`supabase/functions/fiyat-push/index.ts`, 3 Ağustos 2026'da depodan silinmişti).
 
-### 10.3 Shell fiyat kaynağı kararı — ✅ KARAR VERİLDİ (10 Kasım 2026): fiyatsız, konum olarak
+### 10.3 Shell fiyat kaynağı — ✅ EPDK (20 Aralık 2026)
+
+Shell'in benzin ve motorin fiyatı `epdk_bot.py` ile EPDK'nın açık web servisinden
+(sorgu 72, il × marka) geliyor; kaynak etiketi `epdk.gov.tr/bildirim/shell`.
+Doğrulama (20 Ara 2026): EPDK'nın PO, TotalEnergies, Opet ve Aytemiz değerleri
+bu markaların kendi sitelerinden aldığımız fiyatlarla 8 ilde 0–4 kuruş içinde;
+Shell'in 5 Eylül beyanı, Shell'in kapanan kendi sitesinden aldığımız son
+fiyatlarla 162 il × yakıtın 158'inde birebir (kalan 4: Muğla ve Mersin'de bazı
+ilçeler il fiyatının 11–24 kuruş altındaydı; EPDK yalnızca il fiyatı verir).
+`ops_report.LOCATION_ONLY_BRANDS` boş, Shell için benzin ve motorin kapsamı
+denetleniyor. LPG yazılmıyor: EPDK'da Shell & Turcas otogaz tarifesi var ama
+hangi Shell istasyonunun LPG sattığı envanterde yok.
+
+Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bilerek
+yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine
+haritadan kaybolmaz, fiyatsız konum olarak kalır. Kaldırmak bir DB değişikliğidir
+ve ayrı onay ister.
+
+Aşağıdaki metin 10 Kasım kararının kaydıdır.
+
+#### 10 Kasım 2026 kararı (geçmiş): fiyatsız, konum olarak
 
 **Karar seçenek (c).** Shell istasyonları haritada görünür, fiyat gösterilmez ve en
 ucuz/en mantıklı hesabına girmez. `shell_bot.py` rotasyondan çıktı (20 Ara 2026'da

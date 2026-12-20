@@ -26,8 +26,9 @@ const BRANDS = ['Shell', 'TotalEnergies', 'Türkiye Petrolleri', 'Opet', 'Petrol
 // Resmi fiyat kaynağı olmayan, yalnızca konum olarak gösterilen markalar.
 // scraper/ops_report.py LOCATION_ONLY_BRANDS ile AYNI olmalı (§G-K4). Bu liste
 // olmadan Shell'in 74 günlük fiyatı paneli kalıcı "Kontrol gerekli"de
-// tutuyordu ve gerçek bir bayatlama o sarının içinde görünmez olurdu.
-const LOCATION_ONLY_BRANDS = new Set(['Shell']);
+// tutuyordu ve gerçek bir bayatlama o sarının içinde görünmez olurdu. Shell
+// 20 Aralık 2026'dan beri EPDK'dan fiyat alıyor; liste şimdilik boş.
+const LOCATION_ONLY_BRANDS = new Set([]);
 
 function ageHours(value) {
   if (!value) return null;
