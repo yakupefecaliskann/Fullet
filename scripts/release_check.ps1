@@ -53,7 +53,9 @@ try {
 
     Invoke-Step "Backend unit tests" {
         Push-Location $ScraperDir
-        try { python -m unittest test_backend_utils test_aytemiz_bot } finally { Pop-Location }
+        # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
+        # CI ile ayni sekilde butun test modulleri kosulur.
+        try { python -m unittest discover -p "test_*.py" } finally { Pop-Location }
     }
 
     if ($RunBotsDryRun) {
