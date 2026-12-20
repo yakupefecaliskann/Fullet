@@ -40,12 +40,12 @@ permissions:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # 20 Ara 2026: 75 dk'nın gerekçesi olan Shell fiyat botu silindi. En uzun
-    # bot artık shell_station_bot (900 sn, bir yeniden denemeyle ~31 dk); fiyat
-    # koşuları birkaç dakika. Değer bu temizlikte bilerek değiştirilmedi.
-    # Aşağıdaki not tarihsel kayıttır.
+    # shell_bot tek başına 2100 sn'ye (35 dk) kadar sürebilir (280 hedef,
+    # bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN). Diğer fiyat botları API
+    # tabanlı ve toplamda birkaç dakika. 45 dk bu senaryoda çok dardı —
+    # job timeout'u bota çarparsa telemetri hiç yazılamaz.
     #
-    # 25 Ağu 2026 — 55'ten 75'e çıkarıldı. 55 dk, Shell fiyat botu BAŞARISIZ olup
+    # 25 Ağu 2026 — 55'ten 75'e çıkarıldı. 55 dk, shell_bot BAŞARISIZ olup
     # yeniden denendiğinde yetmiyordu: run_all_bots BOT_MAX_RETRIES=1 ile
     # ikinci bir tam kazıma başlatıyor, 2 x 1700 sn bütçe + backoff toplamı
     # 55 dk'yı aşıyor ve job timeout'u ORKESTRATÖRÜ ÖLDÜRÜYOR. Sonuç en kötü
@@ -71,8 +71,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip check
-          # Tarayıcı gerektiren bot yok: Playwright kullanan tek bot (Shell
-          # fiyat botu) 20 Ara 2026'da silindi ve paket requirements'tan çıktı.
+          # Chromium KURULMUYOR: tarayıcı isteyen tek bot shell_bot.py ve
+          # 10 Kasım 2026'dan beri rotasyonda değil (run_all_bots.PRICE_BOTS).
+          # Shell'e resmi kaynak dönerse shell_bot ile birlikte
+          # `playwright install chromium` adımı da geri eklenmeli.
 
       - name: Resolve bot mode
         id: mode
