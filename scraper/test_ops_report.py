@@ -28,9 +28,10 @@ import known_outages
 import ops_report
 
 VERIFIED_SOURCE = "api.opet.com.tr/api/fuelprices/allprices"
-# MIN_ACTIVE_STATIONS / MIN_PRICE_ROWS bu markayı tanımıyor; .get(brand, 1)
-# ile eşikler 1'e düşer, böylece testler sayı eşiklerine değil yalnızca
-# tazeliğe bakar.
+# MIN_ACTIVE_STATIONS ve EXPECTED_FUELS bu markayı tanımıyor: istasyon tabanı
+# .get(brand, 1) ile 1'e düşer, yakıt kapsamı hiç denetlenmez. Böylece
+# testler yalnızca denedikleri kurala bakar; kapsam testleri markayı
+# EXPECTED_FUELS'e kendileri ekler.
 TEST_BRAND = "TestBrand"
 
 
@@ -327,6 +328,121 @@ class OpsReportVisibilityTest(unittest.TestCase):
             frozenset({"visible", "low_priority"}),
         )
 
+
+
+def _shown_price(station_id: str, fuel: str, status: str = "fresh") -> dict:
+    return {
+        "istasyon_id": station_id,
+        "yakit_tipi": fuel,
+        "fiyat": 50.0,
+        "son_guncelleme": _iso(hours_ago=1),
+        "son_dogrulama": _iso(hours_ago=1),
+        "price_status": status,
+    }
+
+
+class OpsReportFuelCoverageTest(unittest.TestCase):
+    """B3: rapor, beklenen yakıtın kullanıcıya GÖSTERİLİP gösterilmediğine bakar.
+
+    Üretimdeki arıza: 12-20 Aralık 2026'da PO'nun 2.586 LPG fiyatının tamamı
+    `unknown`daydı, yani uygulamada hiçbir PO istasyonunda LPG fiyatı yoktu.
+    Rapor satırları durumuna bakmadan saydığı için her koşuda "temiz" dedi.
+    """
+
+    _run_main = OpsReportFreshnessTest._run_main
+
+    def _stations(self, count: int) -> list[dict]:
+        return [_station(station_id=f"st_{i}") for i in range(count)]
+
+    def _run(self, prices: list[dict], station_count: int = 10):
+        with unittest.mock.patch.dict(
+            ops_report.EXPECTED_FUELS, {TEST_BRAND: ("Motorin", "LPG")}
+        ):
+            return self._run_main(prices, stations=self._stations(station_count))
+
+    def _prices(self, fuel: str, count: int, status: str = "fresh") -> list[dict]:
+        return [_shown_price(f"st_{i}", fuel, status) for i in range(count)]
+
+    def test_tamami_unknown_olan_yakit_alarm_uretir(self):
+        """PO LPG vakası: satırlar duruyor ama hiçbiri gösterilmiyor."""
+        code, alerts = self._run(
+            self._prices("Motorin", 10) + self._prices("LPG", 10, status="unknown")
+        )
+
+        self.assertEqual(code, 1)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("LPG price shown on too few stations (0/10", alerts[0]["message"])
+
+    def test_tam_kapsam_temizdir(self):
+        code, alerts = self._run(self._prices("Motorin", 10) + self._prices("LPG", 10))
+
+        self.assertEqual((code, alerts), (0, []))
+
+    def test_stale_gosterilir_sayilir(self):
+        """Uygulama bayat fiyatı uyarıyla gösteriyor; kapsamdan düşmemeli."""
+        code, alerts = self._run(
+            self._prices("Motorin", 10, status="stale") + self._prices("LPG", 10)
+        )
+
+        self.assertEqual((code, alerts), (0, []))
+
+    def test_esik_siniri(self):
+        """%90 tam sınırda geçer, bir istasyon eksik kalırsa uyarır."""
+        motorin = self._prices("Motorin", 100)
+        at_threshold, _ = self._run(motorin + self._prices("LPG", 90), station_count=100)
+        below, alerts = self._run(motorin + self._prices("LPG", 89), station_count=100)
+
+        self.assertEqual(at_threshold, 0)
+        self.assertEqual(below, 1)
+        self.assertIn("(89/100, 89.0% < 90%)", alerts[0]["message"])
+
+    def test_ayni_istasyonun_tekrar_satiri_kapsami_sisirmez(self):
+        """Kapsam satır değil istasyon sayar: tek istasyonun 10 kopyası %10'dur."""
+        duplicates = [_shown_price("st_0", "LPG") for _ in range(10)]
+        code, alerts = self._run(self._prices("Motorin", 10) + duplicates)
+
+        self.assertEqual(code, 1)
+        self.assertIn("(1/10", alerts[0]["message"])
+
+    def test_beklenmeyen_yakitin_yoklugu_ariza_degildir(self):
+        """Kaynağı LPG vermeyen markanın LPG'sizliği uyarı üretmemeli."""
+        with unittest.mock.patch.dict(ops_report.EXPECTED_FUELS, {TEST_BRAND: ("Motorin",)}):
+            code, alerts = self._run_main(
+                self._prices("Motorin", 10), stations=self._stations(10)
+            )
+
+        self.assertEqual((code, alerts), (0, []))
+
+    def test_fiyat_sorgusu_price_status_kolonunu_ISTER(self):
+        """Kolon sorgudan düşerse her satır gösterilmiyor sayılır ve rapor
+        bütün markalar için sahte kapsam alarmı üretir."""
+        fake = unittest.mock.MagicMock()
+        fake.table.return_value.select.return_value.in_.return_value \
+            .execute.return_value.data = []
+
+        with unittest.mock.patch.object(ops_report, "supabase", fake):
+            ops_report._select_prices(["st_1"])
+
+        selected = fake.table.return_value.select.call_args[0][0]
+        self.assertIn("price_status", selected)
+
+    def test_fiyatli_her_marka_beklenen_yakit_tanimlar(self):
+        """Yeni bir fiyat markası eklenip burası unutulursa kapsamı hiç
+        denetlenmez; bu test o sessiz boşluğu kapatır."""
+        priced = set(ops_report.BRANDS) - set(ops_report.LOCATION_ONLY_BRANDS)
+        self.assertEqual(set(ops_report.EXPECTED_FUELS), priced)
+
+    def test_beklenen_yakit_adlari_kanonik(self):
+        """Yazım hatası ("Kurşunsuz 95") kapsamı her koşuda %0 gösterirdi."""
+        import config
+
+        for brand, fuels in ops_report.EXPECTED_FUELS.items():
+            with self.subTest(brand=brand):
+                self.assertTrue(set(fuels) <= set(config.CANONICAL_FUELS), fuels)
+
+    def test_gosterilen_durumlar_uygulamayla_ayni(self):
+        """Uygulama yalnızca `unknown`u gizler (FuelPrice.isUnknown)."""
+        self.assertEqual(ops_report.SHOWN_PRICE_STATUSES, frozenset({"fresh", "stale"}))
 
 class LocationOnlyBrandsSyncTest(unittest.TestCase):
     """Admin paneli `ops_report` ile aynı "yalnızca konum" listesini taşımalı.

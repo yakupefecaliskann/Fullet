@@ -327,7 +327,7 @@ class RetiredBrandTest(unittest.TestCase):
         self.assertNotIn("BP", config.VALID_BRANDS)
         self.assertNotIn("BP", ops_report.BRANDS)
         self.assertNotIn("BP", ops_report.MIN_ACTIVE_STATIONS)
-        self.assertNotIn("BP", ops_report.MIN_PRICE_ROWS)
+        self.assertNotIn("BP", ops_report.EXPECTED_FUELS)
 
     def test_every_price_bot_file_exists(self):
         """Rotasyondaki ad diske bağlı kalmalı; yoksa her koşu kırmızı olur."""
