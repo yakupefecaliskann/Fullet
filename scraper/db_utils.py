@@ -66,9 +66,9 @@ def _apply_sanity_gate_for_brands(
     return result, rejected_fuels
 
 
-# Hedef bazlı kazıma yapan botlarda bir koşunun
-# "sağlıklı" sayılması için okunması gereken hedef oranı. Altına düşen koşu
-# başarısız DEĞİL 'degraded' sayılır — gerekçe için bkz. finish_bot_run.
+# Hedef bazlı kazıma yapan botlarda bir koşunun "sağlıklı" sayılması için
+# okunması gereken hedef oranı. Altına düşen koşu başarısız DEĞİL 'degraded'
+# sayılır — gerekçe için bkz. finish_bot_run.
 # Mekanizma silinen Shell fiyat botu için kuruldu; 20 Ara 2026 itibarıyla
 # rotasyonda hedef bazlı bot yok, ama genel ve testli olduğu için duruyor.
 MIN_TARGET_COVERAGE = 0.70
@@ -96,8 +96,9 @@ def finish_bot_run(
 
     Faz 0 yalnızca "bot HİÇ kayıt üretmedi mi?" sorusunu görünür kıldı.
     "Bot hedeflerinin çoğunu kaybetti mi?" sorusu sorulmuyordu. Shell fiyat
-    botu (20 Ara 2026'da silindi) her koşuda 150 hedeften ~95'ini "Element is not visible" ile sessizce atlayıp
-    yine de yüzlerce kayıt döndürüyor, dolayısıyla `success` görünüyordu.
+    botu (20 Ara 2026'da silindi) her koşuda 150 hedeften ~95'ini "Element is
+    not visible" ile sessizce atlayıp yine de yüzlerce kayıt döndürüyordu,
+    dolayısıyla `success` görünüyordu.
     Sonuç canlıda ölçüldü: Shell'in 1.152 fiyat satırının yalnızca %26'sı
     taze, %36'sı bayat, %38'i bilinmiyor — diğer altı markada bayat SIFIR.
 
@@ -112,8 +113,8 @@ def finish_bot_run(
     `scraped == 0` iki çok farklı şeyin ortak belirtisidir: parser kırılmıştır
     (KOD sorunu, acil) ya da kaynak ortadan kalkmıştır (ÜRÜN sorunu, kodda
     yapılacak bir şey yok). Bot ikisini ayırt edebiliyorsa — silinen Shell
-    fiyat botu `_verify_source` ile ayırt ediyordu — çıkış kodu da ayırt etmeli. Yalnızca
-    çalışma anında DOĞRULANMIŞ ikinci durum `EXIT_SOURCE_GONE` döner ve ancak
+    fiyat botu `_verify_source` ile ayırt ediyordu — çıkış kodu da ayırt
+    etmeli. Yalnızca çalışma anında DOĞRULANMIŞ ikinci durum `EXIT_SOURCE_GONE` döner ve ancak
     `known_outages.py`'de kaydı varsa hoş görülür.
     """
     stations = summary.stations_touched if summary else 0
