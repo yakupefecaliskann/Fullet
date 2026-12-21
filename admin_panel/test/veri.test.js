@@ -147,6 +147,8 @@ describe('okumaHatasiMetni', () => {
   it('bilinen hatalar Türkçe, bilinmeyen olduğu gibi', () => {
     expect(okumaHatasiMetni('canceling statement due to statement timeout')).toBe('Veritabanı sorgusu zaman aşımına uğradı.');
     expect(okumaHatasiMetni('signal timed out')).toBe('Okuma 20 sn içinde bitmedi.');
+    expect(okumaHatasiMetni('The operation was aborted due to timeout')).toBe('Okuma 20 sn içinde bitmedi.');
+    expect(okumaHatasiMetni('upstream request timeout')).toBe('upstream request timeout');
     expect(okumaHatasiMetni('TypeError: Failed to fetch')).toBe('Bağlantı kurulamadı.');
     expect(okumaHatasiMetni('NetworkError when attempting to fetch resource.')).toBe('Bağlantı kurulamadı.');
     expect(okumaHatasiMetni('JWT expired')).toBe('Oturumun süresi doldu; yeniden giriş yap.');

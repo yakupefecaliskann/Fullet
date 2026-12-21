@@ -23,7 +23,9 @@ export const CEVRIMDISI = 'Cihaz çevrimdışı.';
 // Supabase ve tarayıcının bilinen İngilizce hataları; bilinmeyen olduğu gibi.
 export function okumaHatasiMetni(mesaj) {
   if (/statement timeout|57014/i.test(mesaj)) return 'Veritabanı sorgusu zaman aşımına uğradı.';
-  if (/timed out|timeout|aborted/i.test(mesaj)) return `Okuma ${OKUMA_ZAMAN_ASIMI_MS / 1e3} sn içinde bitmedi.`;
+  // Yalnızca istemcinin kendi kesmesi (AbortSignal.timeout): sunucunun 504'ü
+  // ya da "upstream timeout" mesajı olduğu gibi kalır.
+  if (/signal timed out|aborted/i.test(mesaj)) return `Okuma ${OKUMA_ZAMAN_ASIMI_MS / 1e3} sn içinde bitmedi.`;
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(mesaj)) return 'Bağlantı kurulamadı.';
   if (/jwt expired|invalid jwt|refresh token/i.test(mesaj)) return 'Oturumun süresi doldu; yeniden giriş yap.';
   if (/permission denied|42501/i.test(mesaj)) return 'Veritabanı bu okumaya izin vermedi.';

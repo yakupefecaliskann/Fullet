@@ -1,6 +1,6 @@
 /* Fullet Durum — Pano tasarım dili: istasyon fiyat panosu gibi önce rakam, yüksek
-   kontrast; kehribar dikkat. Renkler uygulamanınkiyle aynı
-   (fullet_flutter/lib/theme/pano.dart). Durum her zaman ikon ve yazıyla birlikte. */
+   kontrast; kehribar dikkat, zam turuncu, indirim mavi. Durum her zaman ikon ve
+   yazıyla birlikte. */
 
 :root {
   color-scheme: light dark;

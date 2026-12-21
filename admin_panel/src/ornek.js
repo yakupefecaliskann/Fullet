@@ -1,8 +1,10 @@
-// Yalnızca geliştirmede (`?ornek`, `?ornek=sorun`, `?ornek=okunamadi`): oturum
+// Yalnızca geliştirmede (`?ornek`, `?ornek=sorun`, `?ornek=okunamadi`, `?ornek=baglanti`): oturum
 // açmadan ekranı örnek veriyle göstermek için. Üretim derlemesine girmez.
 // Sayılar 21 Aralık 2026 canlı okumasına yakındır. Metinler sistemin gerçekten
 // ürettiği kalıplardır: koşu özeti run_all_bots ("<bot> <durum> in <sn>s"),
 // alarm başlık ve mesajları ops_report ve run_all_bots'taki gibi.
+import { CEVRIMDISI } from './veri.js';
+
 const SAAT = 36e5;
 
 function kosular(simdi, sorun) {
@@ -101,7 +103,7 @@ function alarmlar(simdi, sorun) {
 export function ornekYuk(simdi, tur) {
   if (tur === 'baglanti') {
     const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
-    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: 'Cihaz çevrimdışı.' })), okunma: simdi };
+    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };
   }
   const sorun = tur === 'sorun';
   const okunamadi = tur === 'okunamadi';
