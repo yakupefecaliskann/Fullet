@@ -395,13 +395,16 @@ class KararKomutuTest(unittest.TestCase):
         self.assertIn("planlandi: Motorine 2,10 TL zam geldi (2 konu, olaydan 3.0 sa sonra)", cikti)
 
     def test_onceki_okunamazsa_hicbir_sey_yazilmaz(self):
-        def okuyucu(url):
-            raise requests.ConnectionError("dns")
-        kod, kok, v1, cikti = self._kos(okuyucu)
-        self.assertEqual(kod, 1)
-        self.assertFalse(os.path.exists(os.path.join(v1, "bildirimler.json")))
-        self.assertFalse(os.path.exists(os.path.join(kok, "gonderilecek.json")))
-        self.assertIn("[FAIL]", cikti)
+        hatalar = (requests.ConnectionError("dns"), PermissionError("önbellek dosyası okunamadı"),
+                   ValueError("biçim"))
+        for hata in hatalar:
+            def okuyucu(kaynak, hata=hata):
+                raise hata
+            kod, kok, v1, cikti = self._kos(okuyucu)
+            self.assertEqual(kod, 1, type(hata).__name__)
+            self.assertFalse(os.path.exists(os.path.join(v1, "bildirimler.json")))
+            self.assertFalse(os.path.exists(os.path.join(kok, "gonderilecek.json")))
+            self.assertIn("[FAIL]", cikti)
 
     def test_ilk_kurulum_uyarisi(self):
         kod, kok, _, cikti = self._kos(lambda url: None)
