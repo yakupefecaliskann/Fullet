@@ -319,11 +319,30 @@ ilçeler il fiyatının 11–24 kuruş altındaydı; EPDK yalnızca il fiyatı v
 denetleniyor. LPG yazılmıyor: EPDK'da Shell & Turcas otogaz tarifesi var ama
 hangi Shell istasyonunun LPG sattığı envanterde yok.
 
-İlk koşudan önce canlıya uygulanması gereken iki değişiklik (kullanıcı SQL
-Editor'da çalıştırır): `20261221120000` tetikleyicisi (gösterilmeyen `unknown`
-fiyatın yenilenmesi fiyat geçmişine "değişim" diye yazılmaz; yoksa Shell'in
-Eylül fiyatından bugüne her istasyonda sahte "↓ -3,00 TL · 0 saat önce" görünür)
-ve 4 İstanbul Shell istasyonunun ilçe düzeltmesi.
+**Sıra: önce SQL, sonra birleştirme.** `epdk_bot.py` main'e girdiği anda bir
+sonraki otopilot koşusu Shell'e fiyat yazar. Ondan önce canlıya üç değişiklik
+uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazirlik.sql`
+(Dashboard → SQL Editor → tamamını yapıştır → Run). Dosyanın sonundaki tablo
+`tetikleyici = yeni`, `shell_eski_gecmis = 0`, `arsiv_anon_erisimi = yok`
+göstermeli.
+
+1. `20261221120000`: gösterilmeyen `unknown` fiyatın yenilenmesi fiyat geçmişine
+   "değişim" diye yazılmaz. Yoksa Shell'in Eylül fiyatından bugüne her istasyonda
+   sahte "↓ -3,00 TL · 0 saat önce" görünür. Betik canlı tanımı ve nitelikleri
+   (SECURITY DEFINER, search_path) önce kontrol eder, beklenmedikse hiçbir şeyi
+   değiştirmez.
+2. `20261221120100`: 4 İstanbul Shell istasyonunun ilçesi (yakası tanınmayan
+   istasyon fiyat alamaz).
+3. `20261221120200`: Shell'in 3 Mayıs – 9 Eylül 2026 fiyat geçmişi (84.468 satır)
+   `arsiv.shell_fiyat_gecmisi_eylul_2026`'ya taşınır. Uygulama istasyon başına en
+   yeni 20 kaydı yaşına bakmadan çizer; taşınmazsa fiyat düştüğü hâlde kırmızı
+   "Yükseliyor" görünür. `arsiv` şeması Data API'de açık değil, anon ve
+   authenticated'ın erişimi kaldırıldı.
+
+Bot, güncel fiyatı çıkmayan bölgeleri `[WARN] EPDK: güncel fiyatı olmayan ...`
+satırında listeler; tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
+uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
+iller medyanından %10'dan fazla saparsa o il o yakıtta yazılmaz (`AYKIRI_ORAN`).
 
 Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bilerek
 yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine

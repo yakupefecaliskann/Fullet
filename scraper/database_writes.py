@@ -32,7 +32,8 @@ def _bulk_upsert_prices(rows: list[dict[str, Any]]) -> int:
     İki ayrı yazma yolu vardır — bu ayrım `son_guncelleme` semantiğini korur:
 
       * **Değişen/yeni fiyat** -> tam upsert. `son_guncelleme` ilerler
-        (trigger `log_fiyat_degisimi` fiyat_gecmisi'ne kayıt düşer).
+        (trigger `log_fiyat_degisimi` fiyat_gecmisi'ne kayıt düşer; önceki
+        durum `unknown` ise düşmez, bkz. migration 20261221120000).
       * **Değişmemiş fiyat** -> yalnızca `son_dogrulama` + `price_status`
         güncellenir. `fiyat` alanına dokunulmadığı için trigger tetiklenmez ve
         "son değişim zamanı" bozulmaz.

@@ -1,6 +1,6 @@
 import unittest
 import unittest.mock
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 
 import config
@@ -93,6 +93,36 @@ class IlKayitlariTest(unittest.TestCase):
             e.il_kayitlari([yuksek, _b("Motorin", 87.1, date(2026, 12, 18))], BUGUN)
         yazdir.assert_not_called()
 
+    def test_ayni_gun_cakismasindan_sonra_yeni_bildirim_gelirse_uyari_yok(self):
+        cakisan = [_b("Motorin", 86.9, date(2026, 12, 17)), _b("Motorin", 87.1, date(2026, 12, 17))]
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar = e.il_kayitlari(cakisan + [_b("Motorin", 85.0, date(2026, 12, 18))], BUGUN)
+        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 85.0})
+        yazdir.assert_not_called()
+
+    def test_ileri_tarihli_bildirim_atlanir(self):
+        """Yarın geçerli olacak fiyat bugün pompada değildir."""
+        kayitlar = e.il_kayitlari([_b("Motorin", 87.1, BUGUN), _b("Motorin", 89.0, BUGUN + timedelta(days=1))],
+                                  BUGUN)
+        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 87.1})
+
+    def test_bugun_turkiye_gunudur(self):
+        """21:20 UTC koşusu TSİ'de ertesi gündür; o günün bildirimi ileri tarihli sayılmaz."""
+        self.assertEqual(datetime(2026, 12, 20, 21, 20, tzinfo=timezone.utc).astimezone(e.TSI).date(),
+                         date(2026, 12, 21))
+        sorulan_gun = []
+
+        def il_kayitlari(bildirimler, bugun):
+            sorulan_gun.append(bugun)
+            return []
+
+        with unittest.mock.patch.object(e, "il_kayitlari", il_kayitlari), \
+             unittest.mock.patch.object(e, "datetime", wraps=datetime) as saat, \
+             unittest.mock.patch("builtins.print"):
+            saat.now.side_effect = lambda tz=None: datetime(2026, 12, 20, 21, 20, tzinfo=timezone.utc).astimezone(tz)
+            e.kazi(["06"], sor=lambda kod: [], bekle=lambda _: None)
+        self.assertEqual(sorulan_gun, [date(2026, 12, 21)])
+
     def test_eski_bildirim_atlanir_sinir_dahil(self):
         sinirda = BUGUN - e.MAX_BILDIRIM_YASI
         kayitlar = e.il_kayitlari([_b("Motorin", 87.1, sinirda),
@@ -106,7 +136,60 @@ class IlKayitlariTest(unittest.TestCase):
         self.assertEqual(sorted(k["il"] for k in kayitlar), ["İSTANBUL (ANADOLU)", "İSTANBUL (AVRUPA)"])
 
 
+class AykiriTest(unittest.TestCase):
+    def _kayit(self, il, benzin, motorin=87.8):
+        return {"marka": "Shell", "il": il, "ilce": "", "fiyatlar": {"Kursunsuz 95": benzin, "Motorin": motorin},
+                "veri_kaynagi": e.KAYNAK}
+
+    def test_illerin_medyanindan_cok_sapan_fiyat_yazilmaz(self):
+        kayitlar = [self._kayit("ADANA", 76.8), self._kayit("ANKARA", 76.6), self._kayit("IZMIR", 77.0),
+                    self._kayit("MUS", 7.68)]  # ondalık kayması
+        with unittest.mock.patch("builtins.print") as yazdir:
+            temiz = e.aykirilari_ayikla(kayitlar)
+        self.assertEqual({k["il"]: k["fiyatlar"] for k in temiz}["MUS"], {"Motorin": 87.8})
+        self.assertEqual(len(temiz), 4)
+        self.assertIn("MUS", yazdir.call_args.args[0])
+        self.assertEqual(kayitlar[3]["fiyatlar"]["Kursunsuz 95"], 7.68)  # girdi değişmez
+
+    def test_bir_ilin_butun_fiyatlari_aykiriysa_il_duser(self):
+        kayitlar = [self._kayit("ADANA", 76.8), self._kayit("ANKARA", 76.6), self._kayit("MUS", 768.0, 878.0)]
+        with unittest.mock.patch("builtins.print"):
+            self.assertEqual([k["il"] for k in e.aykirilari_ayikla(kayitlar)], ["ADANA", "ANKARA"])
+
+    def test_esik_sinirda_yazilir_ustunde_yazilmaz(self):
+        medyan = 80.0
+        sinirda = medyan * (1 + e.AYKIRI_ORAN)
+        for fiyat, yazilir in ((sinirda, True), (sinirda + 0.1, False)):
+            kayitlar = [self._kayit("A", medyan), self._kayit("B", medyan), self._kayit("C", fiyat)]
+            with self.subTest(fiyat=fiyat), unittest.mock.patch("builtins.print"):
+                temiz = {k["il"]: k["fiyatlar"] for k in e.aykirilari_ayikla(kayitlar)}
+                self.assertEqual("Kursunsuz 95" in temiz["C"], yazilir)
+
+
 class KaziTest(unittest.TestCase):
+    def test_aykiri_fiyatli_bolge_yazilmaz_ve_eksik_listelenir(self):
+        fiyat = {"01": 87.1, "02": 86.9, "03": 8.71, "04": 87.3}  # 03: ondalık kayması
+
+        def sor(kod):
+            return [_b("Motorin", fiyat[kod], BUGUN, il=f"IL{kod}")]
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(list(fiyat), sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01", "IL02", "IL04"], 4))
+        self.assertIn("güncel fiyatı olmayan 1 bölge: 03", yazdir.call_args.args[0])
+
+    def test_guncel_fiyati_olmayan_bolgeler_listelenir(self):
+        def sor(kod):
+            if kod == "03":
+                raise ConnectionError("zaman aşımı")
+            tarih = BUGUN if kod == "01" else BUGUN - e.MAX_BILDIRIM_YASI - timedelta(days=1)
+            return [_b("Motorin", 87.1, tarih, il=f"IL{kod}")]
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(["01", "02", "03"], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01"], 2))
+        self.assertIn("güncel fiyatı olmayan 2 bölge: 02, 03", yazdir.call_args.args[0])
+
     def test_bir_bolgenin_hatasi_kosuyu_durdurmaz(self):
         beklemeler = []
 
@@ -157,14 +240,14 @@ class KaziTest(unittest.TestCase):
 
         def sor(kod):
             sorulan.append(kod)
-            an[0] += 200.0  # her bölge 200 sn sürüyor
+            an[0] += 150.0  # her bölge 150 sn sürüyor
             return [_b("Motorin", 87.1, BUGUN, il=kod)]
 
         bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
         with unittest.mock.patch("builtins.print"):
             kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
                                                     bugun=BUGUN, saat=lambda: an[0])
-        # 0, 200 ve 400. saniyede başlayanlar sorulur; 600 > 480 olunca durur.
+        # 0, 150 ve 300. saniyede başlayanlar sorulur; 450 > 360 olunca durur.
         self.assertEqual(sorulan, bolgeler[:3])
         self.assertEqual((len(kayitlar), yanit_veren, toplam), (3, 3, 5))
 

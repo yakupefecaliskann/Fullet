@@ -33,6 +33,18 @@ TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
 PO_SOURCE = "petrolofisi.com.tr/akaryakit-fiyatlari"
 
 
+
+def _istemci_yamalari(client) -> list:
+    """Sahte istemciyi yazma yolunun KULLANDIĞI her modüle verir.
+
+    Yerelde config.supabase canlı istemcidir (scraper/.env): yalnızca db_utils'e
+    verilseydi, database_writes ya da matching'e giden bir yazma canlı veritabanına
+    giderdi ve test yine geçerdi.
+    """
+    patch = unittest.mock.patch.object
+    return [patch(db_utils, "supabase", client), patch(database_writes, "supabase", client),
+            patch(matching, "supabase", client)]
+
 class _RecordingClient:
     """`supabase.table(...)...execute()` zincirlerini kaydeden sahte istemci."""
 
@@ -103,15 +115,18 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
             return len(rows)
 
         patch = unittest.mock.patch.object
-        with patch(db_utils, "supabase", client), \
-             patch(db_utils, "is_dry_run", return_value=False), \
-             patch(db_utils, "is_write_allowed", return_value=True), \
-             patch(db_utils, "_load_brand_stations", return_value=stations_by_city), \
-             patch(db_utils, "_bulk_upsert_prices", side_effect=bulk_upsert), \
-             patch(sanity_gate, "_reference_medians", return_value=reference), \
-             patch(sanity_gate, "create_system_alert"), \
-             patch(sanity_gate, "resolve_system_alerts"), \
-             contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.ExitStack() as stack:
+            for yama in _istemci_yamalari(client) + [
+                patch(db_utils, "is_dry_run", return_value=False),
+                patch(db_utils, "is_write_allowed", return_value=True),
+                patch(db_utils, "_load_brand_stations", return_value=stations_by_city),
+                patch(db_utils, "_bulk_upsert_prices", side_effect=bulk_upsert),
+                patch(sanity_gate, "_reference_medians", return_value=reference),
+                patch(sanity_gate, "create_system_alert"),
+                patch(sanity_gate, "resolve_system_alerts"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ]:
+                stack.enter_context(yama)
             db_utils.save_regional_prices_to_supabase(items)
 
         written_fuels: dict[str, set[str]] = {}
@@ -264,14 +279,7 @@ class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
 
     def _patches(self, client: _RecordingClient):
         patch = unittest.mock.patch.object
-        # Sahte istemci yazma yolunun KULLANDIĞI her modüle verilir. Yerelde
-        # config.supabase canlı istemcidir (scraper/.env): yalnızca db_utils'e
-        # verilseydi, database_writes ya da matching'e geri gelen bir yazma canlı
-        # veritabanına giderdi ve test yine geçerdi.
-        return [
-            patch(db_utils, "supabase", client),
-            patch(database_writes, "supabase", client),
-            patch(matching, "supabase", client),
+        return _istemci_yamalari(client) + [
             patch(db_utils, "is_dry_run", return_value=False),
             patch(db_utils, "is_write_allowed", return_value=True),
             patch(sanity_gate, "_reference_medians",

@@ -21,6 +21,7 @@ Sınırlar:
 """
 from __future__ import annotations
 
+import statistics
 import sys
 import time
 from dataclasses import dataclass
@@ -76,6 +77,16 @@ MAX_BILDIRIM_YASI = timedelta(days=21)
 ISTEK_ARASI_SN = 0.5
 ZAMAN_ASIMI = (5, 30)
 
+# Bildirim tarihleri Türkiye günüdür; fiyatlar gece yarısı (TSİ) değişir ve
+# 21:20 UTC koşusu TSİ'de ertesi gündür. Türkiye 2016'dan beri sürekli UTC+3.
+TSI = timezone(timedelta(hours=3))
+
+# Bir ilin fiyatı markanın iller arası medyanından bu orandan fazla saparsa o il
+# o yakıtta yazılmaz: veri giriş hatasıdır (ondalık kayması: 7,68 ya da 768).
+# Yazma yolunun 0 < fiyat < 300 kontrolü bunu yakalamaz. 20 Aralık 2026'da iller
+# arası en büyük sapma benzinde %2,6, motorinde %2,3'tü.
+AYKIRI_ORAN = 0.10
+
 # Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
 # sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
 # oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 600 sn'lik
@@ -84,10 +95,12 @@ ZAMAN_ASIMI = (5, 30)
 ARDISIK_HATA_SINIRI = 5
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
-# olan yazılır (kapsam DEGRADED gösterir). run_all_bots botu 600 sn'de öldürür;
-# yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. 82 bölge yerelde
-# 273 sn sürdü (20 Aralık 2026).
-SURE_BUTCESI_SN = 480
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 600 sn'de
+# öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
+# bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
+# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma ~110 sn. 360 + 129 + 110 =
+# 599 sn. 82 bölge yerelde 273 sn sürdü (20 Aralık 2026).
+SURE_BUTCESI_SN = 360
 
 
 @dataclass(frozen=True)
@@ -143,21 +156,27 @@ def il_kayitlari(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str,
     Aynı marka, il ve yakıt için birden çok bildirim varsa en yenisi alınır.
     Tarih yalnızca gündür: aynı gün iki farklı fiyat bildirilmişse hangisinin
     sonra geldiği bilinmez. O durumda yüksek olan alınır (marka yanlışlıkla en
-    ucuz görünmesin) ve uyarı basılır. MAX_BILDIRIM_YASI'ndan eski bildirim atlanır.
+    ucuz görünmesin) ve uyarı basılır. MAX_BILDIRIM_YASI'ndan eski ve `bugun`den
+    (Türkiye günü) yeni bildirim atlanır: ileri tarihli fiyat henüz pompada değildir.
     """
     en_yeni: dict[tuple[str, str, str], Bildirim] = {}
+    cakisan: set[tuple[str, str, str]] = set()
     for b in bildirimler:
-        if bugun - b.tarih > MAX_BILDIRIM_YASI:
+        if b.tarih > bugun or bugun - b.tarih > MAX_BILDIRIM_YASI:
             continue
         anahtar = (b.marka, b.il, b.yakit)
         onceki = en_yeni.get(anahtar)
         if onceki is None or b.tarih > onceki.tarih:
             en_yeni[anahtar] = b
+            cakisan.discard(anahtar)
         elif b.tarih == onceki.tarih and b.fiyat != onceki.fiyat:
-            print(f"[WARN] EPDK {b.marka} {b.il} {b.yakit}: {b.tarih} için iki fiyat "
-                  f"({onceki.fiyat}, {b.fiyat}); yüksek olan alındı.")
+            cakisan.add(anahtar)
             if b.fiyat > onceki.fiyat:
                 en_yeni[anahtar] = b
+    for marka, il, yakit in sorted(cakisan):
+        b = en_yeni[(marka, il, yakit)]
+        print(f"[WARN] EPDK {marka} {il} {yakit}: {b.tarih} için birden çok fiyat; "
+              f"yüksek olan ({b.fiyat}) alındı.")
     kayitlar: dict[tuple[str, str], dict[str, Any]] = {}
     for (marka, il, yakit), b in sorted(en_yeni.items()):
         kayit = kayitlar.setdefault((marka, il), {
@@ -169,6 +188,32 @@ def il_kayitlari(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str,
         })
         kayit["fiyatlar"][yakit] = b.fiyat
     return list(kayitlar.values())
+
+
+def aykirilari_ayikla(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Markanın iller arası medyanından AYKIRI_ORAN'dan fazla sapan fiyatı atar.
+
+    Atılan fiyat uyarıyla basılır; fiyatı kalmayan il kaydı düşer ve kapsamda
+    eksik görünür.
+    """
+    degerler: dict[tuple[str, str], list[float]] = {}
+    for kayit in kayitlar:
+        for yakit, fiyat in kayit["fiyatlar"].items():
+            degerler.setdefault((kayit["marka"], yakit), []).append(fiyat)
+    medyan = {anahtar: statistics.median(liste) for anahtar, liste in degerler.items()}
+    temiz = []
+    for kayit in kayitlar:
+        fiyatlar = {}
+        for yakit, fiyat in kayit["fiyatlar"].items():
+            orta = medyan[(kayit["marka"], yakit)]
+            if abs(fiyat - orta) > AYKIRI_ORAN * orta:
+                print(f"[WARN] EPDK {kayit['marka']} {kayit['il']} {yakit}: {fiyat} TL, iller "
+                      f"medyanı {orta:.2f} TL; aykırı, yazılmadı.")
+            else:
+                fiyatlar[yakit] = fiyat
+        if fiyatlar:
+            temiz.append({**kayit, "fiyatlar": fiyatlar})
+    return temiz
 
 
 def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
@@ -191,14 +236,16 @@ def kazi(
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
 
-    Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez,
-    kapsam satırında ve DEGRADED uyarısında görünür. ARDISIK_HATA_SINIRI kadar
-    bölge üst üste düşerse ya da SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
+    Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
+    Güncel fiyatı çıkmayan bölgeler uyarıyla listelenir ve kapsamda eksik
+    görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
+    SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
     """
     bolgeler = list(bolgeler)
-    bugun = bugun or datetime.now(timezone.utc).date()
+    bugun = bugun or datetime.now(TSI).date()
     baslangic = saat()
     bildirimler: list[Bildirim] = []
+    bolge_illeri: dict[str, set[str]] = {}
     basarili = 0
     ardisik_hata = 0
     for sira, kod in enumerate(bolgeler):
@@ -209,7 +256,9 @@ def kazi(
                 break
             bekle(ISTEK_ARASI_SN)
         try:
-            bildirimler.extend(sor(kod))
+            yanit = sor(kod)
+            bildirimler.extend(yanit)
+            bolge_illeri[kod] = {b.il for b in yanit}
             basarili += 1
             ardisik_hata = 0
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
@@ -221,7 +270,12 @@ def kazi(
                     f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
                 )
                 break
-    return il_kayitlari(bildirimler, bugun), basarili, len(bolgeler)
+    kayitlar = aykirilari_ayikla(il_kayitlari(bildirimler, bugun))
+    fiyatli_iller = {kayit["il"] for kayit in kayitlar}
+    eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
+    if eksik:
+        print(f"[WARN] EPDK: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
+    return kayitlar, basarili, len(bolgeler)
 
 
 def main() -> int:
@@ -232,7 +286,8 @@ def main() -> int:
     kayitlar, yanit_veren, toplam = kazi()
     # Kapsam, yanıt veren bölgeyi değil güncel fiyat veren bölgeyi sayar: bir
     # ilde Shell'in bildirimi kesilir ya da eskirse servis yine yanıt verir, ama
-    # o il yazılmaz ve bu DEGRADED'de görünmeli.
+    # o il yazılmaz. Bu bot için tek bir eksik bölge bile DEGRADED ve uyarı
+    # alarmıdır (db_utils.MIN_TARGET_COVERAGE_BY_BOT).
     fiyatli = len({kayit["il"] for kayit in kayitlar})
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
           f"{fiyatli} bölgede güncel fiyat var.")

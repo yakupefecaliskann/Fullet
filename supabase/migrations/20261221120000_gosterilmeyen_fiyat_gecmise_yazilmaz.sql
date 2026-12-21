@@ -11,13 +11,19 @@
 --
 -- Kural: önceki fiyat kullanıcıya gösteriliyorduysa (fresh, stale ya da boş
 -- durum; uygulama boşu fresh sayar) değişim yazılır. `unknown` iken yazılmaz.
--- son_guncelleme her durumda ilerler: fiyat gerçekten değişti.
+-- son_guncelleme her durumda ilerler: fiyat gerçekten değişti. Bedeli: kesinti
+-- sırasında olan gerçek bir değişim de geçmişe yazılmaz.
 --
--- Canlıya uygulama: Fullet-plan/kullanici_isleri/B9_canliya_hazirlik.sql (canlı
--- tanımın bu dosyanın öncülüyle aynı olduğunu kontrol eder, değilse durur).
+-- search_path sabit: canlıdaki diğer fonksiyonlar gibi (bkz. 20261124120000).
+-- Canlıya database/b9_canliya_hazirlik.sql ile uygulanır: canlı tanımı ve
+-- nitelikleri önce kontrol eder, beklenenden farklıysa hiçbir şeyi değiştirmez.
 
 CREATE OR REPLACE FUNCTION public.log_fiyat_degisimi()
-RETURNS trigger AS $$
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+
 BEGIN
   IF OLD.fiyat IS DISTINCT FROM NEW.fiyat THEN
     NEW.son_guncelleme := NOW();
@@ -44,4 +50,4 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;

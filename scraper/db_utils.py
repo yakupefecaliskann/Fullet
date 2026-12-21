@@ -71,6 +71,15 @@ def _apply_sanity_gate_for_brands(
 # Mekanizma silinen Shell fiyat botu için kuruldu; 20 Ara 2026 itibarıyla
 # rotasyonda hedef bazlı bot yok, ama genel ve testli olduğu için duruyor.
 MIN_TARGET_COVERAGE = 0.70
+# Bot başına daha sıkı eşik. EPDK'da her bölge bir ildir ve her ilde Shell
+# bildirimi beklenir (20 Aralık 2026: 82/82); tek bir eksik bölge o ilin bütün
+# Shell istasyonlarının fiyatsız kalması demektir (ör. İstanbul Avrupa 111
+# istasyon). %70'lik genel eşik bunu 25 bölge düşene kadar göstermezdi.
+MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0}
+
+
+def min_target_coverage(bot_name: str) -> float:
+    return MIN_TARGET_COVERAGE_BY_BOT.get(bot_name, MIN_TARGET_COVERAGE)
 
 
 def finish_bot_run(
@@ -142,11 +151,12 @@ def finish_bot_run(
 
     if targets_total:
         coverage = (targets_ok or 0) / targets_total
+        threshold = min_target_coverage(bot_name)
         print(f"[COVERAGE] {bot_name}: {coverage:.0%} ({targets_ok}/{targets_total})")
-        if coverage < MIN_TARGET_COVERAGE:
+        if coverage < threshold:
             print(
                 f"[DEGRADED] {bot_name}: hedef kapsaması %{coverage * 100:.0f} "
-                f"< %{MIN_TARGET_COVERAGE * 100:.0f} — veri yazıldı ama eksik."
+                f"< %{threshold * 100:.0f} — veri yazıldı ama eksik."
             )
     return 0
 

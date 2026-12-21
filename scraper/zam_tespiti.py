@@ -1,7 +1,8 @@
 """Gerçekleşen zam ve indirim tespiti, il fiyat özeti (B8).
 
 fiyat_gecmisi her istasyonun her fiyat değişimini ayrı satır olarak tutar
-(tetikleyici `log_fiyat_degisimi`). Bir zam, aynı markanın istasyonlarının
+(tetikleyici `log_fiyat_degisimi`; migration 20261221120000'den beri
+gösterilmeyen `unknown` fiyatın yenilenmesi yazılmaz). Bir zam, aynı markanın istasyonlarının
 çoğunun aynı koşuda aynı yönde değişmesidir. Bu modül o kayıtlardan:
 
 1. marka olaylarını (marka × yakıt × koşu kümesi),
@@ -36,8 +37,11 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
   olaydan birkaç saat sonra başlarsa).
 - "duzeltme" kuralı yalnızca belirgin düzelmeleri yakalar: eski fiyat
   seviyeye 1 TL'den yakınsa ya da yeni fiyat seviyeye yarı yarıya
-  yaklaşmıyorsa olay işaretlenmez. Shell benzinde piyasanın 1 TL ya da daha
-  fazla üstünde dönerse il özetinde sahte bir "son değişim" görünebilir.
+  yaklaşmıyorsa olay işaretlenmez. (Shell'in Eylül'den bayat fiyatı için bu
+  sınır 20261221120000 ile kalkar: `unknown`'dan dönüş geçmişe yazılmaz.)
+- Bir markanın kaynağı kesik (`unknown`) iken gelen zam, kaynak dönünce
+  geçmişe yazılmaz; populasyon_hesapla o satırları paydada saydığı için o
+  markanın olayı kapsam şartından düşebilir.
 - Eşikler mutlak TL'dir; enflasyonla yeniden ölçülmelidir.
 - Elle çalışan araçlar fiyat_gecmisi'ni etkiler: merge_duplicate_stations bayat
   bir fiyatı toplu yazarsa sahte değişim kaydı düşer; satırı silip yeniden

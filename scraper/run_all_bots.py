@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from db_utils import (
-    MIN_TARGET_COVERAGE,
+    min_target_coverage,
     create_system_alert,
     record_bot_run,
     resolve_system_alerts,
@@ -111,6 +111,15 @@ def _parse_scraped_records(stdout):
         return None
     match = re.search(r"^\[RECORDS\] scraped=(\d+)", stdout, re.MULTILINE)
     return int(match.group(1)) if match else None
+
+
+def _kapsam_alarm_basligi(script_name):
+    return f"{script_name} hedeflerin bir kısmını okuyamadı"
+
+
+# 21 Aralık 2026'ya kadarki başlık; o başlıkla açık kalmış alarm da kapatılır.
+def _eski_kapsam_alarm_basligi(script_name):
+    return f"{script_name} hedeflerin çoğunu okuyamadı"
 
 
 def _parse_target_coverage(stdout):
@@ -228,15 +237,16 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
     if status == "success" and coverage:
         targets_ok, targets_total = coverage
         ratio = targets_ok / targets_total if targets_total else 1.0
-        if ratio < MIN_TARGET_COVERAGE:
+        threshold = min_target_coverage(script_name)
+        if ratio < threshold:
             status = "degraded"
             create_system_alert(
                 severity="warning",
                 source=f"bot:{script_name}",
-                title=f"{script_name} hedeflerin çoğunu okuyamadı",
+                title=_kapsam_alarm_basligi(script_name),
                 message=(
                     f"{script_name} {targets_total} hedeften yalnızca {targets_ok}'sini "
-                    f"okuyabildi (%{ratio * 100:.0f} < %{MIN_TARGET_COVERAGE * 100:.0f}). "
+                    f"okuyabildi (%{ratio * 100:.0f} < %{threshold * 100:.0f}). "
                     "Yazılan veri doğru ama eksik; kapsanmayan istasyonların "
                     "fiyatları bayatlayacak."
                 ),
@@ -247,10 +257,8 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
                 },
             )
         else:
-            resolve_system_alerts(
-                source=f"bot:{script_name}",
-                title=f"{script_name} hedeflerin çoğunu okuyamadı",
-            )
+            for baslik in (_kapsam_alarm_basligi(script_name), _eski_kapsam_alarm_basligi(script_name)):
+                resolve_system_alerts(source=f"bot:{script_name}", title=baslik)
     record_bot_run(
         bot_name=script_name,
         mode=mode,
