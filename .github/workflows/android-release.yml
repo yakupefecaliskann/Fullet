@@ -3,11 +3,13 @@ name: Android release build
 # R6: imzasız release derlemesi. Hata ayıklama derlemesinde görünmeyen kırılmalar
 # yalnızca release'te çıkar: 14 Eki 2026'da 1.0.5 release derlemesi manifest
 # yer tutucusu yüzünden kırıldı, R8 ve kaynak küçültme de yalnızca burada çalışır.
-# Bu iş derlemenin kırılmadığını kanıtlar; R8'in çalışma anında sildiği bir sınıfı
-# (1.0.3'te hatırlatıcıları bozan türden) yakalamaz, o telefonda denenir.
+# Mağazaya giden yolun aynısı derlenir: AAB, --obfuscate ve --split-debug-info
+# (scripts/release_check.ps1). Bu iş derlemenin kırılmadığını kanıtlar; R8'in
+# çalışma anında sildiği bir sınıfı (1.0.3'te hatırlatıcıları bozan türden)
+# yakalamaz, o telefonda denenir.
 #
 # Gizli değer KULLANILMAZ: imza anahtarı yok (paket imzasız), harita anahtarı ve
-# Firebase ayarı yer tutucudur. Bu yüzden çıkan APK yalnızca derleme kanıtıdır,
+# Firebase ayarı yer tutucudur. Bu yüzden çıkan paket yalnızca derleme kanıtıdır,
 # kurulup kullanılmaz ve saklanmaz.
 
 on:
@@ -25,12 +27,19 @@ on:
 permissions:
   contents: read
 
+# Aynı PR'a art arda gelen push'larda eski derleme iptal edilir. main'de çalışan
+# derleme iptal edilmez; GitHub bir grupta yalnızca bir bekleyen koşu tuttuğu
+# için art arda üç push'ta ortadaki atlanır, en son commit her zaman derlenir.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FLUTTER_VERSION: "3.44.8"  # tests.yml ile aynı tutulmalı
 
 jobs:
   build:
-    name: Unsigned release APK
+    name: Unsigned release bundle
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,7 +53,11 @@ jobs:
           java-version: "17"
 
       - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+        # Üçüncü taraf action commit'e sabit: etiket taşınsa da bu kod değişmez.
+        # main koşularında önbelleğe yazar; PR koşuları o önbellekten okur.
+        # İçinden çağırdığı actions/cache GitHub'ın kendi action'ıdır, etiketle
+        # gelir. Dependabot sabitlemeyi günceller.
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc  # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -82,10 +95,10 @@ jobs:
         working-directory: ./fullet_flutter
         run: flutter pub get
 
-      - name: Build unsigned release APK
+      - name: Build unsigned release bundle
         working-directory: ./fullet_flutter
         env:
           # build.gradle anahtarsız release'i bilerek durdurur (boş harita olayı);
           # derleme kanıtı için yer tutucu yeterli.
           MAPS_API_KEY: ci-yer-tutucu
-        run: flutter build apk --release
+        run: flutter build appbundle --release --obfuscate --split-debug-info=build/symbols
