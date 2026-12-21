@@ -73,6 +73,12 @@ MAX_BILDIRIM_YASI = timedelta(days=21)
 ISTEK_ARASI_SN = 0.5
 ZAMAN_ASIMI = (5, 30)
 
+# Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
+# sorulmaz. Ulaşılamayan bir servise bölge başına ~30 sn (bağlantı zaman aşımı +
+# oturumun yeniden denemeleri) harcamak, 82 bölge ve botun ikinci denemesiyle
+# her koşuya ~40 dk boş bekleme eklerdi. Tek tük bölge hatası sınıra ulaşmaz.
+ARDISIK_HATA_SINIRI = 5
+
 
 @dataclass(frozen=True)
 class Bildirim:
@@ -167,20 +173,30 @@ def kazi(
     """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
 
     Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez,
-    kapsam satırında ve DEGRADED uyarısında görünür.
+    kapsam satırında ve DEGRADED uyarısında görünür. ARDISIK_HATA_SINIRI kadar
+    bölge üst üste düşerse kalanlar sorulmaz.
     """
     bolgeler = list(bolgeler)
     bugun = bugun or datetime.now(timezone.utc).date()
     bildirimler: list[Bildirim] = []
     basarili = 0
+    ardisik_hata = 0
     for sira, kod in enumerate(bolgeler):
         if sira:
             bekle(ISTEK_ARASI_SN)
         try:
             bildirimler.extend(sor(kod))
             basarili += 1
+            ardisik_hata = 0
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
             print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
+            ardisik_hata += 1
+            if ardisik_hata >= ARDISIK_HATA_SINIRI:
+                print(
+                    f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
+                    f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
+                )
+                break
     return il_kayitlari(bildirimler, bugun), basarili, len(bolgeler)
 
 

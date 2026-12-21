@@ -111,6 +111,37 @@ class KaziTest(unittest.TestCase):
         self.assertEqual(sorted(k["il"] for k in kayitlar), ["ANKARA", "İZMİR"])
         self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN] * 2)
 
+    def test_ust_uste_hata_sinirinda_kalan_bolgeler_sorulmaz(self):
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            raise ConnectionError("erişilemez")
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 11)]
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(sorulan, bolgeler[:e.ARDISIK_HATA_SINIRI])
+        self.assertEqual((kayitlar, basarili, toplam), ([], 0, 10))
+
+    def test_basari_ardisik_hata_sayacini_sifirlar(self):
+        """Sınırın bir eksiği kadar hata, araya giren başarı, yine aynı kadar hata: koşu sürer."""
+        eksik = e.ARDISIK_HATA_SINIRI - 1
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * eksik + 3)]
+        basarili_kodlar = {bolgeler[eksik], bolgeler[-1]}
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            if kod not in basarili_kodlar:
+                raise ConnectionError("erişilemez")
+            return [_b("Motorin", 87.1, BUGUN, il=kod)]
+
+        with unittest.mock.patch("builtins.print"):
+            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(sorulan, bolgeler)
+        self.assertEqual((basarili, toplam), (2, len(bolgeler)))
+
     def test_bolge_kodlari_istanbulu_iki_yaka_sayar(self):
         self.assertEqual(len(e.BOLGE_KODLARI), 82)
         self.assertEqual(len(set(e.BOLGE_KODLARI)), 82)
