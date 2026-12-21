@@ -2,36 +2,63 @@
 
 news_bot başlıkları `haberler` tablosuna yazar (baslik, kaynak, tarih).
 Başlıkların çoğu soru ya da günlük fiyat listesidir ("zam var mı?") ve
-kaynaklar birbiriyle çelişebilir: 19 Aralık'ta bir kaynak "motorine indirim
-bekleniyor" derken iki kaynak "motorine zam bekleniyor" diyordu.
+kaynaklar birbiriyle çelişebilir: 19 Aralık sabahı bir kaynak "motorine
+indirim bekleniyor" derken iki kaynak motorine zam geldiğini yazıyordu.
 
 Bu modül yalnızca bir yakıt için açık bir beklenti bildiren cümleleri sayar.
-Aynı yakıt ve yöndeki iddiaları zamana göre kümeler ve bir kümeyi iki şartla
-beklenti sayar:
+Aynı yakıt ve yöndeki iddiaları zamana göre kümeler; küme, gerçekleşen bir
+olayda kesilir ("Motorine bir indirim daha geliyor!" yeni bir beklentidir).
+Bir kümeyi iki şartla beklenti sayar:
 
-- en az iki bağımsız kaynak,
+- en az iki bağımsız kaynak (aynı yayının farklı adları tek kaynaktır),
 - aynı dönemde karşı yönü bekleyen kaynakların en az üç katı kaynak.
 
-Tutar yalnızca en az iki kaynak birbirine yakın tutar verdiyse gösterilir.
+Tutar yalnızca tutar veren bütün kaynaklar birbirine yakınsa gösterilir.
 Bir beklenti, aynı yakıt ve yönde bir piyasa olayı (zam_tespiti) süresi içinde
 gerçekleşince "gerceklesti", gerçekleşmezse "yansimadi" olur.
 
 Ne kadar güvenilir (Eylül–Aralık 2026, 2.311 başlık, 27 gerçek olay; ölçüm
-Fullet-plan/kapi/B8/b8b_esik_taramasi_cikti.txt): bu kurallarla 22 beklentinin
-17'si gerçekleşti, 4'ü yansımadı (isabet ~%81). Aynı beklentiler rastgele anlara
-konunca tutma oranı ~%32: haberin gerçek sinyali ~2,5 kat ve tavanı ~%80-88.
-Yansımayanlar başlıktan bilinemezdi (ör. 12-13 Aralık indirimini ÖTV artışı
-iptal etti). Bu yüzden:
+Fullet-plan/kapi/B8/b8b_kesme_olcum_cikti.txt):
+- Canlı akış benzetimi (her olaydan 1 saat önce, 14 günlük pencere): 27 olayın
+  20'si akışta önceden "beklenen" görünüyordu, 16'sı bildirime uygundu.
+- Dönem sonunda 25 beklentinin 19'u gerçekleşti, 5'i yansımadı (isabet ~%79).
+  Aynı beklentiler rastgele anlara konunca tutma oranı ~%30: haber gerçek bir
+  sinyal, ama kesin değil. Yansımayanlar başlıktan bilinemezdi (ör. 13 ve 15
+  Aralık indirimlerini 16 Aralık ÖTV artışı iptal etti).
+
+Bu yüzden:
 
 - Akışta beklenti "haberlere göre" ve kaynak sayısıyla gösterilir; sonradan
   sonucu dürüstçe yazılır ("gerçekleşti +2,10" ya da "yansımadı"). Akışın
   kuralı PRD v2'ninkidir: en az iki bağımsız kaynak.
 - Bildirim akıştan daha sıkıdır: yalnızca BILDIRIM_MIN_KAYNAK kaynaklı ve karşı
-  kaynağı olmayan beklenti uygundur (`bildirime_uygun`). Aynı dönemde 14
-  beklentinin 12'si gerçekleşti (~%86); yansımayan ikisini 16 Aralık ÖTV
-  artışı iptal etti (Fullet-plan/kapi/B8/b8b_son_kural_olcum_cikti.txt).
-- Veri az (22 beklenti): eşikler bu veriye ince ayar yapılmadı, yalnızca
+  kaynağı olmayan beklenti uygundur (`bildirime_uygun`). Aynı dönemde 18
+  beklentinin 15'i gerçekleşti (~%83). Yansımayan üçü: 23 Kasım benzin
+  indirimi ("petrolde sert gerileme" haberi) ile ÖTV'nin iptal ettiği 13 ve 15
+  Aralık indirimleri.
+- Veri az (25 beklenti): eşikler bu veriye ince ayar yapılmadı, yalnızca
   belirgin farklar seçildi. Haber biriktikçe yeniden ölçülmeli.
+
+Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
+- Beklentinin koşudan koşuya kararlı bir kimliği yoktur: yeni haberle
+  ilk_haber, son_haber ve kaynak sayısı değişir, kümeler birleşip bölünebilir.
+  Bildirim (yakit, yon) anahtarıyla ve koşular arası kalıcı bir gönderim
+  kaydıyla (GERCEKLESME_SURESI kadar soğuma) bir kez gönderilmeli; ilk_haber
+  kimlik olarak kullanılmamalı.
+- bildirime_uygun yeni haberle yanlıştan doğruya, karşı kaynak gelince
+  doğrudan yanlışa dönebilir. Gönderilmiş bildirim geri çekilmez; yalnızca
+  sonucu (gerçekleşti / yansımadı) ayrıca bildirilir.
+- "Bağımsız kaynak" yayın adına dayanır. Aynı grubun içeriğini paylaşan
+  yayınlar ayrı sayılır (Eylül–Aralık 2026'da Ekonomim ile TV5 Haber'in 16
+  başlığı birebir aynı).
+- İki değişimi tek dalgada anlatan haberler tek beklentidir: 27 Kasım–1 Aralık
+  "çifte zam geliyor" haberleri 1 Aralık zammında gerçekleşti, 3 Aralık motorin
+  zammı (+3,10) akışta önceden görünmedi.
+- news_bot her koşuda en çok 12 başlık alır ve GitHub cron'u gecikebilir;
+  akış haberden saatler sonra güncellenebilir.
+- zam_tespiti.main'in --gun değeri en az 5 gün olmalı (60 saatlik küme ve 72
+  saatlik gerçekleşme süresi); pencerenin ilk KUME_ARALIGI'nda başlayan
+  beklentiler atlanır.
 """
 from __future__ import annotations
 
@@ -58,11 +85,14 @@ _BEKLENEN = re.compile(
     r"bekleniyor|beklentisi|beklenen|geliyor|gelecek|yolda|kapıda|kesinleşti|yapılacak"
     r"|uygulanacak|tarih belli oldu|tarih verildi|inecek|düşecek|artacak|bu gece"
 )
+# Öncelik sırasıyla. Her desen bir sayının başından başlar: "61,10 lira"nın
+# içindeki "10 lira" ayrı tutar değildir.
+_SAYI = r"(?<![\d.,])(\d+)"
 _TUTARLAR = (
-    (re.compile(r"(\d+)\s*lira\s*(\d{1,2})\s*kuruş"), lambda m: int(m[1]) + int(m[2]) / 100),
-    (re.compile(r"(\d+)[.,](\d{1,2})\s*(?:tl|lira)\b"), lambda m: int(m[1]) + int(m[2].ljust(2, "0")) / 100),
-    (re.compile(r"(\d+)\s*(?:tl|lira)\b"), lambda m: float(m[1])),
-    (re.compile(r"(\d+)\s*kuruş"), lambda m: int(m[1]) / 100),
+    (re.compile(_SAYI + r"\s*lira\s*(\d{1,2})\s*kuruş"), lambda m: int(m[1]) + int(m[2]) / 100),
+    (re.compile(_SAYI + r"[.,](\d{1,2})\s*(?:tl|lira)\b"), lambda m: int(m[1]) + int(m[2].ljust(2, "0")) / 100),
+    (re.compile(_SAYI + r"\s*(?:tl|lira)\b"), lambda m: float(m[1])),
+    (re.compile(_SAYI + r"\s*kuruş"), lambda m: int(m[1]) / 100),
 )
 # Bir zam tutarı bu aralıkta olur; dışı fiyat düzeyidir ("litresi 90 lirayı aşacak")
 # ya da depo maliyetidir ("deponun maliyeti 105 lira artacak").
@@ -75,16 +105,39 @@ _CUMLE = re.compile(r"[^!?:;|]+?(?:[!?:;|]|(?<!\d)\.(?!\d)|$)")
 # Aynı haber dalgası 2-3 gün sürüyor; 36 saatte bölünen dalgalar ikinci, geç
 # kalmış bir beklenti üretiyor ve isabeti düşürüyordu (ölçüm: %70 → %81).
 KUME_ARALIGI = timedelta(hours=60)
+# Gerçekleşen bir olaydan bu kadar sonra gelen aynı yön iddiası yeni bir
+# beklentidir ("Motorine bir indirim daha geliyor!"). Pay, olaydan sonra geç
+# yayımlanan "bekleniyor" haberlerini eski beklentide tutar. 12, 18 ve 24 saat
+# aynı sonucu verdi, 36 saat bir olayı kaçırdı. ERKEN_GERCEKLESME_PAYI'ndan kısa
+# olamaz: kısa olsaydı olaydan sonra başlayan yeni beklenti az önceki olayla
+# "gerçekleşti" sayılırdı (6 saatte isabet böyle sahte biçimde yükseldi).
+KESME_PAYI = timedelta(hours=12)
 MIN_KAYNAK = 2
 # Bildirime uygunluk: en az bu kadar kaynak ve hiç karşı kaynak yok.
 BILDIRIM_MIN_KAYNAK = 3
 CELISKI_KATI = 3
+# Karşı yön iddiası kümenin bu kadar öncesinden ya da sonrasından gelse de
+# aynı döneme sayılır.
 CELISKI_PAYI = timedelta(hours=12)
 TUTAR_UYUMU = 0.30
-# Son haberden sonra bu süre içinde gerçekleşmeyen beklenti "yansımadı" olur;
-# gerçekleşen olay ilk haberden en çok CELISKI_PAYI önce olabilir (geç yazılan
-# "bekleniyor" haberi).
+# Son haberden sonra bu süre içinde gerçekleşmeyen beklenti "yansımadı" olur.
 GERCEKLESME_SURESI = timedelta(hours=72)
+# Gerçekleşen olay ilk haberden en çok bu kadar önce olabilir: zam gece
+# yarısı uygulanır, "bekleniyor" haberi kimi zaman sabaha kalır.
+ERKEN_GERCEKLESME_PAYI = timedelta(hours=12)
+
+# Kaynak kimliği. Google News aynı yayını kimi zaman adla, kimi zaman alan
+# adıyla verir ("Habertürk" / "haberturk.com", "BirGün Gazetesi" / "birgun.net");
+# Eylül–Aralık 2026 verisinde 182 ad 147 yayına iner, 30 yayın birden çok adla
+# geçer. Alan adının kökü alınır, Türkçe harfler katlanır, boşluk ve noktalama
+# atılır, sondaki genel ek düşer. Fazla birleştirme kaynak sayısını yalnızca
+# düşürür, yani güvenli taraftadır.
+_KATLA = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+_UST_ALAN = frozenset({"com", "net", "org", "tr", "tv", "digital", "link", "info",
+                       "co", "gov", "biz", "news", "gen", "web"})
+_GENEL_EKLER = ("gazetesi", "haber")
+# Yazanı bilinmeyen kaynak bağımsız kaynak sayılmaz.
+_SAYILMAYAN_KAYNAKLAR = frozenset({"", "instagram", "facebook", "twitter", "x", "youtube", "tiktok"})
 
 
 class Olay(Protocol):
@@ -125,13 +178,47 @@ def _kucult(metin: str) -> str:
     return metin.replace("I", "ı").replace("İ", "i").lower()
 
 
-def _tutar(cumle: str) -> float | None:
+def _tutarlar(cumle: str) -> list[tuple[int, float]]:
+    """Cümledeki tutarlar, (konum, değer) olarak konuma göre sıralı.
+
+    Desenler öncelik sırasıyla okunur; bir eşleşmenin kapladığı yer bir daha
+    okunmaz ("6 lira 58 kuruş" içindeki "58 kuruş" ayrı tutar değildir). Aralık
+    dışındaki değer (fiyat düzeyi, depo maliyeti) yerini kaplar ama tutar sayılmaz.
+    """
+    kaplanan: list[tuple[int, int]] = []
+    tutarlar = []
     for desen, cevir in _TUTARLAR:
         for eslesme in desen.finditer(cumle):
+            bas, bit = eslesme.span()
+            if any(bas < k_bit and k_bas < bit for k_bas, k_bit in kaplanan):
+                continue
+            kaplanan.append((bas, bit))
             deger = round(cevir(eslesme), 2)
             if MIN_TUTAR <= deger <= MAX_TUTAR:
-                return deger
-    return None
+                tutarlar.append((bas, deger))
+    return sorted(tutarlar)
+
+
+def _yakit_tutarlari(cumle: str) -> dict[str, float | None]:
+    """Cümlede geçen her yakıtın tutarı.
+
+    Cümlede tek bir tutar varsa bütün yakıtlarındır ("benzin ve motorine 2 lira").
+    Birden çok farklı tutar varsa her yakıt kendi adından sonraki ilk tutarı alır
+    ("benzine 12,48 lira, motorine 3,60 lira"); kendi bölümünde tutar yoksa tutarı
+    boştur.
+    """
+    konumlar = sorted((eslesme.start(), yakit) for yakit, desen in YAKITLAR
+                      if (eslesme := desen.search(cumle)))
+    tutarlar = _tutarlar(cumle)
+    farkli = {deger for _, deger in tutarlar}
+    if len(farkli) <= 1:
+        ortak = next(iter(farkli), None)
+        return {yakit: ortak for _, yakit in konumlar}
+    sonuc: dict[str, float | None] = {}
+    for sira, (bas, yakit) in enumerate(konumlar):
+        bit = konumlar[sira + 1][0] if sira + 1 < len(konumlar) else len(cumle)
+        sonuc[yakit] = next((deger for konum, deger in tutarlar if bas <= konum < bit), None)
+    return sonuc
 
 
 def basligi_coz(baslik: str) -> list[Iddia]:
@@ -151,36 +238,60 @@ def basligi_coz(baslik: str) -> list[Iddia]:
         if zam == indirim:
             continue
         yon = "zam" if zam else "indirim"
-        tutar = _tutar(cumle)
-        for yakit, desen in YAKITLAR:
-            if desen.search(cumle):
-                onceki = bulunan.get((yakit, yon))
-                bulunan[(yakit, yon)] = onceki if onceki is not None else tutar
+        for yakit, tutar in _yakit_tutarlari(cumle).items():
+            onceki = bulunan.get((yakit, yon))
+            bulunan[(yakit, yon)] = onceki if onceki is not None else tutar
     iki_yonlu = {y for (y, _) in bulunan if (y, "zam") in bulunan and (y, "indirim") in bulunan}
     return [Iddia(y, yon, t) for (y, yon), t in sorted(bulunan.items()) if y not in iki_yonlu]
 
 
-def _kaynak(ad: str) -> str:
-    return " ".join(_kucult(ad).split())
+def kaynak_kimligi(ad: str) -> str:
+    """Kaynak adını yayının kimliğine indirger: aynı yayının adları aynı sonucu verir."""
+    ad = _kucult(ad).translate(_KATLA).strip()
+    if " " not in ad and "." in ad:  # alan adı: kökü al (ekonomi.haber7.com → haber7)
+        etiketler = ad.split(".")
+        while len(etiketler) > 1 and etiketler[-1] in _UST_ALAN:
+            etiketler.pop()
+        ad = etiketler[-1]
+    ad = re.sub(r"[^0-9a-z]", "", ad)
+    for ek in _GENEL_EKLER:
+        if ad.endswith(ek) and len(ad) > len(ek):
+            ad = ad[: -len(ek)]
+    return ad
 
 
-def beklentiler(haberler: Iterable[Mapping[str, Any]]) -> list[Beklenti]:
-    """Haber satırlarından (baslik, kaynak, tarih) beklentileri kurar."""
+def beklentiler(
+    haberler: Iterable[Mapping[str, Any]],
+    olaylar: Iterable[Olay] = (),
+) -> list[Beklenti]:
+    """Haber satırlarından (baslik, kaynak, tarih) beklentileri kurar.
+
+    Bir yakıtın aynı yöndeki iddiaları iki durumda ayrı beklentidir: araları
+    KUME_ARALIGI'ndan uzunsa ya da aralarında o yakıt ve yönde şüpheli olmayan
+    bir olay gerçekleştiyse (olaydan KESME_PAYI sonrasına kadar gelenler eski
+    beklentidedir). Haberlerin sırası önemsizdir.
+    """
     iddialar: dict[tuple[str, str], list[tuple[datetime, str, float | None]]] = defaultdict(list)
     for haber in haberler:
         zaman = parse_timestamp(haber.get("tarih"))
-        if zaman is None or not haber.get("baslik"):
+        kaynak = kaynak_kimligi(haber.get("kaynak") or "")
+        if zaman is None or not haber.get("baslik") or kaynak in _SAYILMAYAN_KAYNAKLAR:
             continue
-        kaynak = _kaynak(haber.get("kaynak") or "")
         for iddia in basligi_coz(haber["baslik"]):
             iddialar[(iddia.yakit, iddia.yon)].append((zaman, kaynak, iddia.tutar))
+    kesimler: dict[tuple[str, str], list[datetime]] = defaultdict(list)
+    for olay in olaylar:
+        if not olay.supheli:
+            kesimler[(olay.yakit, olay.yon)].append(olay.zaman + KESME_PAYI)
 
     sonuc = []
     for (yakit, yon), liste in iddialar.items():
         liste.sort(key=lambda x: x[0])
         kumeler: list[list[tuple[datetime, str, float | None]]] = []
         for kayit in liste:
-            if kumeler and kayit[0] - kumeler[-1][-1][0] <= KUME_ARALIGI:
+            onceki = kumeler[-1][-1][0] if kumeler else None
+            if (onceki is not None and kayit[0] - onceki <= KUME_ARALIGI
+                    and not any(onceki <= kesim < kayit[0] for kesim in kesimler[(yakit, yon)])):
                 kumeler[-1].append(kayit)
             else:
                 kumeler.append([kayit])
@@ -193,11 +304,16 @@ def beklentiler(haberler: Iterable[Mapping[str, Any]]) -> list[Beklenti]:
             if len(destek) < MIN_KAYNAK or len(destek) < CELISKI_KATI * len(karsi):
                 continue
             sonuc.append(Beklenti(yakit, yon, _ortak_tutar(kume), tuple(destek), tuple(karsi), ilk, son))
-    return sorted(sonuc, key=lambda b: (b.ilk_haber, b.yakit))
+    return sorted(sonuc, key=lambda b: (b.ilk_haber, b.yakit, b.yon))
 
 
 def _ortak_tutar(kume: list[tuple[datetime, str, float | None]]) -> float | None:
-    """En az iki kaynağın birbirine TUTAR_UYUMU içinde verdiği tutarın medyanı."""
+    """Kümenin tutarı ya da None.
+
+    Her kaynağın ilk verdiği tutar alınır. En az iki kaynak tutar verdiyse ve
+    bütün tutarlar birbirine TUTAR_UYUMU içindeyse medyan döner; tek bir aykırı
+    tutar sonucu boşaltır (2,10 / 2,10 / 2,15 / 4,15 → None).
+    """
     kaynak_tutari: dict[str, float] = {}
     for _, kaynak, tutar in kume:
         if tutar is not None:
@@ -213,10 +329,13 @@ def durum_belirle(
     olaylar: Iterable[Olay],
     simdi: datetime,
 ) -> tuple[str, Olay | None]:
-    """("gerceklesti", olay), ("yansimadi", None) ya da ("beklenen", None)."""
-    for olay in olaylar:
+    """("gerceklesti", olay), ("yansimadi", None) ya da ("beklenen", None).
+
+    Süre içinde birden çok olay varsa en erkeni beklentinin gerçekleşmesidir.
+    """
+    for olay in sorted(olaylar, key=lambda o: o.zaman):
         if (olay.yakit == beklenti.yakit and olay.yon == beklenti.yon and not olay.supheli
-                and beklenti.ilk_haber - CELISKI_PAYI <= olay.zaman
+                and beklenti.ilk_haber - ERKEN_GERCEKLESME_PAYI <= olay.zaman
                 <= beklenti.son_haber + GERCEKLESME_SURESI):
             return "gerceklesti", olay
     if simdi > beklenti.son_haber + GERCEKLESME_SURESI:
@@ -225,6 +344,15 @@ def durum_belirle(
 
 
 def beklenti_json(beklenti: Beklenti, olaylar: Iterable[Olay], simdi: datetime) -> dict[str, Any]:
+    """Özetteki beklenti kaydı.
+
+    Zaman alanları (ilk_haber, son_haber, gerceklesme) UTC ISO-8601'dir.
+    gerceklesme, zam_akisi'ndaki olayın `zaman` alanıyla aynı andır; ikisi
+    (yakit, yon, zaman) üzerinden eşleşir. bildirime_uygun yalnızca durum
+    "beklenen" iken doğru olabilir. Kaydın kararlı bir kimliği yoktur: ilk_haber
+    ve kaynak sayısı yeni haberle ve pencere kaydıkça değişir (bkz. modülün
+    "Bilinen sınırlar" bölümü).
+    """
     durum, olay = durum_belirle(beklenti, olaylar, simdi)
     return {
         "yakit": beklenti.yakit,
@@ -232,7 +360,7 @@ def beklenti_json(beklenti: Beklenti, olaylar: Iterable[Olay], simdi: datetime) 
         "tutar": beklenti.tutar,
         "kaynak_sayisi": len(beklenti.kaynaklar),
         "karsi_kaynak_sayisi": len(beklenti.karsi_kaynaklar),
-        "bildirime_uygun": beklenti.bildirime_uygun,
+        "bildirime_uygun": beklenti.bildirime_uygun and durum == "beklenen",
         "ilk_haber": iso_utc(beklenti.ilk_haber),
         "son_haber": iso_utc(beklenti.son_haber),
         "durum": durum,
@@ -245,7 +373,16 @@ def beklenti_akisi(
     haberler: Iterable[Mapping[str, Any]],
     olaylar: Iterable[Olay],
     simdi: datetime,
+    pencere_baslangici: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Haber satırlarından beklenti akışı, en yeni beklenti başta."""
+    """Haber satırlarından beklenti akışı, en yeni beklenti başta.
+
+    Haberler ve olaylar pencere_baslangici'ndan okunduysa, pencerenin ilk
+    KUME_ARALIGI'nda başlayan beklenti atlanır: pencere dışında başlamış olabilir,
+    kaynakları eksik sayılır ve gerçekleştiği olay pencere dışında kalabilir.
+    """
     olaylar = list(olaylar)
-    return [beklenti_json(b, olaylar, simdi) for b in reversed(beklentiler(haberler))]
+    sonuc = beklentiler(haberler, olaylar)
+    if pencere_baslangici is not None:
+        sonuc = [b for b in sonuc if b.ilk_haber - pencere_baslangici > KUME_ARALIGI]
+    return [beklenti_json(b, olaylar, simdi) for b in reversed(sonuc)]

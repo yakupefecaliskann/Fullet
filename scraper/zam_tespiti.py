@@ -10,8 +10,9 @@ fiyat_gecmisi her istasyonun her fiyat değişimini ayrı satır olarak tutar
 3. il × marka × yakıt fiyat özetini
 
 çıkarır. Özete haber başlıklarından beklenen zam ve indirimler de eklenir;
-onların kuralları zam_beklentisi'ndedir. Hesap fonksiyonları saftır. `main()` veritabanından yalnızca okur ve
-sonucu yerel bir JSON dosyasına yazar; veritabanına hiçbir şey yazmaz.
+onların kuralları zam_beklentisi'ndedir. Hesap fonksiyonları saftır. `main()`
+veritabanından yalnızca okur ve sonucu yerel bir JSON dosyasına yazar;
+veritabanına hiçbir şey yazmaz.
 
 Eşikler 90 günlük fiyat_gecmisi ölçümüne dayanır (Eylül–Aralık 2026):
 - Gerçek zam ve indirimler her markada istasyonların ~%100'ünde, ±0,10 TL
@@ -547,12 +548,15 @@ def ozet_olustur(
     istasyon_satirlari: Iterable[Mapping[str, Any]],
     simdi: datetime,
     haber_satirlari: Iterable[Mapping[str, Any]] = (),
+    pencere_baslangici: datetime | None = None,
 ) -> dict[str, Any]:
     """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar.
 
     `fiyat_satirlari` üç kez dolaşılır; bu yüzden tek geçişlik bir yineleyici değil,
     bir dizi olmalıdır. `haber_satirlari` (baslik, kaynak, tarih) beklenen zam ve
     indirimleri verir (zam_beklentisi); durumları aynı piyasa olaylarıyla belirlenir.
+    Satırlar `pencere_baslangici`'ndan okunduysa o verilir: pencerenin başında
+    eksik okunmuş olabilecek beklentiler atlanır.
     """
     istasyonlar = {s["id"]: s for s in istasyon_satirlari}
     degisimler = degisimleri_hazirla(gecmis_satirlari, istasyonlar)
@@ -562,7 +566,7 @@ def ozet_olustur(
     return {
         "olusturma": iso_utc(simdi),
         "zam_akisi": [piyasa_olayi_json(o) for o in reversed(piyasa)],
-        "beklentiler": beklenti_akisi(haber_satirlari, piyasa, simdi),
+        "beklentiler": beklenti_akisi(haber_satirlari, piyasa, simdi, pencere_baslangici),
         "iller": il_ozeti(fiyat_satirlari, istasyonlar, supheli_olmayanlar(olaylar, piyasa)),
     }
 
@@ -602,7 +606,8 @@ def _pozitif_gun(deger: str) -> int:
 def main(argv: list[str] | None = None, istemci=None) -> int:
     parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti (salt okuma).")
     parser.add_argument("--gun", type=_pozitif_gun, default=14,
-                        help="fiyat_gecmisi'nden kaç gün geriye bakılsın (en az 1)")
+                        help="fiyat_gecmisi ve haberlerden kaç gün geriye bakılsın (en az 1). "
+                             "Beklentiler pencerenin ilk 60 saatini atlar; en az 5 gün önerilir.")
     parser.add_argument("--cikti", required=True, help="özetin yazılacağı yerel JSON dosyası")
     args = parser.parse_args(argv)
 
@@ -613,7 +618,8 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
         print("[FAIL] Supabase istemcisi yok (SUPABASE_URL ve anahtar gerekli).")
         return 1
     simdi = datetime.now(timezone.utc)
-    baslangic = iso_utc(simdi - timedelta(days=args.gun))
+    pencere = simdi - timedelta(days=args.gun)
+    baslangic = iso_utc(pencere)
     gecmis = _hepsini_oku(istemci, "fiyat_gecmisi",
                           "istasyon_id,yakit_tipi,eski_fiyat,yeni_fiyat,degisim_tarihi",
                           gte=("degisim_tarihi", baslangic))
@@ -626,7 +632,7 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
         return 1
     if not gecmis:
         print(f"[WARN] Son {args.gun} günde hiç fiyat değişimi yok; zam akışı boş olacak.")
-    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler)
+    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler, pencere)
     gecici = f"{args.cikti}.tmp"
     with open(gecici, "w", encoding="utf-8") as dosya:
         json.dump(ozet, dosya, ensure_ascii=False, separators=(",", ":"))

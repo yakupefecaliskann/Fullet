@@ -101,7 +101,8 @@ class MarkaOlaylariTest(unittest.TestCase):
     def test_bos_girdi(self):
         self.assertEqual(marka_olaylari([], POP), [])
         self.assertEqual(piyasa_olaylari([]), [])
-        self.assertEqual(ozet_olustur([], [], [], T0), {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "beklentiler": [], "iller": {}})
+        self.assertEqual(ozet_olustur([], [], [], T0),
+                         {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "beklentiler": [], "iller": {}})
 
     def test_ili_olmayan_istasyon_il_farkina_girmez(self):
         degisimler = [Degisim(d.istasyon_id, d.marka, None if i % 2 else d.il, d.yakit, d.eski, d.yeni, d.zaman)
@@ -228,7 +229,8 @@ class IlOzetiTest(unittest.TestCase):
 
     def test_medyan_aralik_durum_ve_alfabetik_siralama(self):
         fiyatlar = [
-            _fiyat("o1", "Motorin", 87.81), _fiyat("o2", "Motorin", 87.81, dogrulama="2026-12-20T09:25:00.734512+00:00"),
+            _fiyat("o1", "Motorin", 87.81),
+            _fiyat("o2", "Motorin", 87.81, dogrulama="2026-12-20T09:25:00.734512+00:00"),
             _fiyat("o3", "Motorin", 87.95, dogrulama="2026-12-19T21:25:00+00:00"),
             _fiyat("a1", "Motorin", 87.79, durum="stale"),
             _fiyat("pasif", "Motorin", 10.0), _fiyat("gizli", "Motorin", 10.0),
@@ -346,13 +348,13 @@ def _marka(marka, yakit, bugun, degisimler=(), n=30, il="ANKARA", durum="fresh")
     )
 
 
-def _ozet(*parcalar):
+def _ozet(*parcalar, haberler=()):
     istasyonlar, fiyatlar, gecmis = [], [], []
     for ist, fiy, gec in parcalar:
         istasyonlar += ist
         fiyatlar += fiy
         gecmis += gec
-    return ozet_olustur(gecmis, fiyatlar, istasyonlar, T0 + timedelta(days=3))
+    return ozet_olustur(gecmis, fiyatlar, istasyonlar, T0 + timedelta(days=3), haberler)
 
 
 def _akis(ozet):
@@ -414,6 +416,21 @@ class DuzeltmeTest(unittest.TestCase):
                                                              (T0 + timedelta(days=1), 76.0, 78.0)]))
         self.assertEqual(_akis(ozet), {("Opet",): ("indirim", "duzeltme", False),
                                        ("Aytemiz",): ("zam", None, False)})
+
+    def test_beklentiler_duzeltme_isaretli_piyasa_olaylariyla_belirlenir(self):
+        """Bozuk fiyatın piyasaya dönmesi (düzeltme) LPG indirim beklentisini
+        gerçekleştirmez; aynı koşudaki teyitli motorin zammı gerçekleştirir."""
+        haberler = [{"baslik": baslik, "kaynak": kaynak, "tarih": (T0 - timedelta(hours=saat)).isoformat()}
+                    for baslik in ("LPG'ye indirim bekleniyor", "Motorine zam bekleniyor")
+                    for kaynak, saat in (("Sabah", 6), ("Ekonomim", 5))]
+        ozet = _ozet(_marka("Petrol Ofisi", "LPG", 47.0),
+                     _marka("TotalEnergies", "LPG", 49.0, [(T0, 69.64, 49.0)]),
+                     _marka("Opet", "Motorin", 89.0, [(T0, 87.0, 89.0)]),
+                     _marka("Aytemiz", "Motorin", 89.0, [(T0 + timedelta(hours=1), 87.0, 89.0)]),
+                     haberler=haberler)
+        self.assertEqual(_akis(ozet)[("TotalEnergies",)], ("indirim", "duzeltme", False))
+        self.assertEqual({(x["yakit"], x["yon"]): (x["durum"], x["gerceklesen_fark"]) for x in ozet["beklentiler"]},
+                         {("LPG", "indirim"): ("yansimadi", None), ("Motorin", "zam"): ("gerceklesti", 2.0)})
 
     def test_teyitli_olaya_duzeltme_kurali_uygulanmaz(self):
         # İki bağımsız kaynağın birlikte değişmesi teyittir. Geri hesaplanan
@@ -552,7 +569,8 @@ class MainTest(unittest.TestCase):
 
     def test_ozet_dosyaya_yazilir_ve_gecici_dosya_kalmaz(self):
         sonuc, metin = self._calistir({
-            "istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True, "visibility_status": "visible"}],
+            "istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True,
+                             "visibility_status": "visible"}],
             "fiyatlar": [{"id": 1, **_fiyat("o1", "Motorin", 87.8)}],
         })
         self.assertEqual(sonuc, 0)
@@ -563,14 +581,20 @@ class MainTest(unittest.TestCase):
 
     def test_haberler_ayni_pencereyle_okunur_ve_beklentilere_girer(self):
         simdi = datetime.now(timezone.utc)
+        # Benzin haberleri pencerenin ilk saatinde: küme pencere dışında başlamış
+        # olabilir, akışa girmez.
+        haberler = [(baslik, kaynak, tarih) for kaynak in "AB" for baslik, tarih in (
+            ("Motorine zam bekleniyor", simdi - timedelta(hours=2)),
+            ("Benzine zam bekleniyor", simdi - timedelta(days=5) + timedelta(hours=1)))]
+        istasyon = {"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True, "visibility_status": "visible"}
         istemci = _SahteIstemci({
-            "istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True, "visibility_status": "visible"}],
+            "istasyonlar": [istasyon],
             "fiyatlar": [{"id": 1, **_fiyat("o1", "Motorin", 87.8)}],
-            "haberler": [{"id": i, "baslik": "Motorine zam bekleniyor", "kaynak": kaynak,
-                          "tarih": (simdi - timedelta(hours=2)).isoformat()} for i, kaynak in enumerate("AB")],
+            "haberler": [{"id": i, "baslik": baslik, "kaynak": kaynak, "tarih": tarih.isoformat()}
+                         for i, (baslik, kaynak, tarih) in enumerate(haberler)],
         })
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(main(["--gun", "1", "--cikti", self.cikti], istemci=istemci), 0)
+            self.assertEqual(main(["--gun", "5", "--cikti", self.cikti], istemci=istemci), 0)
         with open(self.cikti, encoding="utf-8") as dosya:
             beklentiler = json.load(dosya)["beklentiler"]
         self.assertEqual([(x["yakit"], x["yon"], x["durum"]) for x in beklentiler], [("Motorin", "zam", "beklenen")])
