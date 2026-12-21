@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
@@ -17,12 +18,13 @@ import 'screens/onboarding_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/app_heartbeat_service.dart';
 import 'services/notification_service.dart';
-import 'theme/ful_theme.dart';
+import 'theme/pano.dart';
 import 'utils/app_log.dart';
 import 'utils/app_version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _yaziTipiLisanslari();
   // Sürümü heartbeat'ten ÖNCE oku: app_heartbeats.app_version kohort
   // analizini besliyor, yanlış kohort verisi haftalar sonra fark edilir.
   await AppVersion.init();
@@ -138,8 +140,8 @@ class _FulletAppState extends State<FulletApp> {
     return MaterialApp(
       title: 'Fullet',
       debugShowCheckedModeBanner: false,
-      theme: FulTheme.light(),
-      darkTheme: FulTheme.dark(),
+      theme: PanoTema.acik(),
+      darkTheme: PanoTema.koyu(),
       themeMode: ThemeMode.system,
       home: FutureBuilder<Widget>(
         future: _initialScreen,
@@ -186,12 +188,8 @@ class _StartupSplash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: FulColors.lightBackground,
-      body: Center(
-        child: CircularProgressIndicator(color: FulColors.primary),
-      ),
-    );
+    // Zemin ve gösterge temadan: koyu temada beyaz bir an parlamasın.
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
 
@@ -215,4 +213,14 @@ class _ConfigurationErrorApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Gömülü yazı tiplerinin lisansları (SIL OFL 1.1, dağıtımda birlikte verilmesi
+/// şart) uygulamanın lisans sayfasına eklenir.
+void _yaziTipiLisanslari() {
+  LicenseRegistry.addLicense(() async* {
+    for (final (ad, dosya) in const [('Inter', 'OFL_Inter.txt'), ('Space Grotesk', 'OFL_SpaceGrotesk.txt')]) {
+      yield LicenseEntryWithLineBreaks([ad], await rootBundle.loadString('assets/lisanslar/$dosya'));
+    }
+  });
 }

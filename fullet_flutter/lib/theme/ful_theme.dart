@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Fullet Tasarım Sistemi — Merkezi renk, tipografi ve stil tokenları.
-/// Tüm widget'lar buradan renk alır, hiçbir yerde hardcoded renk olmaz.
+import 'pano.dart';
+
+/// Eski (1.0.x) ekranların renkleri. Tema artık Pano'dan (pano.dart) gelir;
+/// ekranlar yeniden kuruldukça (F4) `context.pano`'ya geçer ve bu sınıf silinir.
+/// Yeni kodda kullanılmaz.
 abstract final class FulColors {
   // --- Marka Rengi ---
   static const primary = Color(0xFF0D9488); // Derin Teal
@@ -51,120 +54,15 @@ abstract final class FulColors {
   static const info = Color(0xFF3B82F6);
 }
 
+/// Eski çağrılar için köprü: tema ve harita stilleri Pano'dan gelir.
 abstract final class FulTheme {
-  static ThemeData light() {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      colorScheme: const ColorScheme.light(
-        primary: FulColors.primary,
-        onPrimary: Colors.white,
-        secondary: FulColors.cheapest,
-        surface: FulColors.lightSurface,
-        onSurface: FulColors.lightText,
-        outline: FulColors.lightBorder,
-      ),
-      scaffoldBackgroundColor: FulColors.lightBackground,
-      fontFamily: 'Outfit',
-      textTheme: _textTheme(FulColors.lightText, FulColors.lightTextMuted),
-      drawerTheme: const DrawerThemeData(
-        backgroundColor: FulColors.lightSurface,
-        surfaceTintColor: Colors.transparent,
-      ),
-      dividerTheme: const DividerThemeData(
-        color: FulColors.lightBorder,
-        thickness: 1,
-      ),
-    );
-  }
+  static ThemeData light() => PanoTema.acik();
 
-  static ThemeData dark() {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
-        primary: FulColors.primary,
-        onPrimary: FulColors.darkBackground,
-        secondary: FulColors.cheapest,
-        surface: FulColors.darkSurface,
-        onSurface: FulColors.darkText,
-        outline: FulColors.darkBorder,
-      ),
-      scaffoldBackgroundColor: FulColors.darkBackground,
-      fontFamily: 'Outfit',
-      textTheme: _textTheme(FulColors.darkText, FulColors.darkTextMuted),
-      drawerTheme: const DrawerThemeData(
-        backgroundColor: FulColors.darkSurface,
-        surfaceTintColor: Colors.transparent,
-      ),
-      dividerTheme: const DividerThemeData(
-        color: FulColors.darkBorder,
-        thickness: 1,
-      ),
-    );
-  }
+  static ThemeData dark() => PanoTema.koyu();
 
-  static TextTheme _textTheme(Color primary, Color muted) {
-    return TextTheme(
-      displayLarge: TextStyle(
-          fontFamily: 'Outfit',
-          color: primary,
-          fontWeight: FontWeight.w900,
-          fontSize: 32),
-      titleLarge: TextStyle(
-          fontFamily: 'Outfit',
-          color: primary,
-          fontWeight: FontWeight.w800,
-          fontSize: 22),
-      titleMedium: TextStyle(
-          fontFamily: 'Outfit',
-          color: primary,
-          fontWeight: FontWeight.w700,
-          fontSize: 18),
-      bodyLarge: TextStyle(
-          fontFamily: 'Outfit',
-          color: primary,
-          fontWeight: FontWeight.w500,
-          fontSize: 15),
-      bodyMedium: TextStyle(
-          fontFamily: 'Outfit',
-          color: muted,
-          fontWeight: FontWeight.w400,
-          fontSize: 13),
-      labelSmall: TextStyle(
-          fontFamily: 'Outfit',
-          color: muted,
-          fontWeight: FontWeight.w600,
-          fontSize: 11,
-          letterSpacing: 0.4),
-    );
-  }
+  static String get darkMapStyle => PanoTema.haritaStili(PanoRenkleri.koyu, koyu: true);
 
-  /// Harita stili — dark mod için koyu harita JSON
-  static String get darkMapStyle => '''
-[
-  {"elementType": "geometry", "stylers": [{"color": "#0B0F19"}]},
-  {"elementType": "labels.text.stroke", "stylers": [{"color": "#0B0F19"}]},
-  {"elementType": "labels.text.fill", "stylers": [{"color": "#94A3B8"}]},
-  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#1E2535"}]},
-  {"featureType": "road.highway", "elementType": "geometry", "stylers": [{"color": "#2A3348"}]},
-  {"featureType": "road.highway", "elementType": "geometry.stroke", "stylers": [{"color": "#141925"}]},
-  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#07090F"}]},
-  {"featureType": "poi", "stylers": [{"visibility": "off"}]},
-  {"featureType": "transit", "stylers": [{"visibility": "off"}]},
-  {"featureType": "administrative", "elementType": "geometry.stroke", "stylers": [{"color": "#2A3348"}]},
-  {"featureType": "landscape", "elementType": "geometry", "stylers": [{"color": "#0F1520"}]}
-]
-''';
-
-  /// Harita stili — light mod için temiz harita JSON
-  static String get lightMapStyle => '''
-[
-  {"featureType": "poi", "stylers": [{"visibility": "off"}]},
-  {"featureType": "transit", "stylers": [{"visibility": "off"}]},
-  {"featureType": "road", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]}
-]
-''';
+  static String get lightMapStyle => PanoTema.haritaStili(PanoRenkleri.acik, koyu: false);
 }
 
 /// Marka rengi yardımcısı

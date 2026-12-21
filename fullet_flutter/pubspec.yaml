@@ -44,4 +44,24 @@ flutter:
   assets:
     - assets/
     - assets/brand/
+    - assets/lisanslar/
     - .env
+  # Pano yazı tipleri (SIL OFL 1.1; lisanslar assets/lisanslar/, uygulamanın
+  # lisans sayfasında da görünür). Türkçe karakterlere indirgenmiş sabit
+  # ağırlıklar: tool/font_uret.py üretir.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: SpaceGrotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SpaceGrotesk-Bold.ttf
+          weight: 700
