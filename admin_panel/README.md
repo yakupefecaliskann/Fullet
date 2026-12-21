@@ -53,6 +53,7 @@ derlemesine girmez):
 - `http://localhost:5173/?ornek`: sağlıklı gün
 - `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu
 - `http://localhost:5173/?ornek=okunamadi`: bir bölüm okunamadı
+- `http://localhost:5173/?ornek=baglanti`: hiçbir bölüm okunamadı (çevrimdışı)
 
 `admin_panel/.env`:
 

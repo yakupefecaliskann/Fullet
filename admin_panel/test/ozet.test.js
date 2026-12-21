@@ -143,6 +143,11 @@ describe('digerKosular', () => {
       .toEqual(['uyari', 'uyari', 'iyi', 'uyari']);
     expect(d.find((k) => k.bot === 'tp_station_bot.py').durumAdi).toBe('Kayıt yok');
   });
+
+  it('sınırın tam üstü uyarı değil', () => {
+    const d = digerKosular([kosu('po_station_bot.py', 'success', 8 * 24), kosu('news_bot.py', 'success', 24)], SIMDI);
+    expect(d.filter((k) => k.durum).map((k) => k.ton)).toEqual(['iyi', 'iyi']);
+  });
 });
 
 describe('genelDurum', () => {
@@ -162,6 +167,20 @@ describe('genelDurum', () => {
     const g = genelDurum({ ...temiz, okunamayan: ['markalar'] }, SIMDI);
     expect(g.ton).toBe('uyari');
     expect(g.nedenler[0].metin).toBe('Okunamadı: markalar');
+  });
+
+  it('haberler okunamadıysa "haber yok" denmez', () => {
+    const g = genelDurum({ ...temiz, sonHaber: undefined, okunamayan: ['haber'] }, SIMDI);
+    expect(g.nedenler.map((n) => n.metin)).toEqual(['Okunamadı: haberler']);
+  });
+
+  it('koşular okunamadı ama önceki veri gösteriliyorsa kurallar o veriyle tartılır', () => {
+    const fiyatKosusu = fiyatKosusuOzeti([kosu('po_bot.py', 'success', 14)], SIMDI);
+    const g = genelDurum({ ...temiz, fiyatKosusu, okunamayan: ['kosular'], eskiVeri: { kosular: SIMDI - 5 * 60e3 } }, SIMDI);
+    expect(g.nedenler.map((n) => n.metin)).toEqual([
+      'Okunamadı: koşular (5 dk önce okunan veri)',
+      'Son fiyat koşusu 14 saat önce',
+    ]);
   });
 
   it('koşular okunamadıysa koşu yaşı ayrıca suçlanmaz', () => {

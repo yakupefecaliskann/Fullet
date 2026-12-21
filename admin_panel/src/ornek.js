@@ -95,8 +95,13 @@ function alarmlar(simdi, sorun) {
 }
 
 // tur: boş = sağlıklı gün; 'sorun' = başarısız bot, eksik kapsam, eski haber,
-// duran istasyon botu; 'okunamadi' = markalar bölümü okunamadı.
+// duran istasyon botu; 'okunamadi' = markalar bölümü okunamadı; 'baglanti' =
+// hiçbir bölüm okunamadı (çevrimdışı).
 export function ornekYuk(simdi, tur) {
+  if (tur === 'baglanti') {
+    const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
+    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: 'TypeError: Failed to fetch' })), okunma: simdi };
+  }
   const sorun = tur === 'sorun';
   const okunamadi = tur === 'okunamadi';
   const surum = (v, n) => Array.from({ length: n }, () => ({ app_version: v }));
@@ -114,6 +119,5 @@ export function ornekYuk(simdi, tur) {
     },
     hatalar: okunamadi ? [{ bolum: 'markalar', mesaj: 'canceling statement due to statement timeout' }] : [],
     okunma: simdi,
-    okunmalar: {},
   };
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, MARKALAR } from '../src/ozet.js';
+import {
+  BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, MARKALAR,
+} from '../src/ozet.js';
 import {
   SATIR_TAVANI, adminMi, birlestir, durumuYukle, yetkiBosluguYakala,
 } from '../src/veri.js';
@@ -70,6 +72,13 @@ describe('durumuYukle', () => {
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
     expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
+    // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
+    const limitler = Object.fromEntries(istemci.cagrilar.filter((c) => c.tablo === 'bot_runs')
+      .map(({ zincir }) => [sec(zincir, 'eq')[2], sec(zincir, 'limit')[1]]));
+    expect(limitler).toEqual(Object.fromEntries([
+      ...FIYAT_BOTLARI.map((bot) => [bot, GECMIS_KOSU_SAYISI]),
+      ...DIGER_BOTLAR.map((bot) => [bot, 1]),
+    ]));
   });
 
   it('bir bölümün hatası yalnızca o bölümü okunamadı yapar', async () => {
