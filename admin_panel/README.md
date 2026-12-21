@@ -1,66 +1,75 @@
-# Fullet Admin Panel
+# Fullet Durum
 
-Web tabanli operasyon paneli. Bot durumu, veri tazeligi, haber tazeligi,
-anonim aktif cihaz metrikleri ve sistem alarmlarini gosterir.
+Telefondan takip edilen durum uygulaması (eski admin paneli). Tek ekranda:
+genel karar ("Her şey yolunda" / "Bakılacak şey var" / "Müdahale gerekiyor"),
+fiyat koşusu (bot başına son 8 koşu), açık alarmlar, marka kapsamı, kullanım
+(tekil cihaz) ve haber/istasyon koşuları. Ana ekrana eklenebilir (PWA).
 
-Canli panel: https://yakupefecaliskann.github.io/Fullet/
-Gizlilik politikasi: https://yakupefecaliskann.github.io/Fullet/privacy.html
+Canlı: https://yakupefecaliskann.github.io/Fullet/
+Gizlilik politikası (Play Console'daki adres, yeri değişmemeli):
+https://yakupefecaliskann.github.io/Fullet/privacy.html
 
-## Kurulum
+## Telefona ekleme
 
-1. Supabase SQL Editor icinde calistir:
+Android'de Chrome ile adresi aç → giriş yap → menü → "Ana ekrana ekle".
+Giriş bağlantısı e-postadan Chrome'da açılır; ana ekrandaki uygulama aynı
+oturumu kullanır. Ekran açıkken 5 dakikada bir, arka plandan dönünce de veri
+5 dakikadan eskiyse kendiliğinden yenilenir.
 
-```text
-database/admin_observability.sql
+## Kurallar nereden geliyor
+
+`src/ozet.js` ops_report ile aynı kuralları uygular: markalar, yalnızca konum
+markaları, aktif istasyon tabanları, beklenen yakıtlar, %90 yakıt kapsamı,
+18/48 saat tazelik, bot listeleri ve fiyat koşusu saatleri. `test/uyum.test.js`
+bunları `scraper/ops_report.py`, `scraper/freshness.py`,
+`scraper/run_all_bots.py` ve `.github/workflows/otopilot.yml` ile karşılaştırır;
+biri değişip öbürü unutulursa CI kırmızıya döner.
+
+Sayımlar sunucuda yapılır (`count` + `head`); telefon satır indirmez.
+Okunamayan bölüm "temiz" sayılmaz, genel kararda "Okunamadı" olarak görünür.
+
+## Geliştirme
+
+```powershell
+npm install
+npm test          # vitest: zaman, özet kuralları, ops_report uyumu
+npm run dev       # http://localhost:5173
 ```
 
-2. Admin mailini ekle:
+Oturum açmadan örnek veriyle görmek için (yalnızca `npm run dev`, üretim
+derlemesine girmez):
 
-```sql
-INSERT INTO public.admin_emails (email)
-VALUES ('senin-emailin@example.com')
-ON CONFLICT DO NOTHING;
-```
+- `http://localhost:5173/?ornek`: sağlıklı gün
+- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber
+- `http://localhost:5173/?ornek=okunamadi`: bir bölüm okunamadı
 
-3. `admin_panel/.env` dosyasi olustur:
+`admin_panel/.env`:
 
 ```text
 VITE_SUPABASE_URL=https://xhkvlwecsacfjpbtyqcc.supabase.co
 VITE_SUPABASE_ANON_KEY=...
 ```
 
-4. Lokal calistir:
+İkonlar `Fullet-plan/tasarim/f9_ikon/ikon_uret.py` ile logodan ("Beyaz pompa")
+üretilir.
 
-```powershell
-npm install
-npm run dev
-```
+## Kurulum (bir kez yapıldı)
 
-Supabase Authentication > URL Configuration icinde panelin domainini
-`Redirect URLs` listesine ekle. Lokal test icin Vite'in verdigi
-`http://localhost:5173` adresi de eklenebilir.
+1. `database/admin_observability.sql` (admin_emails, bot_runs, system_alerts,
+   app_heartbeats ve RLS).
+2. Yönetici e-postası `public.admin_emails` tablosunda.
+3. Supabase Authentication → URL Configuration → Redirect URLs listesinde
+   Pages adresi.
 
-## Build
+## Yayın
 
-```powershell
-npm run build
-```
+`main`'e `admin_panel/**` değişikliği gelince `.github/workflows/admin-panel-pages.yml`
+testleri koşar, derler ve Pages'e yayınlar.
 
-`dist` klasoru statik olarak GitHub Pages, Netlify veya Vercel uzerinde
-ucretsiz yayinlanabilir.
+## Güvenlik
 
-GitHub Pages icin hazir workflow:
-
-```text
-.github/workflows/admin-panel-pages.yml
-```
-
-GitHub repo > Settings > Pages kisminda source olarak `GitHub Actions` sec.
-Sonra Actions > Fullet Admin Panel > Run workflow calistir.
-
-## Guvenlik
-
-- Service-role key bu panele konulmaz.
-- Panel sadece Supabase anon key kullanir.
-- Admin verileri RLS ile korunur.
-- `app_heartbeats` tablosuna uygulama sadece RPC uzerinden anonim heartbeat yazar.
+- Service-role anahtarı bu uygulamaya konulmaz; yalnızca anon anahtar.
+- Yönetici verileri RLS ile korunur: bot_runs, system_alerts ve app_heartbeats
+  yalnızca admin_emails'teki adrese açık.
+- Giriş bağlantısı yeni kullanıcı oluşturmaz (`shouldCreateUser: false`).
+- `app_heartbeats` tablosuna uygulama yalnızca RPC üzerinden anonim heartbeat yazar.
