@@ -11,6 +11,9 @@ const _fuelReminderTargetAtKey = 'fuel_reminder_target_at';
 /// Bildirim zamanlamasının saat dilimi. Bkz. [NotificationService.initialize].
 const appTimeZone = 'Europe/Istanbul';
 
+/// Bildirim küçük ikonu (android/app/src/main/res/drawable/ic_stat_fullet.xml).
+const bildirimIkonu = '@drawable/ic_stat_fullet';
+
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -24,8 +27,12 @@ class NotificationService {
     // sabit UTC+3 olduğu için cihaz saat dilimini okumaya gerek yok.
     tz.setLocalLocation(tz.getLocation(appTimeZone));
 
+    // Durum çubuğu ikonun yalnızca alfasını kullanır: renkli uygulama ikonu
+    // düz beyaz bir kare olarak görünürdü. Uyarlanabilir ikon da küçük ikon
+    // olmamalı (Android 8.0'da Sistem Arayüzü çökmesi bildirildi). Siluet
+    // tool/ikon_uret.py'den.
     const AndroidInitializationSettings android =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings(bildirimIkonu);
 
     await _plugin.initialize(
       const InitializationSettings(android: android),
@@ -67,7 +74,7 @@ class NotificationService {
       channelDescription: 'Kişisel fiyat alarmı bildirimleri',
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      icon: bildirimIkonu,
       actions: [
         AndroidNotificationAction(
           _premiumInterestActionId,
@@ -118,7 +125,7 @@ class NotificationService {
           channelDescription: 'Periyodik yakıt fiyatı hatırlatmaları',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          icon: '@mipmap/ic_launcher',
+          icon: bildirimIkonu,
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,

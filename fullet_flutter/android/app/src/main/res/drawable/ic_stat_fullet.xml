@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bildirim küçük ikonu: beyaz siluet, saydam zemin. tool/ikon_uret.py üretir; elle düzenlemeyin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group>
+        <clip-path android:pathData="M0,0H24V24H0ZM7.294,2.676A2.235,2.235 0 0 0 5.059,4.912V17.676A2.235,2.235 0 0 0 7.294,19.912H14.176A2.235,2.235 0 0 0 16.412,17.676V4.912A2.235,2.235 0 0 0 14.176,2.676H7.294Z" />
+        <path
+            android:pathData="M1.824,19.971C5,18.971 10.882,19.676 15,19.324C17.941,19.088 20.294,18.029 22.176,16.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.647"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <path
+        android:pathData="M15.882,5.912L19.824,8.5L19.294,9.853L15.882,8.971Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.353"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M17.059,8.5C19.588,9.265 21.059,11.441 20.824,14.088C20.647,16.147 19.412,17.324 17.824,17.912"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.824"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M7.353,3.206H14.118A1.765,1.765 0 0 1 15.882,4.971V17.618A1.765,1.765 0 0 1 14.118,19.382H7.353A1.765,1.765 0 0 1 5.588,17.618V4.971A1.765,1.765 0 0 1 7.353,3.206ZM8.588,5.5H12.882A0.765,0.765 0 0 1 13.647,6.265V9.324A0.765,0.765 0 0 1 12.882,10.088H8.588A0.765,0.765 0 0 1 7.824,9.324V6.265A0.765,0.765 0 0 1 8.588,5.5Z"
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd" />
+</vector>
