@@ -130,6 +130,29 @@ python scraper\run_all_bots.py --mode news
 python scraper\run_all_bots.py --mode all
 ```
 
+### Yayın verisi (B8): zam akışı ve il fiyat özeti
+
+Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
+yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları
+üretir (alan tanımları modülün başında):
+
+- `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
+- `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
+
+Dosyalar `yayin-verisi` artifact'ı olarak 7 gün tutulur. Pages iş akışı
+(`admin-panel-pages.yml`) en yenisini `https://yakupefecaliskann.github.io/Fullet/veri/v1/`
+altında yayınlar. 78'den az il okunursa yayın yapılmaz: Pages bir önceki
+yayını tutar, otopilot koşusu kırmızıya döner. Anon anahtar yetmez:
+`fiyat_gecmisi` taraması anon rolünün sorgu süre sınırına takılır; bu yüzden
+service anahtarıyla otopilot işinde üretilir ve Pages işine anahtar girmez.
+
+Yerelde (salt okuma):
+
+```powershell
+cd scraper
+python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
+```
+
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)
 
 Bu iki araç zamanlanmış workflow'un parçası **değildir** ve hiçbir yerden

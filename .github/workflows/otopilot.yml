@@ -220,3 +220,34 @@ jobs:
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python ops_report.py
+
+      # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
+      # GitHub Pages'te durağan dosya olarak yayınlanır (scraper/yayin_verisi.py,
+      # yalnızca okur). Haber koşusu da üretir: beklentiler haberden gelir.
+      # Pages iş akışı (admin-panel-pages.yml) bu artifact'ı alıp yayınlar;
+      # service anahtarı npm adımlarının koştuğu Pages işine hiç girmez. Anon
+      # anahtar yetmiyor: fiyat_gecmisi taraması anon'un sorgu süre sınırına
+      # takılıyor (22 Aralık 2026 ölçümü, 57014).
+      - name: Build published data
+        id: yayin
+        if: always() && steps.mode.outputs.dry_run == '0' && contains(fromJSON('["prices", "news", "all"]'), steps.mode.outputs.mode)
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python yayin_verisi.py --gun 14 --klasor ../yayin/v1
+
+      - name: Upload published data
+        if: always() && steps.yayin.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: yayin-verisi
+          path: yayin/
+          retention-days: 7
+          if-no-files-found: error

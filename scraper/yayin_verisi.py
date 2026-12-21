@@ -1,0 +1,117 @@
+"""Zam akışı ve il fiyat özeti yayını (B8).
+
+zam_tespiti'nin özetini (gerçekleşen zam/indirim akışı, haberden beklenen
+değişimler, il × marka × yakıt fiyatı) GitHub Pages'te durağan dosyalara böler.
+Uygulama ve web sayfaları veritabanına gitmeden okur; veritabanına hiçbir şey
+yazılmaz. Otopilot her fiyat ve haber koşusundan sonra üretir, Pages iş akışı
+yayınlar.
+
+Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
+
+- `ozet.json`: `surum`, `olusturma` (UTC ISO-8601), `zam_akisi` ve
+  `beklentiler` (alanları zam_tespiti.piyasa_olayi_json ve
+  zam_beklentisi.beklenti_json'da), `iller` (il adı → il dosyasının yolu).
+- `il/<il>.json`: `surum`, `olusturma`, `il`, `yakitlar` (yakıt → marka
+  kayıtları; alanları zam_tespiti.il_ozeti'nde). Dosya adı il adının küçük
+  harflisidir (`ISTANBUL` → `il/istanbul.json`); il adları ASCII büyük harftir.
+
+Sözleşme: var olan alan kaldırılmaz ya da anlamı değişmez. Uyumsuz bir
+değişiklik yeni bir sürüm klasörü (`v2`) açar, eski sürüm bir süre yayında
+kalır. Alan eklemek sürüm değiştirmez.
+
+Okuma yarım kalırsa (beklenenden az il) hiçbir şey yazılmaz ve çıkış kodu 1
+olur: Pages bir önceki yayını tutar, uygulama eski ama tutarlı veriyi görür.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from typing import Any, Mapping
+
+import zam_tespiti
+
+SURUM = 1
+# 81 il var (21 Aralık 2026: 81). Bundan azı okumanın yarıda kaldığını
+# ya da envanterin bozulduğunu gösterir; o durumda yayın yapılmaz.
+MIN_IL = 78
+IL_ADI = re.compile(r"^[A-Z]+$")
+
+
+def il_dosyasi(il: str) -> str:
+    if not IL_ADI.match(il):
+        raise ValueError(f"il adı ASCII büyük harf değil: {il!r}")
+    return f"il/{il.lower()}.json"
+
+
+def dosyalara_bol(ozet: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """zam_tespiti özetini {göreli yol: içerik} olarak yayın dosyalarına böler."""
+    iller = ozet["iller"]
+    if len(iller) < MIN_IL:
+        raise ValueError(f"özette {len(iller)} il var, en az {MIN_IL} bekleniyordu")
+    ortak = {"surum": SURUM, "olusturma": ozet["olusturma"]}
+    dosyalar: dict[str, dict[str, Any]] = {
+        "ozet.json": {
+            **ortak,
+            "zam_akisi": ozet["zam_akisi"],
+            "beklentiler": ozet["beklentiler"],
+            "iller": {il: il_dosyasi(il) for il in sorted(iller)},
+        },
+    }
+    for il, yakitlar in iller.items():
+        dosyalar[il_dosyasi(il)] = {**ortak, "il": il, "yakitlar": yakitlar}
+    return dosyalar
+
+
+def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> None:
+    """Dosyaları önce geçici bir klasöre yazar, sonra hedefin yerine koyar.
+
+    Hedefte önceki bir yayından kalan dosya (ör. artık olmayan bir il) kalmaz.
+    """
+    ust = os.path.dirname(os.path.abspath(klasor))
+    os.makedirs(ust, exist_ok=True)
+    gecici = tempfile.mkdtemp(prefix=".yayin-", dir=ust)
+    try:
+        for yol, icerik in dosyalar.items():
+            tam = os.path.join(gecici, *yol.split("/"))
+            os.makedirs(os.path.dirname(tam), exist_ok=True)
+            with open(tam, "w", encoding="utf-8") as dosya:
+                json.dump(icerik, dosya, ensure_ascii=False, separators=(",", ":"))
+        if os.path.exists(klasor):
+            shutil.rmtree(klasor)
+        os.replace(gecici, klasor)
+    except BaseException:
+        shutil.rmtree(gecici, ignore_errors=True)
+        raise
+
+
+def main(argv: list[str] | None = None, istemci=None) -> int:
+    parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti yayın dosyaları (salt okuma).")
+    zam_tespiti.gun_argumani(parser)
+    parser.add_argument("--klasor", required=True, help="yayın dosyalarının yazılacağı klasör (ör. yayin/v1)")
+    args = parser.parse_args(argv)
+
+    ozet = zam_tespiti.ozet_oku(istemci, args.gun)
+    if ozet is None:
+        return 1
+    try:
+        dosyalar = dosyalara_bol(ozet)
+    except ValueError as hata:
+        print(f"[FAIL] Yayın yapılmadı: {hata}.")
+        return 1
+    yaz(dosyalar, args.klasor)
+    boyut = sum(len(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode()) for d in dosyalar.values())
+    print(f"[OK] {len(dosyalar)} dosya, {boyut / 1024:.0f} KB → {args.klasor}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except AttributeError:
+        pass
+    sys.exit(main())

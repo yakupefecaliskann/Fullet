@@ -41,3 +41,4 @@ fullet_*.png
 # Bakim araclarinin ürettigi yerel yedekler (repair_*.py --apply)
 # Silinen satirlarin ham kopyasini tasir; depoya girmemeli.
 backup_*.json
+/yayin/
