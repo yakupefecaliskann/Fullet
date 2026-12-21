@@ -13,6 +13,17 @@ on:
 permissions:
   contents: read
 
+# Kural ve main'deki davranış android-release.yml'deki gibi.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Yereldeki sürümle aynı. Sabitlenmezse yeni bir stable sürümün getirdiği
+  # lint kuralı `flutter analyze`'ı ilgisiz bir PR'da kırmızıya çevirir.
+  # Yerelde Flutter yükseltilince burası ve android-release.yml de güncellenir.
+  FLUTTER_VERSION: "3.44.8"
+
 jobs:
   python-tests:
     name: Scraper tests (Python)
@@ -50,9 +61,11 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+        # Sabitleme ve gerekçesi android-release.yml ile aynı.
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc  # v2.24.0
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Create placeholder .env asset
@@ -65,6 +78,43 @@ jobs:
         working-directory: ./fullet_flutter
         run: flutter pub get
 
+      - name: Analyze
+        working-directory: ./fullet_flutter
+        # Bilgi düzeyindeki bulgular da kırar: yerelde "No issues found" tutuluyor.
+        run: flutter analyze
+
       - name: Run unit tests
         working-directory: ./fullet_flutter
         run: flutter test
+
+  admin-panel-tests:
+    name: Status app tests (admin_panel)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: admin_panel/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./admin_panel
+        run: npm ci
+
+      # Uyum testi scraper/ops_report.py, freshness.py, run_all_bots.py ve
+      # otopilot.yml'yi okur: ops kuralları değişip durum ekranı unutulursa
+      # o PR burada kırmızıya döner (Pages iş akışı yalnızca admin_panel'de koşar).
+      - name: Run unit tests
+        working-directory: ./admin_panel
+        run: npm test
+
+      - name: Build
+        working-directory: ./admin_panel
+        env:
+          VITE_BASE_PATH: /Fullet/
+        run: npm run build

@@ -75,11 +75,10 @@ try {
 
     Invoke-Step "Flutter analyze" {
         Push-Location $FlutterDir
-        # --no-fatal-infos: `flutter analyze` varsayilan olarak `info` seviyesindeki
-        # bulgularda da sifir olmayan cikis kodu dondurur. Kod tabaninda yalnizca
-        # deprecation bilgileri var (0 error, 0 warning) ve bunlar release'i
-        # bloklamamali. Bayrak WARNING ve ERROR'lari susturmaz; onlar hala kapiyi kapatir.
-        try { flutter analyze --no-fatal-infos } finally { Pop-Location }
+        # CI (tests.yml) ile ayni kural: `info` seviyesindeki bulgu da kapiyi kapatir.
+        # Kod tabani Aralik 2026'dan beri temiz ("No issues found"); iki kapi farkli
+        # kuralda olursa CI kirmiziyken release gecer ya da tersi olur.
+        try { flutter analyze } finally { Pop-Location }
     }
 
     Invoke-Step "Flutter tests" {

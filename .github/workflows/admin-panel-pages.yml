@@ -1,4 +1,7 @@
-name: Fullet Admin Panel
+name: Fullet Durum (Pages)
+
+# Durum uygulaması (admin_panel) ve yasal sayfalar (privacy.html: Play gizlilik
+# politikası adresi) aynı Pages sitesinde: https://yakupefecaliskann.github.io/Fullet/
 
 on:
   push:
@@ -38,6 +41,10 @@ jobs:
       - name: Install dependencies
         working-directory: ./admin_panel
         run: npm ci
+
+      - name: Run unit tests
+        working-directory: ./admin_panel
+        run: npm test
 
       - name: Build admin panel
         working-directory: ./admin_panel

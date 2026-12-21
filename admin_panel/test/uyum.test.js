@@ -1,0 +1,124 @@
+// Durum ekranının kuralları scraper'daki kaynaklarıyla aynı kalmalı: ikisi aynı
+// canlı veriye bakar ve biri "temiz" derken öbürü uyarırsa ikisine de güvenilmez.
+// Bu test Python kaynaklarını okuyup sabitleri karşılaştırır; birini değiştiren
+// öbürünü de değiştirmek zorunda kalır.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  BAYAT_SAAT,
+  BEKLENEN_YAKITLAR,
+  DIGER_BOTLAR,
+  FIYAT_BOTLARI,
+  FIYAT_KOSU_DAKIKASI,
+  FIYAT_KOSU_SAATLERI_UTC,
+  KONUM_MARKALARI,
+  KOSU_GECIKTI_SAAT,
+  MARKALAR,
+  MIN_AKTIF_ISTASYON,
+  MIN_YAKIT_KAPSAMI,
+  TAZE_SAAT,
+  kosuTonu,
+} from '../src/ozet.js';
+import { GORUNUR_DURUMLAR, GOSTERILEN_FIYAT_DURUMLARI } from '../src/veri.js';
+
+const kok = (yol) => readFileSync(fileURLToPath(new URL(`../../${yol}`, import.meta.url)), 'utf8');
+const OPS = kok('scraper/ops_report.py');
+const MARKA_ADI = (ham) => (ham === 'normalize_brand("TP")' ? 'Türkiye Petrolleri' : JSON.parse(ham));
+const KAPANIS = { '{': '\n}', '[': '\n]', '(': '\n)' };
+
+// Modül düzeyindeki `AD = ...` ya da `AD: tip = ...` tanımı; çok satırlıysa
+// kapanış parantezine kadar.
+function blok(kaynak, ad) {
+  const eslesme = new RegExp(`^${ad}(?::[^=\\n]+)? = .*$`, 'm').exec(kaynak);
+  if (!eslesme) throw new Error(`${ad} bulunamadı`);
+  const kapanis = KAPANIS[eslesme[0].trimEnd().slice(-1)];
+  if (!kapanis) return eslesme[0];
+  const son = kaynak.indexOf(kapanis, eslesme.index);
+  return kaynak.slice(eslesme.index, son + kapanis.length);
+}
+
+function sozluk(kaynak, ad) {
+  const satirlar = blok(kaynak, ad).split('\n').slice(1, -1).map((s) => s.trim());
+  return Object.fromEntries(satirlar.filter((s) => s && !s.startsWith('#')).map((s) => {
+    const [, anahtar, deger] = s.match(/^(normalize_brand\("TP"\)|"[^"]+"):\s*(.+?),?$/);
+    return [MARKA_ADI(anahtar), deger];
+  }));
+}
+
+const tirnakli = (metin) => [...metin.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+// Boş okunan liste karşılaştırmayı sessizce geçirmesin (ör. `[*A, *B]` biçimi).
+function dolu(liste) {
+  expect(liste.length).toBeGreaterThan(0);
+  return liste;
+}
+
+describe('scraper/ops_report.py ile aynı kurallar', () => {
+  it('markalar', () => {
+    const ops = blok(OPS, 'BRANDS').split('\n').slice(1, -1).map((s) => s.trim().replace(/,$/, '')).map(MARKA_ADI);
+    expect([...MARKALAR].sort()).toEqual([...ops].sort());
+  });
+
+  it('yalnızca konum markaları (LOCATION_ONLY_BRANDS)', () => {
+    expect([...KONUM_MARKALARI].sort()).toEqual(tirnakli(blok(OPS, 'LOCATION_ONLY_BRANDS')).sort());
+  });
+
+  it('aktif istasyon tabanları (MIN_ACTIVE_STATIONS)', () => {
+    const ops = Object.fromEntries(Object.entries(sozluk(OPS, 'MIN_ACTIVE_STATIONS')).map(([m, d]) => [m, Number(d)]));
+    expect(MIN_AKTIF_ISTASYON).toEqual(ops);
+  });
+
+  it('beklenen yakıtlar (EXPECTED_FUELS)', () => {
+    const ops = Object.fromEntries(Object.entries(sozluk(OPS, 'EXPECTED_FUELS')).map(([m, d]) => [m, tirnakli(d)]));
+    expect(BEKLENEN_YAKITLAR).toEqual(ops);
+  });
+
+  it('yakıt kapsamı eşiği (MIN_FUEL_COVERAGE)', () => {
+    expect(MIN_YAKIT_KAPSAMI).toBe(Number(blok(OPS, 'MIN_FUEL_COVERAGE').split('=')[1]));
+  });
+
+  it('görünür istasyon ve gösterilen fiyat durumları', () => {
+    expect([...GORUNUR_DURUMLAR].sort()).toEqual(dolu(tirnakli(blok(OPS, 'USER_VISIBLE_STATUSES'))).sort());
+    expect([...GOSTERILEN_FIYAT_DURUMLARI].sort()).toEqual(dolu(tirnakli(blok(OPS, 'SHOWN_PRICE_STATUSES'))).sort());
+  });
+});
+
+describe('telemetry ve backend_health_check ile aynı koşu anlamı', () => {
+  it('başarısızlık sayılmayan durumlar sorun değil; failed ve timeout sorun', () => {
+    const basarisizDegil = dolu(tirnakli(blok(kok('scraper/telemetry.py'), 'NON_FAILURE_STATUSES')));
+    for (const durum of basarisizDegil) expect([durum, kosuTonu(durum)]).not.toEqual([durum, 'kotu']);
+    for (const durum of ['failed', 'timeout']) expect(kosuTonu(durum)).toBe('kotu');
+  });
+
+  it('fiyat koşusu sessizlik uyarısı (BOT_SILENCE_HOURS["price"])', () => {
+    const fiyat = /"price":\s*\((\d+),\s*(\d+)\)/.exec(blok(kok('scraper/backend_health_check.py'), 'BOT_SILENCE_HOURS'));
+    expect(KOSU_GECIKTI_SAAT).toBe(Number(fiyat[1]));
+    // Panelin "sorun" eşiği backend'in hata eşiğinden geç olamaz.
+    expect(TAZE_SAAT).toBeLessThanOrEqual(Number(fiyat[2]));
+  });
+});
+
+describe('scraper/freshness.py ile aynı tazelik', () => {
+  const TAZELIK = kok('scraper/freshness.py');
+  it('FRESH_MAX_HOURS ve STALE_MAX_HOURS', () => {
+    expect(TAZE_SAAT).toBe(Number(blok(TAZELIK, 'FRESH_MAX_HOURS').split('=')[1]));
+    expect(BAYAT_SAAT).toBe(Number(blok(TAZELIK, 'STALE_MAX_HOURS').split('=')[1]));
+  });
+});
+
+describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
+  const BOTLAR = kok('scraper/run_all_bots.py');
+  it('fiyat botları birebir aynı', () => {
+    expect([...FIYAT_BOTLARI].sort()).toEqual(dolu(tirnakli(blok(BOTLAR, 'PRICE_BOTS'))).sort());
+  });
+  it('istasyon botları ve haber botu', () => {
+    expect([...DIGER_BOTLAR].sort()).toEqual([...dolu(tirnakli(blok(BOTLAR, 'STATION_BOTS'))), 'news_bot.py'].sort());
+  });
+  it('fiyat koşusu saatleri', () => {
+    const cron = kok('.github/workflows/otopilot.yml').match(/cron: "(\d+) ([\d,]+) \* \* \*"/);
+    expect(FIYAT_KOSU_DAKIKASI).toBe(Number(cron[1]));
+    expect(FIYAT_KOSU_SAATLERI_UTC).toEqual(cron[2].split(',').map(Number));
+  });
+});

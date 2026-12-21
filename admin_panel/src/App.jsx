@@ -1,570 +1,265 @@
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Clock3,
-  LogOut,
-  RefreshCw,
-  Shield,
-  Siren,
-  Smartphone,
-} from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+// Fullet Durum: telefondan takip edilen, ana ekrana eklenebilir durum ekranı.
+// Giriş Supabase e-posta bağlantısıyla; yalnızca admin_emails'teki adres görür
+// (RLS: bot_runs, system_alerts ve app_heartbeats yalnızca admin'e açık).
+import { LogOut, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import Durum from './Durum.jsx';
+import { girisHatasiMetni } from './giris.js';
 import { hasSupabaseConfig, supabase } from './supabaseClient.js';
+import {
+  adminMi, birlestir, durumuYukle, okumaHatasiMetni,
+} from './veri.js';
+import { onceMetni } from './zaman.js';
 
-// Tazelik eşikleri scraper/freshness.py (FRESH_MAX_HOURS) ve
-// database/add_price_verification.sql ile AYNI olmalı. Eskiden burası 72
-// saatti; pg_cron bayat işaretlediği için panel "Temiz" derken uygulama aynı
-// fiyata "⚠️ Bayat" diyordu (yol haritası S0-4). 1 Eylül'de eşik 18 saate
-// çekilirken burası unutulmuştu (denetim §G).
-const PRICE_STALE_HOURS = 18;
-const NEWS_STALE_HOURS = 48;
-const ACTIVE_NOW_MINUTES = 15;
-const PAGE_SIZE = 1000;
-const BRANDS = ['Shell', 'TotalEnergies', 'Türkiye Petrolleri', 'Opet', 'Petrol Ofisi', 'Aytemiz'];
-// Resmi fiyat kaynağı olmayan, yalnızca konum olarak gösterilen markalar.
-// scraper/ops_report.py LOCATION_ONLY_BRANDS ile AYNI olmalı (§G-K4). Bu liste
-// olmadan Shell'in 74 günlük fiyatı paneli kalıcı "Kontrol gerekli"de
-// tutuyordu ve gerçek bir bayatlama o sarının içinde görünmez olurdu. Shell
-// B9'dan (Aralık 2026) beri EPDK'dan fiyat alıyor; liste şimdilik boş.
-const LOCATION_ONLY_BRANDS = new Set([]);
+// Ekran açıkken bu aralıkla, arka plandan dönünce de bu kadar eskiyse yenilenir.
+const YENILEME_MS = 5 * 60e3;
+const SAAT_TIK_MS = 30e3;
 
-function ageHours(value) {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  if (Number.isNaN(time)) return null;
-  return Math.max(0, (Date.now() - time) / 36e5);
+const KOK_URL = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+
+// Süresi dolmuş ya da kullanılmış giriş bağlantısı Supabase'den adreste hatayla
+// döner (#error=...&error_code=otp_expired). Bir kez okunur, adres temizlenir.
+function girisAdresiHatasi() {
+  const parca = new URLSearchParams(window.location.hash.slice(1));
+  if (!parca.has('error')) return '';
+  window.history.replaceState({}, document.title, KOK_URL);
+  return parca.get('error_code') === 'otp_expired'
+    ? 'Giriş bağlantısının süresi dolmuş ya da bağlantı zaten kullanılmış. Yenisini iste.'
+    : 'Giriş bağlantısı geçersiz. Yenisini iste.';
+}
+const ACILISTAKI_GIRIS_HATASI = girisAdresiHatasi();
+
+// Geliştirmede `?ornek` oturum açmadan örnek veriyle açar (ekran görüntüsü ve
+// tasarım için). Üretim derlemesinde bu dal ve örnek dosya hiç yer almaz.
+const ORNEK = import.meta.env.DEV && new URLSearchParams(window.location.search).has('ornek');
+
+function Logo() {
+  return <img className="logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="28" height="28" />;
 }
 
-function ageLabel(value) {
-  const hours = ageHours(value);
-  if (hours === null) return '-';
-  if (hours < 1) return '<1s';
-  if (hours < 24) return `${Math.floor(hours)}s`;
-  return `${Math.floor(hours / 24)}g`;
+function Kabuk({ children, sag }) {
+  return (
+    <div className="kabuk">
+      <header className="ust">
+        <div className="ust-sol">
+          <Logo />
+          <span className="ust-ad">Fullet Durum</span>
+        </div>
+        {sag}
+      </header>
+      <main className="icerik">{children}</main>
+      <footer className="alt">
+        <a href={`${import.meta.env.BASE_URL}privacy.html`}>Gizlilik</a>
+        <a href={`${import.meta.env.BASE_URL}terms.html`}>Koşullar</a>
+      </footer>
+    </div>
+  );
 }
 
-function isAfter(value, cutoffMs) {
-  const time = new Date(value || 0).getTime();
-  return !Number.isNaN(time) && time >= cutoffMs;
-}
+function Giris() {
+  const [eposta, setEposta] = useState('');
+  const [durum, setDurum] = useState(ACILISTAKI_GIRIS_HATASI
+    ? { tur: 'hata', metin: ACILISTAKI_GIRIS_HATASI }
+    : { tur: 'bos', metin: '' });
 
-function clearAuthErrorHash() {
-  if (!window.location.hash.includes('error=')) return;
-  const cleanUrl = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
-  window.history.replaceState({}, document.title, cleanUrl);
-}
-
-async function fetchAllRows(createQuery, pageSize = PAGE_SIZE) {
-  const rows = [];
-
-  for (let from = 0; ; from += pageSize) {
-    const to = from + pageSize - 1;
-    const result = await createQuery().range(from, to);
-    if (result.error) return { data: rows, error: result.error };
-
-    const page = result.data || [];
-    rows.push(...page);
-    if (page.length < pageSize) break;
+  async function gonder(olay) {
+    olay.preventDefault();
+    setDurum({ tur: 'gonderiliyor', metin: '' });
+    const { error } = await supabase.auth.signInWithOtp({
+      email: eposta.trim(),
+      options: { emailRedirectTo: KOK_URL, shouldCreateUser: false },
+    });
+    setDurum(error
+      ? { tur: 'hata', metin: girisHatasiMetni(error.message) }
+      : { tur: 'tamam', metin: 'Giriş bağlantısı gönderildi. E-postadaki bağlantıyı bu telefonda aç.' });
   }
 
-  return { data: rows, error: null };
+  return (
+    <form className="giris" onSubmit={gonder}>
+      <h1>Giriş</h1>
+      <p className="satir-not">Yönetici e-postana tek kullanımlık bir giriş bağlantısı gönderilir.</p>
+      <label htmlFor="eposta">E-posta</label>
+      <input
+        id="eposta"
+        type="email"
+        autoComplete="email"
+        inputMode="email"
+        required
+        value={eposta}
+        onChange={(e) => setEposta(e.target.value)}
+      />
+      <button type="submit" className="dugme" disabled={durum.tur === 'gonderiliyor'}>
+        {durum.tur === 'gonderiliyor' ? 'Gönderiliyor…' : 'Bağlantı gönder'}
+      </button>
+      {durum.metin ? (
+        <p className={durum.tur === 'hata' ? 'mesaj mesaj-hata' : 'mesaj'} role="status">{durum.metin}</p>
+      ) : null}
+    </form>
+  );
 }
 
-function normalizeStationRows(rows) {
-  return rows.reduce((acc, row) => {
-    const brand = row.marka || 'Bilinmeyen';
-    if (!acc[brand]) {
-      acc[brand] = { total: 0, active: 0, visible: 0, cities: new Set() };
+function YenileDugmesi({ yukleniyor, yenile }) {
+  return (
+    <button
+      type="button"
+      className="ikon-dugme"
+      onClick={yenile}
+      disabled={yukleniyor}
+      aria-label="Yenile"
+      title="Yenile"
+    >
+      <RefreshCw className={yukleniyor ? 'donuyor' : ''} aria-hidden="true" />
+    </button>
+  );
+}
+
+function useDurumVerisi(yukleyici) {
+  const [yuk, setYuk] = useState(null);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [hata, setHata] = useState('');
+  const [simdi, setSimdi] = useState(Date.now());
+  const sonOkuma = useRef(0);
+  const suruyor = useRef(false);
+
+  const yenile = useCallback(async () => {
+    if (suruyor.current) return;
+    suruyor.current = true;
+    setYukleniyor(true);
+    setHata('');
+    try {
+      const sonuc = await yukleyici(Date.now());
+      // Okunamayan bölümün önceki verisi korunur; hiçbir şey okunamadıysa
+      // sonOkuma ilerlemez ve sonraki saat tikinde yeniden denenir.
+      setYuk((onceki) => birlestir(onceki, sonuc));
+      setSimdi(Date.now());
+    } catch (e) {
+      setHata(okumaHatasiMetni(e.message || String(e)));
+    } finally {
+      suruyor.current = false;
+      setYukleniyor(false);
     }
-    acc[brand].total += 1;
-    if (row.aktif === true) acc[brand].active += 1;
-    if (row.visibility_status === 'visible') acc[brand].visible += 1;
-    if (row.il) acc[brand].cities.add(row.il);
-    return acc;
-  }, {});
-}
-
-function normalizePriceRows(priceRows, stationRows) {
-  const stationBrand = new Map(stationRows.map((row) => [row.id, row.marka]));
-  return priceRows.reduce((acc, row) => {
-    const brand = stationBrand.get(row.istasyon_id) || 'Bilinmeyen';
-    if (!acc[brand]) {
-      acc[brand] = { prices: 0, unknownPrices: 0, latest: null, fuels: new Map() };
-    }
-    acc[brand].prices += 1;
-    if (row.price_status === 'unknown') acc[brand].unknownPrices += 1;
-    acc[brand].fuels.set(row.yakit_tipi, (acc[brand].fuels.get(row.yakit_tipi) || 0) + 1);
-    // Tazelik "son doğrulama"ya bakar, "son değişim"e değil: fiyat aylarca
-    // değişmeden doğru kalabilir (bkz. database/add_price_verification.sql).
-    const verifiedAt = row.son_dogrulama || row.son_guncelleme;
-    if (!acc[brand].latest || new Date(verifiedAt) > new Date(acc[brand].latest)) {
-      acc[brand].latest = verifiedAt;
-    }
-    return acc;
-  }, {});
-}
-
-function statusTone({ openAlerts, staleBrands, latestNews }) {
-  const newsAge = ageHours(latestNews?.tarih);
-  if (openAlerts.some((alert) => ['critical', 'error'].includes(alert.severity))) return 'bad';
-  if (staleBrands.length > 0 || (newsAge !== null && newsAge > NEWS_STALE_HOURS)) return 'warn';
-  if (openAlerts.length > 0) return 'warn';
-  return 'good';
-}
-
-function latestRunsByBot(runs) {
-  const seen = new Set();
-  return runs.filter((run) => {
-    const key = `${run.bot_name}:${run.run_mode || '-'}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function runTone(status) {
-  if (status === 'success') return 'good';
-  // 'degraded' = veri yazıldı ama hedeflerin çoğu okunamadı (bkz.
-  // db_utils.MIN_TARGET_COVERAGE). Kırmızı değil sarı: koşu başarısız
-  // olmadı, eksik kaldı. 'empty' ise kırmızı kalır — o gerçekten veri yok.
-  if (status === 'timeout' || status === 'skipped' || status === 'degraded') return 'warn';
-  return 'bad';
-}
-
-function App() {
-  const [session, setSession] = useState(null);
-  const [email, setEmail] = useState('');
-  const [authMessage, setAuthMessage] = useState('');
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  const [data, setData] = useState({
-    heartbeats: [],
-    botRuns: [],
-    alerts: [],
-    news: [],
-    stations: [],
-    prices: [],
-  });
+  }, [yukleyici]);
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return undefined;
-    }
+    sonOkuma.current = yuk?.okunma ?? 0;
+  }, [yuk]);
 
-    supabase.auth.getSession().then(({ data: authData }) => {
-      setSession(authData.session || null);
-      if (authData.session) clearAuthErrorHash();
-      setLoading(false);
-    });
+  useEffect(() => {
+    yenile();
+    const zamanlayici = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - sonOkuma.current >= YENILEME_MS) yenile();
+      setSimdi(Date.now());
+    }, SAAT_TIK_MS);
+    const gorunur = () => {
+      if (document.visibilityState !== 'visible') return;
+      setSimdi(Date.now());
+      if (Date.now() - sonOkuma.current >= YENILEME_MS) yenile();
+    };
+    document.addEventListener('visibilitychange', gorunur);
+    // Bağlantı geri gelince beklemeden okunur.
+    window.addEventListener('online', yenile);
+    return () => {
+      window.clearInterval(zamanlayici);
+      document.removeEventListener('visibilitychange', gorunur);
+      window.removeEventListener('online', yenile);
+    };
+  }, [yenile]);
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      if (nextSession) clearAuthErrorHash();
-    });
+  return { yuk, yukleniyor, hata, simdi, yenile };
+}
 
-    return () => listener.subscription.unsubscribe();
+function DurumEkrani({ yukleyici, cikis }) {
+  const { yuk, yukleniyor, hata, simdi, yenile } = useDurumVerisi(yukleyici);
+  const sag = (
+    <div className="ust-sag">
+      {yuk?.okunma ? <span className="okunma">{onceMetni(yuk.okunma, simdi)} güncellendi</span> : null}
+      <YenileDugmesi yukleniyor={yukleniyor} yenile={yenile} />
+    </div>
+  );
+  return (
+    <Kabuk sag={sag}>
+      {hata ? <p className="mesaj mesaj-hata" role="alert">{hata}</p> : null}
+      {yuk ? <Durum yuk={yuk} simdi={simdi} /> : <p className="yukleniyor">Yükleniyor…</p>}
+      {cikis ? (
+        <button type="button" className="dugme dugme-ikincil cikis" onClick={cikis}>
+          <LogOut aria-hidden="true" />
+          Çıkış yap
+        </button>
+      ) : null}
+    </Kabuk>
+  );
+}
+
+function OrnekEkran() {
+  const yukleyici = useCallback(async (simdi) => {
+    const { ornekYuk } = await import('./ornek.js');
+    return ornekYuk(simdi, new URLSearchParams(window.location.search).get('ornek'));
+  }, []);
+  return <DurumEkrani yukleyici={yukleyici} cikis={null} />;
+}
+
+function CanliUygulama() {
+  const [oturum, setOturum] = useState(undefined);
+  const [yetki, setYetki] = useState({ durum: 'bekliyor', hata: '' });
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setOturum(data.session || null));
+    const { data } = supabase.auth.onAuthStateChange((_olay, yeni) => setOturum(yeni));
+    return () => data.subscription.unsubscribe();
   }, []);
 
+  const eposta = oturum?.user?.email;
   useEffect(() => {
-    if (!session?.user?.email) {
-      setIsAdmin(false);
+    if (!eposta) {
+      setYetki({ durum: 'bekliyor', hata: '' });
       return;
     }
-    checkAdmin(session.user.email);
-  }, [session]);
+    let iptal = false;
+    adminMi(supabase)
+      .then((izin) => { if (!iptal) setYetki({ durum: izin ? 'admin' : 'degil', hata: '' }); })
+      .catch((e) => { if (!iptal) setYetki({ durum: 'hata', hata: okumaHatasiMetni(e.message || String(e)) }); });
+    return () => { iptal = true; };
+  }, [eposta]);
 
-  async function checkAdmin(userEmail) {
-    setError('');
-    const { data: rows, error: adminError } = await supabase
-      .from('admin_emails')
-      .select('email')
-      .eq('email', userEmail)
-      .limit(1);
-
-    if (adminError) {
-      setError(`Admin yetkisi okunamadı: ${adminError.message}`);
-      setIsAdmin(false);
-      return;
-    }
-
-    const allowed = (rows || []).length > 0;
-    setIsAdmin(allowed);
-    if (allowed) {
-      await loadDashboard();
-    }
-  }
-
-  async function sendMagicLink(event) {
-    event.preventDefault();
-    setAuthMessage('');
-    setError('');
-    const { error: signInError } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
-      },
-    });
-    if (signInError) {
-      setError(signInError.message);
-    } else {
-      setAuthMessage('Giriş linki e-postana gönderildi.');
-    }
-  }
-
-  async function signOut() {
+  const yukleyici = useCallback((simdi) => durumuYukle(supabase, simdi), []);
+  const cikis = useCallback(async () => {
     await supabase.auth.signOut();
-    setSession(null);
-    setIsAdmin(false);
-    setData({ heartbeats: [], botRuns: [], alerts: [], news: [], stations: [], prices: [] });
+    setOturum(null);
+  }, []);
+
+  if (oturum === undefined || (oturum && yetki.durum === 'bekliyor')) {
+    return <Kabuk><p className="yukleniyor">Yükleniyor…</p></Kabuk>;
   }
-
-  async function loadDashboard() {
-    setRefreshing(true);
-    setError('');
-    try {
-      const queries = [
-        {
-          key: 'heartbeats',
-          label: 'Aktif cihazlar',
-          query: supabase
-          .from('app_heartbeats')
-          .select('install_id, first_seen, last_seen, app_version, platform, heartbeat_count')
-          .order('last_seen', { ascending: false })
-          .limit(5000),
-        },
-        {
-          key: 'botRuns',
-          label: 'Bot logları',
-          query: supabase
-          .from('bot_runs')
-          .select('id, bot_name, run_mode, status, started_at, finished_at, duration_seconds, exit_code, summary')
-          .order('created_at', { ascending: false })
-          .limit(60),
-        },
-        {
-          key: 'alerts',
-          label: 'Alarmlar',
-          query: supabase
-          .from('system_alerts')
-          .select('id, severity, source, title, message, status, created_at, resolved_at')
-          .order('created_at', { ascending: false })
-          .limit(80),
-        },
-        {
-          key: 'news',
-          label: 'Haberler',
-          query: supabase
-          .from('haberler')
-          .select('baslik, kaynak, tarih, link')
-          .order('tarih', { ascending: false })
-          .limit(20),
-        },
-        {
-          key: 'stations',
-          label: 'İstasyonlar',
-          query: fetchAllRows(() => supabase
-            .from('istasyonlar')
-            .select('id, marka, il, aktif, visibility_status')
-            .order('marka', { ascending: true })
-            .order('id', { ascending: true })),
-        },
-        {
-          key: 'prices',
-          label: 'Fiyatlar',
-          query: fetchAllRows(() => supabase
-            .from('fiyatlar')
-            .select('istasyon_id, yakit_tipi, son_guncelleme, son_dogrulama, price_status')
-            .order('id', { ascending: true })),
-        },
-      ];
-
-      const results = await Promise.all(queries.map((item) => item.query));
-      const nextData = {
-        heartbeats: [],
-        botRuns: [],
-        alerts: [],
-        news: [],
-        stations: [],
-        prices: [],
-      };
-      const failedMessages = [];
-
-      results.forEach((result, index) => {
-        const query = queries[index];
-        if (result.error) {
-          failedMessages.push(`${query.label}: ${result.error.message}`);
-          return;
-        }
-        nextData[query.key] = result.data || [];
-      });
-
-      setData(nextData);
-      if (failedMessages.length > 0) {
-        setError(`Bazı admin verileri okunamadı: ${failedMessages.join(' | ')}`);
-      }
-    } catch (loadError) {
-      setError(loadError.message || String(loadError));
-    } finally {
-      setRefreshing(false);
-    }
+  if (!oturum) return <Kabuk><Giris /></Kabuk>;
+  if (yetki.durum !== 'admin') {
+    return (
+      <Kabuk>
+        <div className="giris">
+          <h1>Erişim yok</h1>
+          <p className="satir-not">
+            {yetki.durum === 'hata' ? `Yetki okunamadı: ${yetki.hata}` : `${eposta} yönetici listesinde değil.`}
+          </p>
+          <button type="button" className="dugme dugme-ikincil" onClick={cikis}>Çıkış yap</button>
+        </div>
+      </Kabuk>
+    );
   }
+  return <DurumEkrani yukleyici={yukleyici} cikis={cikis} />;
+}
 
-  const metrics = useMemo(() => {
-    const now = Date.now();
-    const activeNowCutoff = now - ACTIVE_NOW_MINUTES * 60 * 1000;
-    const active24Cutoff = now - 24 * 60 * 60 * 1000;
-    const active7Cutoff = now - 7 * 24 * 60 * 60 * 1000;
-    const active30Cutoff = now - 30 * 24 * 60 * 60 * 1000;
-    const stationStats = normalizeStationRows(data.stations);
-    const priceStats = normalizePriceRows(data.prices, data.stations);
-    const openAlerts = data.alerts.filter((alert) => alert.status === 'open');
-    const latestNews = data.news[0] || null;
-    const staleBrands = BRANDS.filter((brand) => {
-      if (LOCATION_ONLY_BRANDS.has(brand)) return false;
-      const latest = priceStats[brand]?.latest;
-      const hours = ageHours(latest);
-      return hours === null || hours > PRICE_STALE_HOURS;
-    });
-
-    return {
-      activeNow: data.heartbeats.filter((row) => isAfter(row.last_seen, activeNowCutoff)).length,
-      active24h: data.heartbeats.filter((row) => isAfter(row.last_seen, active24Cutoff)).length,
-      active7d: data.heartbeats.filter((row) => isAfter(row.last_seen, active7Cutoff)).length,
-      active30d: data.heartbeats.filter((row) => isAfter(row.last_seen, active30Cutoff)).length,
-      totalDevices: data.heartbeats.length,
-      stationStats,
-      priceStats,
-      openAlerts,
-      latestNews,
-      staleBrands,
-      latestBotRuns: latestRunsByBot(data.botRuns),
-      tone: statusTone({ openAlerts, staleBrands, latestNews }),
-    };
-  }, [data]);
-
+export default function App() {
+  if (ORNEK) return <OrnekEkran />;
   if (!hasSupabaseConfig) {
     return (
-      <Shell>
-        <EmptyState
-          title="Supabase ayarı eksik"
-          text="admin_panel/.env dosyasına VITE_SUPABASE_URL ve VITE_SUPABASE_ANON_KEY ekle."
-        />
-      </Shell>
-    );
-  }
-
-  if (loading) {
-    return (
-      <Shell>
-        <EmptyState title="Yükleniyor" text="Oturum kontrol ediliyor." />
-      </Shell>
-    );
-  }
-
-  if (!session) {
-    return (
-      <Shell compact>
-        <section className="login-panel">
-          <Shield size={32} />
-          <h1>Fullet Admin</h1>
-          <p>Panel sadece admin e-posta adresleri için açıktır.</p>
-          <form onSubmit={sendMagicLink}>
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@email.com"
-              required
-            />
-            <button type="submit">Giriş Linki Gönder</button>
-          </form>
-          {authMessage && <p className="success-text">{authMessage}</p>}
-          {error && <p className="error-text">{error}</p>}
-        </section>
-      </Shell>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <Shell>
-        <TopBar onRefresh={loadDashboard} onSignOut={signOut} refreshing={refreshing} />
-        <EmptyState
-          title="Admin yetkisi yok"
-          text={`${session.user.email} adresini public.admin_emails tablosuna eklemen gerekiyor.`}
-        />
-      </Shell>
-    );
-  }
-
-  return (
-    <Shell>
-      <TopBar onRefresh={loadDashboard} onSignOut={signOut} refreshing={refreshing} email={session.user.email} />
-      {error && <div className="banner danger">{error}</div>}
-
-      <section className={`status-strip ${metrics.tone}`}>
-        <div>
-          <span className="eyebrow">Genel durum</span>
-          <h1>{metrics.tone === 'good' ? 'Sistem temiz' : metrics.tone === 'warn' ? 'Kontrol gerekli' : 'Acil müdahale'}</h1>
+      <Kabuk>
+        <div className="giris">
+          <h1>Yapılandırma eksik</h1>
+          <p className="satir-not">VITE_SUPABASE_URL ve VITE_SUPABASE_ANON_KEY tanımlı değil (admin_panel/README.md).</p>
         </div>
-        <div className="status-meta">
-          <span>{metrics.openAlerts.length} açık alarm</span>
-          <span>{metrics.staleBrands.length} bayat marka</span>
-          <span>Haber: {ageLabel(metrics.latestNews?.tarih)}</span>
-        </div>
-      </section>
-
-      <section className="metric-grid">
-        <Metric icon={Smartphone} label="Şu an aktif" value={metrics.activeNow} detail={`son ${ACTIVE_NOW_MINUTES} dk`} />
-        <Metric icon={Activity} label="Bugün aktif" value={metrics.active24h} detail="son 24 saat" />
-        <Metric icon={Clock3} label="30 gün aktif" value={metrics.active30d} detail={`toplam ${metrics.totalDevices} cihaz`} />
-        <Metric icon={Siren} label="Açık alarm" value={metrics.openAlerts.length} detail="sistem_alerts" />
-      </section>
-
-      <section className="dashboard-grid">
-        <Panel title="Marka Veri Sağlığı">
-          <table>
-            <thead>
-              <tr>
-                <th>Marka</th>
-                <th>Aktif / Görünür</th>
-                <th>Toplam / Unknown Fiyat</th>
-                <th>Son fiyat</th>
-                <th>Durum</th>
-              </tr>
-            </thead>
-            <tbody>
-              {BRANDS.map((brand) => {
-                const station = metrics.stationStats[brand];
-                const price = metrics.priceStats[brand];
-                const stale = metrics.staleBrands.includes(brand);
-                return (
-                  <tr key={brand}>
-                    <td>{brand}</td>
-                    <td>{station?.active || 0} / {station?.visible || 0}</td>
-                    <td>{price?.prices || 0} / {price?.unknownPrices || 0}</td>
-                    <td>{ageLabel(price?.latest)}</td>
-                    <td>
-                      {LOCATION_ONLY_BRANDS.has(brand)
-                        ? <Badge tone="good">Konum</Badge>
-                        : <Badge tone={stale ? 'warn' : 'good'}>{stale ? 'Bayat' : 'Temiz'}</Badge>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Panel>
-
-        <Panel title="Son Bot Durumu">
-          <div className="run-list">
-            {metrics.latestBotRuns.slice(0, 12).map((run) => (
-              <div className="run-row" key={run.id}>
-                <div>
-                  <strong>{run.bot_name}</strong>
-                  <span>{run.run_mode || '-'} · {ageLabel(run.finished_at || run.started_at)}</span>
-                </div>
-                <Badge tone={runTone(run.status)}>{run.status}</Badge>
-              </div>
-            ))}
-            {metrics.latestBotRuns.length === 0 && <p className="muted">Henüz bot logu yok.</p>}
-          </div>
-        </Panel>
-
-        <Panel title="Açık Alarmlar">
-          <div className="alert-list">
-            {metrics.openAlerts.slice(0, 10).map((alert) => (
-              <div className="alert-row" key={alert.id}>
-                <AlertTriangle size={18} />
-                <div>
-                  <strong>{alert.title}</strong>
-                  <span>{alert.source} · {alert.message}</span>
-                </div>
-                <Badge tone={alert.severity === 'error' || alert.severity === 'critical' ? 'bad' : 'warn'}>{alert.severity}</Badge>
-              </div>
-            ))}
-            {metrics.openAlerts.length === 0 && <p className="muted">Açık alarm yok.</p>}
-          </div>
-        </Panel>
-
-        <Panel title="Haber Akışı">
-          <div className="news-list">
-            {data.news.slice(0, 8).map((news) => (
-              <a href={news.link} target="_blank" rel="noreferrer" key={news.link}>
-                <strong>{news.baslik}</strong>
-                <span>{news.kaynak} · {ageLabel(news.tarih)}</span>
-              </a>
-            ))}
-          </div>
-        </Panel>
-      </section>
-    </Shell>
-  );
+      </Kabuk>
+    );
+  }
+  return <CanliUygulama />;
 }
-
-function Shell({ children, compact = false }) {
-  return <main className={compact ? 'shell compact' : 'shell'}>{children}</main>;
-}
-
-function TopBar({ onRefresh, onSignOut, refreshing, email }) {
-  return (
-    <header className="topbar">
-      <div>
-        <span className="eyebrow">Fullet Operasyon</span>
-        <h1>Admin Panel</h1>
-        {email && <p>{email}</p>}
-      </div>
-      <div className="topbar-actions">
-        <button type="button" onClick={onRefresh} disabled={refreshing}>
-          <RefreshCw size={18} />
-          Yenile
-        </button>
-        <button type="button" onClick={onSignOut}>
-          <LogOut size={18} />
-          Çıkış
-        </button>
-      </div>
-    </header>
-  );
-}
-
-function Metric({ icon: Icon, label, value, detail }) {
-  return (
-    <article className="metric">
-      <Icon size={20} />
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{detail}</small>
-    </article>
-  );
-}
-
-function Panel({ title, children }) {
-  return (
-    <section className="panel">
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Badge({ tone, children }) {
-  return <span className={`badge ${tone}`}>{children}</span>;
-}
-
-function EmptyState({ title, text }) {
-  return (
-    <section className="empty-state">
-      <CheckCircle2 size={32} />
-      <h1>{title}</h1>
-      <p>{text}</p>
-    </section>
-  );
-}
-
-export default App;
