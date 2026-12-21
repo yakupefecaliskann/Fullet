@@ -1,5 +1,6 @@
 // Tek ekran: önce genel karar, sonra onu açıklayan bölümler. Telefonda yukarıdan
 // aşağı okunur; ilk ekran "bakmam gereken bir şey var mı?" sorusunu yanıtlar.
+// Açık alarmlar koşulardan önce gelir: bir şey bozulduysa ilk görülen odur.
 import { useMemo } from 'react';
 
 import {
@@ -15,11 +16,13 @@ import {
 import {
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
+  GOSTERILEN_SURUM_SAYISI,
+  KULLANIM_PENCERELERI,
   YAKIT_ADLARI,
   alarmTonu,
   durumuHesapla,
 } from './ozet.js';
-import { onceMetni, sonrakiZamanlama, sureMetni, tsiSaat } from './zaman.js';
+import { gunluSaat, onceMetni, sonrakiZamanlama, sureMetni, tsiSaat } from './zaman.js';
 
 function GenelKart({ genel }) {
   return (
@@ -30,64 +33,77 @@ function GenelKart({ genel }) {
       </div>
       {genel.nedenler.length ? (
         <ul className="nedenler">
-          {genel.nedenler.map((n) => (
-            <li key={n.metin}>
-              <DurumIsareti ton={n.ton} boyut="kucuk" />
-              <span>{n.metin}</span>
+          {genel.nedenler.map((neden) => (
+            <li key={neden.metin}>
+              <DurumIsareti ton={neden.ton} boyut="kucuk" />
+              <span>{neden.metin}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="genel-alt">Fiyat koşuları, markalar, alarmlar ve haberler temiz.</p>
+        <p className="genel-alt">Alarmlar, fiyat koşuları, markalar, haber ve istasyon koşuları temiz.</p>
       )}
+      {genel.hata ? <p className="genel-hata">İlk hata: {genel.hata}</p> : null}
     </section>
   );
 }
 
-function KosuGecmisi({ gecmis }) {
+// Hiçbir bölüm okunamadı ve elde önceki veri yok (ör. telefon çevrimdışı).
+function BaglantiYok({ hata }) {
+  return (
+    <section className="genel genel-uyari" aria-live="polite">
+      <div className="genel-ust">
+        <DurumIsareti ton="uyari" boyut="buyuk" />
+        <h1>Veriler okunamadı</h1>
+      </div>
+      <p className="genel-alt">Bağlantını kontrol edip yenile. Bu, sistemin durumu hakkında bir şey söylemez.</p>
+      {hata ? <p className="genel-hata">Hata: {hata}</p> : null}
+    </section>
+  );
+}
+
+function KosuGecmisi({ gecmis, simdi }) {
   if (!gecmis?.length) return null;
   return (
     <span className="gecmis" role="list" aria-label={`Son ${gecmis.length} koşu, eskiden yeniye`}>
-      {gecmis.map((k) => (
-        <span key={k.id} role="listitem" title={`${tsiSaat(k.baslangic)} · ${k.durumAdi}`}>
-          <DurumIsareti ton={k.ton} boyut="mini" etiket={`${tsiSaat(k.baslangic)} ${k.durumAdi}`} />
+      {gecmis.map((kosu) => (
+        <span key={kosu.id} role="listitem">
+          <DurumIsareti ton={kosu.ton} boyut="mini" etiket={`${gunluSaat(kosu.baslangic, simdi)} ${kosu.durumAdi}`} />
         </span>
       ))}
     </span>
   );
 }
 
-function FiyatKosusu({ ozet, okunamadi, simdi }) {
-  const sonraki = sonrakiZamanlama(FIYAT_KOSU_SAATLERI_UTC, FIYAT_KOSU_DAKIKASI, simdi);
-  const ek = ozet.sonBaslangic
-    ? `${onceMetni(ozet.sonBaslangic, simdi)} · sonraki ${tsiSaat(sonraki)}`
-    : `sonraki ${tsiSaat(sonraki)}`;
+function FiyatKosusu({ ozet, okunamadi, eski, simdi }) {
+  const sonraki = `sonraki planlı ${tsiSaat(sonrakiZamanlama(FIYAT_KOSU_SAATLERI_UTC, FIYAT_KOSU_DAKIKASI, simdi))}`;
+  const ek = ozet.sonBaslangic ? `${onceMetni(ozet.sonBaslangic, simdi)} · ${sonraki}` : sonraki;
   return (
     <Bolum id="kosu" baslik="Fiyat koşusu" ek={ek}>
-      {okunamadi ? <OkunamadiNotu bolum="Koşular" /> : null}
+      {okunamadi ? <OkunamadiNotu bolum="Koşular" eski={eski} simdi={simdi} /> : null}
       {!okunamadi && !ozet.botlar.length ? <BosDurum>Fiyat koşusu kaydı yok.</BosDurum> : null}
       <ul className="liste">
-        {ozet.botlar.map((b) => (
-          <li key={b.bot} className="satir">
+        {ozet.botlar.map((bot) => (
+          <li key={bot.bot} className="satir">
             <div className="satir-ana">
-              <DurumIsareti ton={b.ton} />
-              <span className="satir-ad">{b.ad}</span>
-              <span className="satir-deger">
-                {b.gecikti ? `${onceMetni(b.baslangic, simdi)}` : b.durumAdi}
-              </span>
+              <DurumIsareti ton={bot.ton} />
+              <span className="satir-ad">{bot.ad}</span>
+              <span className="satir-deger">{bot.gecikti ? onceMetni(bot.baslangic, simdi) : bot.durumAdi}</span>
             </div>
             <div className="satir-alt">
-              <KosuGecmisi gecmis={b.gecmis} />
+              <KosuGecmisi gecmis={bot.gecmis} simdi={simdi} />
               <span className="satir-not">
                 {[
-                  b.gecikti ? b.durumAdi : null,
-                  b.kapsam ? `${b.kapsam} hedef` : null,
-                  b.yazilan !== null && b.yazilan !== undefined ? `${sayiMetni(b.yazilan)} kayıt` : null,
-                  sureMetni(b.sure),
+                  bot.gecikti ? bot.durumAdi : null,
+                  bot.kapsam ? `${bot.kapsam} hedef` : null,
+                  bot.yazilan !== null && bot.yazilan !== undefined ? `${sayiMetni(bot.yazilan)} kayıt` : null,
+                  sureMetni(bot.sure),
                 ].filter(Boolean).join(' · ')}
               </span>
             </div>
-            {b.ozet && b.ton !== 'iyi' ? <p className="satir-ozet">{b.ozet}</p> : null}
+            {/* Koşu özeti çoğu durumda yalnızca "<bot> <durum> in <sn>s"; bilgi taşıdığı
+                tek durum atlanan koşudur (kaynağın neden kapalı sayıldığını yazar). */}
+            {bot.durum === 'skipped' && bot.ozet ? <p className="satir-ozet">{bot.ozet}</p> : null}
           </li>
         ))}
       </ul>
@@ -95,15 +111,15 @@ function FiyatKosusu({ ozet, okunamadi, simdi }) {
   );
 }
 
-function MarkaKarti({ m, simdi }) {
-  const gosterilen = m.yakitlar.filter((y) => y.bekleniyor || y.sayi > 0);
+function MarkaKarti({ marka, simdi }) {
+  const gosterilen = marka.yakitlar.filter((y) => y.bekleniyor || y.sayi > 0);
   return (
     <li className="marka">
       <div className="satir-ana">
-        <DurumIsareti ton={m.ton} />
-        <span className="satir-ad">{m.marka}</span>
-        {m.konum ? <span className="etiket">Yalnızca konum</span> : null}
-        <span className="satir-deger">{sayiMetni(m.aktif)} istasyon</span>
+        <DurumIsareti ton={marka.ton} />
+        <span className="satir-ad">{marka.marka}</span>
+        {marka.konum ? <span className="etiket">Yalnızca konum</span> : null}
+        <span className="satir-deger">{sayiMetni(marka.istasyon)} istasyon</span>
       </div>
       {gosterilen.length ? (
         <dl className="yakitlar">
@@ -114,7 +130,7 @@ function MarkaKarti({ m, simdi }) {
                 <KapsamCubugu
                   oran={y.oran}
                   ton={y.bekleniyor ? y.ton : 'notr'}
-                  etiket={`${m.marka} ${YAKIT_ADLARI[y.yakit]} kapsamı`}
+                  etiket={`${marka.marka} ${YAKIT_ADLARI[y.yakit]} kapsamı`}
                 />
                 <span className="yakit-oran">%{Math.floor(y.oran * 100)}</span>
               </dd>
@@ -123,13 +139,13 @@ function MarkaKarti({ m, simdi }) {
         </dl>
       ) : null}
       <p className="satir-not">
-        {m.konum
-          ? `${sayiMetni(m.gorunur)} görünür · fiyat gösterilmiyor`
-          : `${sayiMetni(m.gorunur)} görünür · fiyat ${m.sonDogrulama ? `${onceMetni(m.sonDogrulama, simdi)} doğrulandı` : 'doğrulanmadı'}`}
+        {marka.konum
+          ? 'Fiyat gösterilmiyor'
+          : `Fiyat ${marka.sonDogrulama ? `${onceMetni(marka.sonDogrulama, simdi)} doğrulandı` : 'doğrulanmadı'}`}
       </p>
-      {m.uyarilar.length ? (
+      {marka.uyarilar.length ? (
         <ul className="marka-uyarilar">
-          {m.uyarilar.map((u) => (
+          {marka.uyarilar.map((u) => (
             <li key={u.metin}>
               <DurumIsareti ton={u.ton} boyut="kucuk" />
               {u.metin}
@@ -141,37 +157,38 @@ function MarkaKarti({ m, simdi }) {
   );
 }
 
-function Markalar({ markalar, okunamadi, simdi }) {
+function Markalar({ markalar, okunamadi, eski, simdi }) {
   return (
-    <Bolum id="marka" baslik="Markalar" ek="gösterilen fiyatlı istasyon oranı">
-      {okunamadi ? <OkunamadiNotu bolum="Markalar" /> : null}
+    <Bolum id="marka" baslik="Markalar" ek="kullanıcının gördüğü istasyonlarda fiyat oranı">
+      {okunamadi ? <OkunamadiNotu bolum="Markalar" eski={eski} simdi={simdi} /> : null}
       <ul className="liste">
-        {markalar.map((m) => <MarkaKarti key={m.marka} m={m} simdi={simdi} />)}
+        {markalar.map((marka) => <MarkaKarti key={marka.marka} marka={marka} simdi={simdi} />)}
       </ul>
     </Bolum>
   );
 }
 
-function Alarmlar({ alarmlar, okunamadi, simdi }) {
+function Alarmlar({ alarmlar, okunamadi, eski, simdi }) {
+  const veriYok = okunamadi && !eski;
   return (
-    <Bolum id="alarm" baslik="Açık alarmlar" ek={okunamadi ? null : String(alarmlar.length)}>
-      {okunamadi ? <OkunamadiNotu bolum="Alarmlar" /> : null}
-      {!okunamadi && !alarmlar.length ? <BosDurum>Açık alarm yok.</BosDurum> : null}
+    <Bolum id="alarm" baslik="Açık alarmlar" ek={veriYok ? null : String(alarmlar.length)}>
+      {okunamadi ? <OkunamadiNotu bolum="Alarmlar" eski={eski} simdi={simdi} /> : null}
+      {!veriYok && !alarmlar.length ? <BosDurum>Açık alarm yok.</BosDurum> : null}
       <ul className="liste">
-        {alarmlar.map((a) => (
-          <li key={a.id} className="alarm">
+        {alarmlar.map((alarm) => (
+          <li key={alarm.id} className="alarm">
             <Acilir
               ozet={(
                 <span className="satir-ana">
-                  <DurumIsareti ton={alarmTonu(a)} />
+                  <DurumIsareti ton={alarmTonu(alarm)} />
                   <span className="alarm-baslik">
-                    <span className="satir-ad">{a.title}</span>
-                    <span className="satir-not">{a.source} · {onceMetni(a.created_at, simdi)}</span>
+                    <span className="satir-ad">{alarm.title}</span>
+                    <span className="satir-not">{alarm.source} · {onceMetni(alarm.created_at, simdi)}</span>
                   </span>
                 </span>
               )}
             >
-              <p className="alarm-mesaj">{a.message || 'Ayrıntı yok.'}</p>
+              <p className="alarm-mesaj">{alarm.message || 'Ayrıntı yok.'}</p>
             </Acilir>
           </li>
         ))}
@@ -180,22 +197,28 @@ function Alarmlar({ alarmlar, okunamadi, simdi }) {
   );
 }
 
-function Kullanim({ kullanim, okunamadi }) {
+function Kullanim({ kullanim, okunamadi, eski, simdi }) {
+  const pencere = KULLANIM_PENCERELERI;
   return (
     <Bolum id="kullanim" baslik="Kullanım" ek="tekil cihaz">
-      {okunamadi || !kullanim ? <OkunamadiNotu bolum="Kullanım" /> : (
+      {okunamadi ? <OkunamadiNotu bolum="Kullanım" eski={eski} simdi={simdi} /> : null}
+      {kullanim ? (
         <>
           <div className="sayilar">
-            <SayiKutusu etiket="Şu an" deger={sayiMetni(kullanim.simdi)} alt="15 dk" />
-            <SayiKutusu etiket="Gün" deger={sayiMetni(kullanim.gun)} alt="24 saat" />
-            <SayiKutusu etiket="Hafta" deger={sayiMetni(kullanim.hafta)} alt={`${sayiMetni(kullanim.yeniHafta)} yeni`} />
-            <SayiKutusu etiket="Ay" deger={sayiMetni(kullanim.ay)} alt="30 gün" />
+            <SayiKutusu etiket="Şu an" deger={sayiMetni(kullanim.simdi)} alt={pencere.simdi.etiket} />
+            <SayiKutusu etiket="Gün" deger={sayiMetni(kullanim.gun)} alt={pencere.gun.etiket} />
+            <SayiKutusu
+              etiket="Hafta"
+              deger={sayiMetni(kullanim.hafta)}
+              alt={`${pencere.hafta.etiket} · ${sayiMetni(kullanim.yeniHafta)} yeni`}
+            />
+            <SayiKutusu etiket="Ay" deger={sayiMetni(kullanim.ay)} alt={pencere.ay.etiket} />
           </div>
           {kullanim.surumler.length ? (
             <div className="surumler">
-              <h3>Sürüm (son 30 gün)</h3>
+              <h3>Sürüm ({pencere.ay.etiket})</h3>
               <ul>
-                {kullanim.surumler.slice(0, 5).map((s) => (
+                {kullanim.surumler.slice(0, GOSTERILEN_SURUM_SAYISI).map((s) => (
                   <li key={s.surum}>
                     <span className="surum-ad">{s.surum}</span>
                     <KapsamCubugu oran={kullanim.ay ? s.sayi / kullanim.ay : 0} ton="notr" etiket={`${s.surum} payı`} />
@@ -203,51 +226,58 @@ function Kullanim({ kullanim, okunamadi }) {
                   </li>
                 ))}
               </ul>
+              {kullanim.kesildi ? (
+                <p className="satir-not">Dağılım yalnızca ilk {sayiMetni(kullanim.surumler.length)} cihazdan.</p>
+              ) : null}
             </div>
           ) : null}
         </>
-      )}
+      ) : null}
     </Bolum>
   );
 }
 
-function Diger({ diger, haber, okunamayan, simdi }) {
+function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
   return (
     <Bolum id="diger" baslik="Haber ve istasyon koşuları">
-      {okunamayan.includes('haber') ? <OkunamadiNotu bolum="Haberler" /> : null}
+      {okunamadi('haber') ? <OkunamadiNotu bolum="Haberler" eski={eskiVeri.haber} simdi={simdi} /> : null}
       {haber ? (
         <p className="satir-not haber-ozet">
-          Son haber {onceMetni(haber.sonHaber, simdi)} · son 24 saatte {sayiMetni(haber.gunluk)} haber
+          {haber.sonHaber ? `Son haber ${onceMetni(haber.sonHaber, simdi)}` : 'Henüz haber yok'}
+          {` · son 24 saatte ${sayiMetni(haber.gunluk)} haber`}
         </p>
       ) : null}
-      {okunamayan.includes('kosular') ? null : (
-        <ul className="liste sik">
-          {diger.map((k) => (
-            <li key={k.bot} className="satir">
-              <div className="satir-ana">
-                <DurumIsareti ton={k.ton} boyut="kucuk" />
-                <span className="satir-ad">{k.ad}</span>
-                <span className="satir-deger">{k.durumAdi} · {onceMetni(k.baslangic, simdi)}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {okunamadi('kosular') ? <OkunamadiNotu bolum="Koşular" eski={eskiVeri.kosular} simdi={simdi} /> : null}
+      <ul className="liste sik">
+        {diger.map((kosu) => (
+          <li key={kosu.bot} className="satir">
+            <div className="satir-ana">
+              <DurumIsareti ton={kosu.ton} boyut="kucuk" />
+              <span className="satir-ad">{kosu.ad}</span>
+              <span className="satir-deger">
+                {kosu.baslangic ? `${kosu.durumAdi} · ${onceMetni(kosu.baslangic, simdi)}` : kosu.durumAdi}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Bolum>
   );
 }
 
 export default function Durum({ yuk, simdi }) {
-  const d = useMemo(() => durumuHesapla(yuk, simdi), [yuk, simdi]);
-  const okunamadi = (ad) => d.okunamayan.includes(ad);
+  const durum = useMemo(() => durumuHesapla(yuk, simdi), [yuk, simdi]);
+  if (durum.baglantiYok) return <BaglantiYok hata={durum.hata} />;
+  const okunamadi = (ad) => durum.okunamayan.includes(ad);
+  const bolumDurumu = (ad) => ({ okunamadi: okunamadi(ad), eski: durum.eskiVeri[ad], simdi });
   return (
     <>
-      <GenelKart genel={d.genel} />
-      <FiyatKosusu ozet={d.fiyatKosusu} okunamadi={okunamadi('kosular')} simdi={simdi} />
-      <Alarmlar alarmlar={d.alarmlar} okunamadi={okunamadi('alarmlar')} simdi={simdi} />
-      <Markalar markalar={d.markalar} okunamadi={okunamadi('markalar')} simdi={simdi} />
-      <Kullanim kullanim={d.kullanim} okunamadi={okunamadi('kullanim')} />
-      <Diger diger={d.diger} haber={d.haber} okunamayan={d.okunamayan} simdi={simdi} />
+      <GenelKart genel={durum.genel} />
+      <Alarmlar alarmlar={durum.alarmlar} {...bolumDurumu('alarmlar')} />
+      <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
+      <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
+      <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
+      <Diger diger={durum.diger} haber={durum.haber} okunamadi={okunamadi} eskiVeri={durum.eskiVeri} simdi={simdi} />
     </>
   );
 }

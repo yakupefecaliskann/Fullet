@@ -5,8 +5,9 @@ import { LogOut, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Durum from './Durum.jsx';
+import { girisHatasiMetni } from './giris.js';
 import { hasSupabaseConfig, supabase } from './supabaseClient.js';
-import { adminMi, durumuYukle } from './veri.js';
+import { adminMi, birlestir, durumuYukle } from './veri.js';
 import { onceMetni } from './zaman.js';
 
 // Ekran açıkken bu aralıkla, arka plandan dönünce de bu kadar eskiyse yenilenir.
@@ -15,10 +16,17 @@ const SAAT_TIK_MS = 30e3;
 
 const KOK_URL = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
 
-function hataliGirisAdresiniTemizle() {
-  if (!window.location.hash.includes('error=')) return;
+// Süresi dolmuş ya da kullanılmış giriş bağlantısı Supabase'den adreste hatayla
+// döner (#error=...&error_code=otp_expired). Bir kez okunur, adres temizlenir.
+function girisAdresiHatasi() {
+  const parca = new URLSearchParams(window.location.hash.slice(1));
+  if (!parca.has('error')) return '';
   window.history.replaceState({}, document.title, KOK_URL);
+  return parca.get('error_code') === 'otp_expired'
+    ? 'Giriş bağlantısının süresi dolmuş ya da bağlantı zaten kullanılmış. Yenisini iste.'
+    : 'Giriş bağlantısı geçersiz. Yenisini iste.';
 }
+const ACILISTAKI_GIRIS_HATASI = girisAdresiHatasi();
 
 // Geliştirmede `?ornek` oturum açmadan örnek veriyle açar (ekran görüntüsü ve
 // tasarım için). Üretim derlemesinde bu dal ve örnek dosya hiç yer almaz.
@@ -49,7 +57,9 @@ function Kabuk({ children, sag }) {
 
 function Giris() {
   const [eposta, setEposta] = useState('');
-  const [durum, setDurum] = useState({ tur: 'bos', metin: '' });
+  const [durum, setDurum] = useState(ACILISTAKI_GIRIS_HATASI
+    ? { tur: 'hata', metin: ACILISTAKI_GIRIS_HATASI }
+    : { tur: 'bos', metin: '' });
 
   async function gonder(olay) {
     olay.preventDefault();
@@ -59,7 +69,7 @@ function Giris() {
       options: { emailRedirectTo: KOK_URL, shouldCreateUser: false },
     });
     setDurum(error
-      ? { tur: 'hata', metin: error.message }
+      ? { tur: 'hata', metin: girisHatasiMetni(error.message) }
       : { tur: 'tamam', metin: 'Giriş bağlantısı gönderildi. E-postadaki bağlantıyı bu telefonda aç.' });
   }
 
@@ -102,7 +112,7 @@ function YenileDugmesi({ yukleniyor, yenile }) {
   );
 }
 
-function useDurumVerisi(etkin, yukleyici) {
+function useDurumVerisi(yukleyici) {
   const [yuk, setYuk] = useState(null);
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState('');
@@ -117,8 +127,13 @@ function useDurumVerisi(etkin, yukleyici) {
     setHata('');
     try {
       const sonuc = await yukleyici(Date.now());
-      sonOkuma.current = sonuc.okunma;
-      setYuk(sonuc);
+      // Okunamayan bölümün önceki verisi korunur; hiçbir şey okunamadıysa
+      // sonOkuma ilerlemez ve sonraki saat tikinde yeniden denenir.
+      setYuk((onceki) => {
+        const birlesik = birlestir(onceki, sonuc);
+        sonOkuma.current = birlesik.okunma ?? 0;
+        return birlesik;
+      });
       setSimdi(Date.now());
     } catch (e) {
       setHata(e.message || String(e));
@@ -129,7 +144,6 @@ function useDurumVerisi(etkin, yukleyici) {
   }, [yukleyici]);
 
   useEffect(() => {
-    if (!etkin) return undefined;
     yenile();
     const zamanlayici = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
@@ -137,23 +151,25 @@ function useDurumVerisi(etkin, yukleyici) {
       setSimdi(Date.now());
     }, SAAT_TIK_MS);
     const gorunur = () => {
-      if (document.visibilityState === 'visible' && Date.now() - sonOkuma.current >= YENILEME_MS) yenile();
+      if (document.visibilityState !== 'visible') return;
+      setSimdi(Date.now());
+      if (Date.now() - sonOkuma.current >= YENILEME_MS) yenile();
     };
     document.addEventListener('visibilitychange', gorunur);
     return () => {
       window.clearInterval(zamanlayici);
       document.removeEventListener('visibilitychange', gorunur);
     };
-  }, [etkin, yenile]);
+  }, [yenile]);
 
   return { yuk, yukleniyor, hata, simdi, yenile };
 }
 
 function DurumEkrani({ yukleyici, cikis }) {
-  const { yuk, yukleniyor, hata, simdi, yenile } = useDurumVerisi(true, yukleyici);
+  const { yuk, yukleniyor, hata, simdi, yenile } = useDurumVerisi(yukleyici);
   const sag = (
     <div className="ust-sag">
-      {yuk ? <span className="okunma">{onceMetni(yuk.okunma, simdi)} okundu</span> : null}
+      {yuk?.okunma ? <span className="okunma">{onceMetni(yuk.okunma, simdi)} güncellendi</span> : null}
       <YenileDugmesi yukleniyor={yukleniyor} yenile={yenile} />
     </div>
   );
@@ -184,14 +200,8 @@ function CanliUygulama() {
   const [yetki, setYetki] = useState({ durum: 'bekliyor', hata: '' });
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setOturum(data.session || null);
-      if (data.session) hataliGirisAdresiniTemizle();
-    });
-    const { data } = supabase.auth.onAuthStateChange((_olay, yeni) => {
-      setOturum(yeni);
-      if (yeni) hataliGirisAdresiniTemizle();
-    });
+    supabase.auth.getSession().then(({ data }) => setOturum(data.session || null));
+    const { data } = supabase.auth.onAuthStateChange((_olay, yeni) => setOturum(yeni));
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -202,7 +212,7 @@ function CanliUygulama() {
       return;
     }
     let iptal = false;
-    adminMi(supabase, eposta)
+    adminMi(supabase)
       .then((izin) => { if (!iptal) setYetki({ durum: izin ? 'admin' : 'degil', hata: '' }); })
       .catch((e) => { if (!iptal) setYetki({ durum: 'hata', hata: e.message || String(e) }); });
     return () => { iptal = true; };

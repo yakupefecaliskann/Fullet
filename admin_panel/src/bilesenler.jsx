@@ -3,6 +3,11 @@
 // açık zeminde 1,8:1 kontrastla tek başına okunmaz).
 import { Check, ChevronDown, TriangleAlert, X } from 'lucide-react';
 
+import { sayiMetni } from './bicim.js';
+import { onceMetni } from './zaman.js';
+
+export { sayiMetni };
+
 const TON_IKONU = { iyi: Check, uyari: TriangleAlert, kotu: X };
 const TON_ADI = { iyi: 'Yolunda', uyari: 'Uyarı', kotu: 'Sorun' };
 
@@ -31,11 +36,14 @@ export function BosDurum({ children }) {
   return <p className="bos">{children}</p>;
 }
 
-export function OkunamadiNotu({ bolum }) {
+// eski: gösterilen önceki verinin okunduğu an (yoksa bölüm boş).
+export function OkunamadiNotu({ bolum, eski, simdi }) {
   return (
     <p className="okunamadi" role="alert">
       <DurumIsareti ton="uyari" boyut="kucuk" />
-      {bolum} okunamadı. Yenilemeyi dene.
+      {eski
+        ? `${bolum} okunamadı; ${onceMetni(eski, simdi)} okunan veri gösteriliyor.`
+        : `${bolum} okunamadı. Yenilemeyi dene.`}
     </p>
   );
 }
@@ -78,9 +86,4 @@ export function Acilir({ ozet, children }) {
       <div className="acilir-ic">{children}</div>
     </details>
   );
-}
-
-const SAYI = new Intl.NumberFormat('tr-TR');
-export function sayiMetni(n) {
-  return n === null || n === undefined ? '-' : SAYI.format(n);
 }

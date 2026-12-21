@@ -18,15 +18,26 @@ oturumu kullanır. Ekran açıkken 5 dakikada bir, arka plandan dönünce de ver
 
 ## Kurallar nereden geliyor
 
-`src/ozet.js` ops_report ile aynı kuralları uygular: markalar, yalnızca konum
-markaları, aktif istasyon tabanları, beklenen yakıtlar, %90 yakıt kapsamı,
-18/48 saat tazelik, bot listeleri ve fiyat koşusu saatleri. `test/uyum.test.js`
-bunları `scraper/ops_report.py`, `scraper/freshness.py`,
-`scraper/run_all_bots.py` ve `.github/workflows/otopilot.yml` ile karşılaştırır;
-biri değişip öbürü unutulursa CI kırmızıya döner.
+`src/ozet.js` scraper'daki kuralları uygular ve onlardan gevşek olamaz:
+markalar, yalnızca konum markaları, istasyon tabanları, beklenen yakıtlar, %90
+yakıt kapsamı, 18/48 saat tazelik (ops_report, freshness), koşu durumlarının
+anlamı (telemetry), fiyat koşusu sessizlik eşiği (backend_health_check), bot
+listeleri ve fiyat koşusu saatleri (run_all_bots, otopilot). `test/uyum.test.js`
+bunları Python kaynaklarıyla karşılaştırır; biri değişip öbürü unutulursa CI
+kırmızıya döner. Bilinçli farklar (panel daha erken uyarır) `src/ozet.js`'in
+başında yazılıdır.
 
-Sayımlar sunucuda yapılır (`count` + `head`); telefon satır indirmez.
-Okunamayan bölüm "temiz" sayılmaz, genel kararda "Okunamadı" olarak görünür.
+Sayımlar sunucuda yapılır (`count` + `head`); telefon satır indirmez. Tek
+istisna sürüm dağılımıdır (son 30 günün cihaz satırları, en çok 1.000).
+İstasyon sayıları kullanıcının gördüğü (aktif ve görünür) istasyonlardır:
+istasyon tablosunun RLS'i yöneticiye de yalnızca bunları verir; gizlenen
+istasyonları ops_report'un kapsam alarmı yakalar.
+
+Okunamayan bölüm "temiz" sayılmaz, genel kararda "Okunamadı" olarak görünür;
+önceki okumanın verisi varsa ne zamandan olduğu yazılarak gösterilir. Hiçbir
+bölüm okunamazsa (ör. bağlantı yok) ekran sistemin değil bağlantının sorununu
+söyler. Yalnızca yöneticiye açık tablolardan hiç kayıt dönmezse bu yetki kaybı
+sayılır, "0 alarm" değil.
 
 ## Geliştirme
 
@@ -40,7 +51,7 @@ Oturum açmadan örnek veriyle görmek için (yalnızca `npm run dev`, üretim
 derlemesine girmez):
 
 - `http://localhost:5173/?ornek`: sağlıklı gün
-- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber
+- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu
 - `http://localhost:5173/?ornek=okunamadi`: bir bölüm okunamadı
 
 `admin_panel/.env`:
@@ -50,8 +61,9 @@ VITE_SUPABASE_URL=https://xhkvlwecsacfjpbtyqcc.supabase.co
 VITE_SUPABASE_ANON_KEY=...
 ```
 
-İkonlar `Fullet-plan/tasarim/f9_ikon/ikon_uret.py` ile logodan ("Beyaz pompa")
-üretilir.
+İkonlar `python admin_panel/scripts/ikon_uret.py` ile üretilir: uygulama
+ikonunun pompası, ana ekranda onunla karışmasın diye ters renkte (kehribar
+zeminde siyah).
 
 ## Kurulum (bir kez yapıldı)
 

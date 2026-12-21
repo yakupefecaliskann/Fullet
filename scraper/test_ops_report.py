@@ -453,21 +453,23 @@ class OpsReportFuelCoverageTest(unittest.TestCase):
 
 
 class LocationOnlyBrandsSyncTest(unittest.TestCase):
-    """Admin paneli `ops_report` ile aynı "yalnızca konum" listesini taşımalı.
+    """Durum uygulaması `ops_report` ile aynı "yalnızca konum" listesini taşımalı.
 
     24 Kasım 2026 denetimi: istisna 10 Kasım'da yalnızca ops_report'a
     eklenmişti; panel Shell'in 74 günlük fiyatı yüzünden kalıcı "Kontrol
     gerekli" gösteriyordu. İki liste ayrışırsa ilk CI koşusunda kırılır.
+    Panel tarafında aynı kontrolü admin_panel/test/uyum.test.js de yapar; bu
+    test Python tarafında değişiklik yapan kişiyi aynı koşuda uyarır.
     """
 
     def test_admin_panel_listesi_ops_report_ile_ayni(self):
         import re
         from pathlib import Path
 
-        app = (Path(__file__).resolve().parents[1] / "admin_panel" / "src" / "App.jsx")
-        text = app.read_text(encoding="utf-8")
-        match = re.search(r"LOCATION_ONLY_BRANDS = new Set\(\[([^\]]*)\]\)", text)
-        self.assertIsNotNone(match, "App.jsx içinde LOCATION_ONLY_BRANDS bulunamadı")
+        ozet = (Path(__file__).resolve().parents[1] / "admin_panel" / "src" / "ozet.js")
+        text = ozet.read_text(encoding="utf-8")
+        match = re.search(r"KONUM_MARKALARI = new Set\(\[([^\]]*)\]\)", text)
+        self.assertIsNotNone(match, "ozet.js içinde KONUM_MARKALARI bulunamadı")
         panel = set(re.findall(r"'([^']+)'", match.group(1)))
         self.assertEqual(panel, set(ops_report.LOCATION_ONLY_BRANDS))
 

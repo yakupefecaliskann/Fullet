@@ -53,3 +53,17 @@ export function sonrakiZamanlama(saatlerUtc, dakika, simdi = Date.now()) {
   }
   return null;
 }
+
+const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const tsiGunu = (ms) => Math.floor((ms + TSI_FARKI_MS) / 864e5);
+
+// Günüyle saat (TSİ): "bugün 18:45", "dün 18:45", "19 Ara 18:45".
+export function gunluSaat(deger, simdi = Date.now()) {
+  const ms = zamanMs(deger);
+  if (ms === null) return '-';
+  const fark = tsiGunu(simdi) - tsiGunu(ms);
+  if (fark === 0) return `bugün ${tsiSaat(ms)}`;
+  if (fark === 1) return `dün ${tsiSaat(ms)}`;
+  const tsi = new Date(ms + TSI_FARKI_MS);
+  return `${tsi.getUTCDate()} ${AYLAR[tsi.getUTCMonth()]} ${tsiSaat(ms)}`;
+}

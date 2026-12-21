@@ -6,12 +6,14 @@ import {
   KOSU_GECIKTI_SAAT,
   MARKALAR,
   TAZE_SAAT,
+  DIGER_BOTLAR,
   acikAlarmlar,
   digerKosular,
   durumuHesapla,
   fiyatKosusuOzeti,
   genelDurum,
   kosuGecmisi,
+  kosuTonu,
   kullanimOzeti,
   markaDurumu,
 } from '../src/ozet.js';
@@ -23,9 +25,12 @@ function kosu(bot, status, saat, ek = {}) {
   return { id: `${bot}-${saat}`, bot_name: bot, status, started_at: saatOnce(saat), ...ek };
 }
 
-function sayim(aktif, yakitlar, dogrulamaSaat = 1, gorunur = aktif) {
-  return { aktif, gorunur, yakitlar, sonDogrulama: dogrulamaSaat === null ? null : saatOnce(dogrulamaSaat) };
+function sayim(istasyon, yakitlar, dogrulamaSaat = 1) {
+  return { istasyon, yakitlar, sonDogrulama: dogrulamaSaat === null ? null : saatOnce(dogrulamaSaat) };
 }
+
+// Haber ve istasyon botlarının hepsi yakın zamanda başarılı.
+const digerTemiz = () => DIGER_BOTLAR.map((bot) => kosu(bot, 'success', 2));
 
 describe('markaDurumu', () => {
   const tam = { 'Kursunsuz 95': 1000, Motorin: 1000, LPG: 1000 };
@@ -41,7 +46,7 @@ describe('markaDurumu', () => {
     expect(sinirda.ton).toBe('iyi');
     const altinda = markaDurumu('Opet', sayim(2000, { 'Kursunsuz 95': 1799, Motorin: 2000, LPG: 0 }), SIMDI);
     expect(altinda.ton).toBe('uyari');
-    expect(altinda.uyarilar).toEqual([{ ton: 'uyari', metin: 'Benzin 1799/2000 istasyonda (%89)' }]);
+    expect(altinda.uyarilar).toEqual([{ ton: 'uyari', metin: 'Benzin 1.799/2.000 istasyonda (%89)' }]);
   });
 
   it('kaynağın vermediği yakıt (Opet LPG) arıza sayılmaz', () => {
@@ -68,12 +73,20 @@ describe('markaDurumu', () => {
     expect(markaDurumu('Aytemiz', sayim(926, tam, null), SIMDI).ton).toBe('uyari');
   });
 
-  it('aktif ya da görünür istasyon yoksa sorun, taban altıysa uyarı', () => {
-    expect(markaDurumu('Aytemiz', sayim(0, {}), SIMDI).ton).toBe('kotu');
-    expect(markaDurumu('Aytemiz', sayim(926, tam, 1, 0), SIMDI).ton).toBe('kotu');
-    const az = markaDurumu('Aytemiz', sayim(500, { 'Kursunsuz 95': 500, Motorin: 500 }), SIMDI);
+  it('görünür istasyon yoksa sorun, taban altıysa uyarı (sayılar tr-TR)', () => {
+    const yok = markaDurumu('Aytemiz', sayim(0, {}), SIMDI);
+    expect([yok.ton, yok.uyarilar[0].metin]).toEqual(['kotu', 'Kullanıcının gördüğü istasyon yok']);
+    const az = markaDurumu('Opet', sayim(1000, { 'Kursunsuz 95': 1000, Motorin: 1000 }), SIMDI);
     expect(az.ton).toBe('uyari');
-    expect(az.uyarilar[0].metin).toBe('Aktif istasyon az: 500 < 780');
+    expect(az.uyarilar[0].metin).toBe('İstasyon az: 1.000 (taban 1.100)');
+    expect(markaDurumu('Opet', sayim(1100, { 'Kursunsuz 95': 1100, Motorin: 1100 }), SIMDI).ton).toBe('iyi');
+  });
+});
+
+describe('kosuTonu', () => {
+  it('başarı iyi; kısmi ve bilerek atlanan uyarı; başarısız, zaman aşımı ve boş sorun', () => {
+    expect(['success', 'ok', 'degraded', 'skipped', 'failed', 'timeout', 'empty', 'bilinmeyen'].map(kosuTonu))
+      .toEqual(['iyi', 'iyi', 'uyari', 'uyari', 'kotu', 'kotu', 'kotu', 'kotu']);
   });
 });
 
@@ -107,32 +120,42 @@ describe('fiyatKosusuOzeti', () => {
     expect(o.ton).toBe('kotu');
   });
 
-  it('geçmiş en fazla 8 koşu', () => {
-    const kosular = Array.from({ length: 12 }, (_, i) => kosu('po_bot.py', 'success', i * 6));
-    expect(kosuGecmisi(kosular, 'po_bot.py')).toHaveLength(8);
+  it('geçmiş en yeni 8 koşu, eskiden yeniye', () => {
+    // En yeni başta (created_at azalan): 0 sa önceki başarısız, diğerleri başarılı.
+    const kosular = Array.from({ length: 12 }, (_, i) => kosu('po_bot.py', i === 0 ? 'failed' : 'success', i * 6));
+    const gecmis = kosuGecmisi(kosular, 'po_bot.py');
+    expect(gecmis).toHaveLength(8);
+    expect(gecmis.at(-1)).toMatchObject({ id: 'po_bot.py-0', ton: 'kotu' });
+    expect(gecmis[0].id).toBe('po_bot.py-42');
   });
 });
 
 describe('digerKosular', () => {
-  it('istasyon botu 8 günden eskiyse uyarır, haber botu 24 saatten', () => {
+  it('istasyon botu 8 günden eskiyse uyarır, haber botu 24 saatten; kaydı olmayan bot da listelenir', () => {
     const d = digerKosular([
       kosu('po_station_bot.py', 'success', 8 * 24 + 1),
       kosu('opet_station_bot.py', 'success', 6 * 24),
       kosu('news_bot.py', 'success', 25),
     ], SIMDI);
-    expect(Object.fromEntries(d.map((k) => [k.bot, k.ton]))).toEqual({
-      'news_bot.py': 'uyari',
-      'po_station_bot.py': 'uyari',
-      'opet_station_bot.py': 'iyi',
-    });
+    expect(d.map((k) => k.bot)).toEqual(DIGER_BOTLAR);
+    const ton = Object.fromEntries(d.map((k) => [k.bot, k.ton]));
+    expect([ton['news_bot.py'], ton['po_station_bot.py'], ton['opet_station_bot.py'], ton['tp_station_bot.py']])
+      .toEqual(['uyari', 'uyari', 'iyi', 'uyari']);
+    expect(d.find((k) => k.bot === 'tp_station_bot.py').durumAdi).toBe('Kayıt yok');
   });
 });
 
 describe('genelDurum', () => {
-  const temiz = { alarmlar: [], fiyatKosusu: fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1)], SIMDI), markalar: [], sonHaber: saatOnce(2) };
+  const temiz = {
+    alarmlar: [],
+    fiyatKosusu: fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1)], SIMDI),
+    markalar: [],
+    diger: digerKosular(digerTemiz(), SIMDI),
+    sonHaber: saatOnce(2),
+  };
 
   it('temiz gün', () => {
-    expect(genelDurum(temiz, SIMDI)).toEqual({ ton: 'iyi', baslik: 'Her şey yolunda', nedenler: [] });
+    expect(genelDurum(temiz, SIMDI)).toEqual({ ton: 'iyi', baslik: 'Her şey yolunda', nedenler: [], hata: null });
   });
 
   it('okunamayan bölüm temiz sayılmaz', () => {
@@ -146,10 +169,23 @@ describe('genelDurum', () => {
     expect(g.nedenler.map((n) => n.metin)).toEqual(['Okunamadı: koşular']);
   });
 
-  it('hata alarmı sorundur, uyarı alarmı uyarı', () => {
+  it('hata ve critical alarm sorundur; uyarı ve info alarmı uyarı', () => {
     const hata = genelDurum({ ...temiz, alarmlar: [{ severity: 'error', status: 'open' }, { severity: 'warning', status: 'open' }] }, SIMDI);
     expect([hata.ton, hata.nedenler[0].metin]).toEqual(['kotu', '2 açık alarm, 1 tanesi hata']);
-    expect(genelDurum({ ...temiz, alarmlar: [{ severity: 'warning', status: 'open' }] }, SIMDI).nedenler[0].metin).toBe('1 açık uyarı');
+    const kritik = genelDurum({ ...temiz, alarmlar: [{ severity: 'critical', status: 'open' }] }, SIMDI);
+    expect([kritik.ton, kritik.baslik]).toEqual(['kotu', 'Müdahale gerekiyor']);
+    for (const severity of ['warning', 'info']) {
+      const g = genelDurum({ ...temiz, alarmlar: [{ severity, status: 'open' }] }, SIMDI);
+      expect([g.ton, g.nedenler[0].metin]).toEqual(['uyari', '1 açık uyarı']);
+    }
+  });
+
+  it('sorunlu marka genel karara en kötü uyarısıyla girer', () => {
+    const opet = markaDurumu('Opet', sayim(3000, { 'Kursunsuz 95': 1500, Motorin: 3000 }), SIMDI);
+    const g = genelDurum({ ...temiz, markalar: [opet] }, SIMDI);
+    expect([g.ton, g.nedenler]).toEqual(['uyari', [{ ton: 'uyari', metin: 'Opet: Benzin 1.500/3.000 istasyonda (%50)' }]]);
+    const yok = markaDurumu('TotalEnergies', sayim(0, {}), SIMDI);
+    expect(genelDurum({ ...temiz, markalar: [opet, yok] }, SIMDI).ton).toBe('kotu');
   });
 
   it('bütün koşu gecikmişse botlar ayrıca gecikti denmez', () => {
@@ -164,10 +200,63 @@ describe('genelDurum', () => {
       .toEqual(['Türkiye Petrolleri: 30 saattir koşmadı']);
   });
 
-  it('tek başarısız bot durumuyla söylenir', () => {
+  it('tek başarısız bot durumuyla söylenir ve sorundur', () => {
     const fiyatKosusu = fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1), kosu('tp_bot.py', 'failed', 1)], SIMDI);
-    expect(genelDurum({ ...temiz, fiyatKosusu }, SIMDI).nedenler.map((n) => n.metin))
-      .toEqual(['Türkiye Petrolleri: son koşu başarısız']);
+    const g = genelDurum({ ...temiz, fiyatKosusu }, SIMDI);
+    expect([g.ton, g.nedenler]).toEqual(['kotu', [{ ton: 'kotu', metin: 'Türkiye Petrolleri: son koşu başarısız' }]]);
+  });
+
+  it('bütün koşu gecikmişken başarısız bot yine sorundur', () => {
+    const fiyatKosusu = fiyatKosusuOzeti([kosu('po_bot.py', 'success', 14), kosu('tp_bot.py', 'failed', 14)], SIMDI);
+    const g = genelDurum({ ...temiz, fiyatKosusu }, SIMDI);
+    expect(g.nedenler).toEqual([
+      { ton: 'uyari', metin: 'Son fiyat koşusu 14 saat önce' },
+      { ton: 'kotu', metin: 'Türkiye Petrolleri: son koşu başarısız' },
+    ]);
+  });
+
+  it('kısmi ve başarısız botlar tonlarına göre ayrı satırda', () => {
+    const fiyatKosusu = fiyatKosusuOzeti([
+      kosu('po_bot.py', 'success', 1),
+      kosu('opet_bot.py', 'degraded', 1, { targets_ok: 74, targets_total: 81 }),
+      kosu('tp_bot.py', 'failed', 1),
+      kosu('total_bot.py', 'timeout', 1),
+    ], SIMDI);
+    expect(genelDurum({ ...temiz, fiyatKosusu }, SIMDI).nedenler).toEqual([
+      { ton: 'kotu', metin: 'TotalEnergies, Türkiye Petrolleri: son koşu sorunlu' },
+      { ton: 'uyari', metin: 'Opet: son koşu kısmi (74/81 hedef)' },
+    ]);
+  });
+
+  it('haber ve istasyon koşuları genel karara girer', () => {
+    const diger = digerKosular([
+      ...digerTemiz().filter((k) => !['news_bot.py', 'shell_station_bot.py', 'tp_station_bot.py'].includes(k.bot_name)),
+      kosu('news_bot.py', 'failed', 3),
+      kosu('shell_station_bot.py', 'success', 10 * 24),
+    ], SIMDI);
+    const g = genelDurum({ ...temiz, diger }, SIMDI);
+    expect(g.ton).toBe('kotu');
+    expect(g.nedenler).toEqual([
+      { ton: 'kotu', metin: 'Haberler: son koşu başarısız' },
+      { ton: 'uyari', metin: 'Shell istasyonları, TP istasyonları: son koşu kısmi ya da gecikmeli' },
+    ]);
+    const tekDuran = digerKosular([
+      ...digerTemiz().filter((k) => k.bot_name !== 'shell_station_bot.py'),
+      kosu('shell_station_bot.py', 'success', 10 * 24),
+    ], SIMDI);
+    expect(genelDurum({ ...temiz, diger: tekDuran }, SIMDI).nedenler.map((n) => n.metin))
+      .toEqual(['Shell istasyonları: 10 gündür koşmadı']);
+  });
+
+  it('önceki okumanın verisi gösterilen bölüm ne zamandan olduğuyla söylenir', () => {
+    const g = genelDurum({ ...temiz, okunamayan: ['markalar', 'alarmlar'], eskiVeri: { markalar: SIMDI - 12 * 60e3 } }, SIMDI);
+    expect(g.nedenler[0].metin).toBe('Okunamadı: markalar (12 dk önce okunan veri), alarmlar');
+    const hepsi = genelDurum({
+      ...temiz,
+      okunamayan: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'],
+      eskiVeri: { kosular: SIMDI - 7 * 60e3, markalar: SIMDI - 7 * 60e3 },
+    }, SIMDI);
+    expect(hepsi.nedenler[0].metin).toBe('Bağlantı yok; 7 dk önce okunan veriler gösteriliyor');
   });
 
   it('haber 48 saatten eskiyse uyarı', () => {
@@ -195,20 +284,29 @@ describe('acikAlarmlar ve kullanimOzeti', () => {
 });
 
 describe('durumuHesapla', () => {
-  it('markalar okunamadıysa boş veriyle "sorun" hesaplanmaz', () => {
+  it('markalar okunamadıysa boş veriyle "sorun" hesaplanmaz; ilk hata gösterilir', () => {
     const d = durumuHesapla({
-      veri: { kosular: [kosu('po_bot.py', 'success', 1)], alarmlar: [], kullanim: null, haber: { sonHaber: saatOnce(1), gunluk: 3 } },
+      veri: { kosular: [kosu('po_bot.py', 'success', 1), ...digerTemiz()], alarmlar: [], kullanim: null, haber: { sonHaber: saatOnce(1), gunluk: 3 } },
       hatalar: [{ bolum: 'markalar', mesaj: 'zaman aşımı' }],
     }, SIMDI);
     expect(d.markalar).toEqual([]);
     expect(d.genel.nedenler.map((n) => n.metin)).toEqual(['Okunamadı: markalar']);
+    expect(d.genel.hata).toBe('zaman aşımı');
+  });
+
+  it('hiçbir bölümün verisi yoksa yalnızca bağlantı durumu', () => {
+    const d = durumuHesapla({
+      veri: {},
+      hatalar: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'].map((bolum) => ({ bolum, mesaj: 'Failed to fetch' })),
+    }, SIMDI);
+    expect(d).toMatchObject({ baglantiYok: true, hata: 'Failed to fetch' });
   });
 
   it('sağlıklı veride her marka için bir kart', () => {
-    const tam = { aktif: 3000, gorunur: 3000, sonDogrulama: saatOnce(1), yakitlar: { 'Kursunsuz 95': 3000, Motorin: 3000, LPG: 3000 } };
+    const tam = { istasyon: 3000, sonDogrulama: saatOnce(1), yakitlar: { 'Kursunsuz 95': 3000, Motorin: 3000, LPG: 3000 } };
     const d = durumuHesapla({
       veri: {
-        kosular: [kosu('po_bot.py', 'success', 1)],
+        kosular: [kosu('po_bot.py', 'success', 1), ...digerTemiz()],
         alarmlar: [],
         markalar: Object.fromEntries(MARKALAR.map((m) => [m, tam])),
         kullanim: { sayim: { simdi: 0, gun: 1, hafta: 2, ay: 3, yeniHafta: 0 }, surumler: [] },

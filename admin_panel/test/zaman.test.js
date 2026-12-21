@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { onceMetni, saatOnce, sonrakiZamanlama, sureMetni, tsiSaat } from '../src/zaman.js';
+import {
+  gunluSaat, onceMetni, saatOnce, sonrakiZamanlama, sureMetni, tsiSaat,
+} from '../src/zaman.js';
 
 const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
 const once = (dakika) => new Date(SIMDI - dakika * 60e3).toISOString();
@@ -49,5 +51,15 @@ describe('sonrakiZamanlama', () => {
   });
   it('gün ve ay sınırını geçer', () => {
     expect(sonrakiZamanlama(saatler, 20, Date.UTC(2026, 11, 31, 22, 0)).toISOString()).toBe('2027-01-01T03:20:00.000Z');
+  });
+});
+
+describe('gunluSaat', () => {
+  it('Türkiye gününe göre bugün, dün ve tarih', () => {
+    // SIMDI = 22 Ara 01:00 TSİ.
+    expect(gunluSaat('2026-12-21T21:20:00Z', SIMDI)).toBe('bugün 00:20');
+    expect(gunluSaat('2026-12-21T20:59:00Z', SIMDI)).toBe('dün 23:59');
+    expect(gunluSaat('2026-12-20T15:20:00Z', SIMDI)).toBe('20 Ara 18:20');
+    expect(gunluSaat(null, SIMDI)).toBe('-');
   });
 });
