@@ -58,7 +58,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from freshness import iso_utc, parse_timestamp
-from zam_beklentisi import beklenti_akisi
+from zam_beklentisi import KUME_ARALIGI as BEKLENTI_KUME_ARALIGI
+from zam_beklentisi import ONERILEN_MIN_GUN, beklenti_akisi
 
 # Aynı marka × yakıtın değişimleri bu süreden uzun arayla geldiyse ayrı koşudur.
 # Bir koşu markanın bütün istasyonlarını birkaç dakikada yazar; koşular 6 saat
@@ -607,9 +608,14 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
     parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti (salt okuma).")
     parser.add_argument("--gun", type=_pozitif_gun, default=14,
                         help="fiyat_gecmisi ve haberlerden kaç gün geriye bakılsın (en az 1). "
-                             "Beklentiler pencerenin ilk 60 saatini atlar; en az 5 gün önerilir.")
+                             f"Beklentiler pencerenin ilk {BEKLENTI_KUME_ARALIGI / timedelta(hours=1):.0f} "
+                             f"saatini atlar; en az {ONERILEN_MIN_GUN} gün gerekir.")
     parser.add_argument("--cikti", required=True, help="özetin yazılacağı yerel JSON dosyası")
     args = parser.parse_args(argv)
+
+    if args.gun < ONERILEN_MIN_GUN:
+        print(f"[WARN] --gun {args.gun}: beklenti akışı {ONERILEN_MIN_GUN} günden kısa pencerede "
+              "beklentilerin bir kısmını göstermez.")
 
     if istemci is None:
         import config  # yalnızca komut satırında; testler kendi istemcisini verir

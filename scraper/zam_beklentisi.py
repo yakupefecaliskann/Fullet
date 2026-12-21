@@ -3,7 +3,7 @@
 news_bot başlıkları `haberler` tablosuna yazar (baslik, kaynak, tarih).
 Başlıkların çoğu soru ya da günlük fiyat listesidir ("zam var mı?") ve
 kaynaklar birbiriyle çelişebilir: 19 Aralık sabahı bir kaynak "motorine
-indirim bekleniyor" derken iki kaynak motorine zam geldiğini yazıyordu.
+indirim bekleniyor" derken iki kaynak motorine zam geleceğini yazıyordu.
 
 Bu modül yalnızca bir yakıt için açık bir beklenti bildiren cümleleri sayar.
 Aynı yakıt ve yöndeki iddiaları zamana göre kümeler; küme, gerçekleşen bir
@@ -49,16 +49,21 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
   doğrudan yanlışa dönebilir. Gönderilmiş bildirim geri çekilmez; yalnızca
   sonucu (gerçekleşti / yansımadı) ayrıca bildirilir.
 - "Bağımsız kaynak" yayın adına dayanır. Aynı grubun içeriğini paylaşan
-  yayınlar ayrı sayılır (Eylül–Aralık 2026'da Ekonomim ile TV5 Haber'in 16
+  yayınlar ayrı sayılır (Ocak–Aralık 2026'da Ekonomim ile TV5 Haber'in 17
   başlığı birebir aynı).
 - İki değişimi tek dalgada anlatan haberler tek beklentidir: 27 Kasım–1 Aralık
-  "çifte zam geliyor" haberleri 1 Aralık zammında gerçekleşti, 3 Aralık motorin
-  zammı (+3,10) akışta önceden görünmedi.
+  "çifte zam geliyor" haberleri 1 Aralık zammında gerçekleşti. Bir cümlede iki
+  yönü birden bekleyen başlık ise hiç sayılmaz ("Motorine çifte zam, benzin ve
+  LPG'ye indirim bekleniyor", 29-30 Kasım): 3 Aralık'taki motorin zammı (+3,10)
+  ve LPG indirimi (-4,21) akışta önceden görünmedi.
 - news_bot her koşuda en çok 12 başlık alır ve GitHub cron'u gecikebilir;
   akış haberden saatler sonra güncellenebilir.
-- zam_tespiti.main'in --gun değeri en az 5 gün olmalı (60 saatlik küme ve 72
-  saatlik gerçekleşme süresi); pencerenin ilk KUME_ARALIGI'nda başlayan
-  beklentiler atlanır.
+- Pencerenin ilk KUME_ARALIGI'nda başlayan beklenti atlanır (beklenti_akisi).
+  zam_tespiti.main'in --gun değeri bu yüzden en az ONERILEN_MIN_GUN olmalı:
+  atlanan baş, en uzun haber dalgası (~5 gün) ve GERCEKLESME_SURESI pencereye
+  sığmalı. Ölçüm (her olaydan 1 saat önce; 27 olaydan akışta önceden görünen):
+  5 gün 10, 6 gün 13, 8 gün 17, 10 ve 14 gün 20. 5 günde "yansımadı" hiç
+  görünmüyordu.
 """
 from __future__ import annotations
 
@@ -89,7 +94,7 @@ _BEKLENEN = re.compile(
 # içindeki "10 lira" ayrı tutar değildir.
 _SAYI = r"(?<![\d.,])(\d+)"
 _TUTARLAR = (
-    (re.compile(_SAYI + r"\s*lira\s*(\d{1,2})\s*kuruş"), lambda m: int(m[1]) + int(m[2]) / 100),
+    (re.compile(_SAYI + r"\s*(?:tl|lira)\s*(\d{1,2})\s*kuruş"), lambda m: int(m[1]) + int(m[2]) / 100),
     (re.compile(_SAYI + r"[.,](\d{1,2})\s*(?:tl|lira)\b"), lambda m: int(m[1]) + int(m[2].ljust(2, "0")) / 100),
     (re.compile(_SAYI + r"\s*(?:tl|lira)\b"), lambda m: float(m[1])),
     (re.compile(_SAYI + r"\s*kuruş"), lambda m: int(m[1]) / 100),
@@ -97,6 +102,11 @@ _TUTARLAR = (
 # Bir zam tutarı bu aralıkta olur; dışı fiyat düzeyidir ("litresi 90 lirayı aşacak")
 # ya da depo maliyetidir ("deponun maliyeti 105 lira artacak").
 MIN_TUTAR, MAX_TUTAR = 0.05, 15.0
+# "Motorinin ardından benzine indirim geliyor": "ardından"dan önceki bölüm olmuş
+# olanı anlatır, beklenti yalnızca sonrasındadır. ("Önce benzin, sonra motorine
+# zam geliyor" ise iki yakıtı da bekler: 28 Ekim'de böyle yazıldı, 1 Kasım'da
+# ikisine de zam geldi.)
+_ARDINDAN = re.compile(r"\bardından\b")
 # Cümle sonu: ünlem, soru, iki nokta, noktalı virgül, dikey çizgi ya da iki
 # rakam arasında olmayan nokta ("2.10 TL" bölünmez).
 _CUMLE = re.compile(r"[^!?:;|]+?(?:[!?:;|]|(?<!\d)\.(?!\d)|$)")
@@ -122,14 +132,17 @@ CELISKI_PAYI = timedelta(hours=12)
 TUTAR_UYUMU = 0.30
 # Son haberden sonra bu süre içinde gerçekleşmeyen beklenti "yansımadı" olur.
 GERCEKLESME_SURESI = timedelta(hours=72)
+# Beklenti akışının okuduğu pencere en az bu kadar gün olmalı (modül belgesi,
+# "Bilinen sınırlar").
+ONERILEN_MIN_GUN = 10
 # Gerçekleşen olay ilk haberden en çok bu kadar önce olabilir: zam gece
 # yarısı uygulanır, "bekleniyor" haberi kimi zaman sabaha kalır.
 ERKEN_GERCEKLESME_PAYI = timedelta(hours=12)
 
 # Kaynak kimliği. Google News aynı yayını kimi zaman adla, kimi zaman alan
 # adıyla verir ("Habertürk" / "haberturk.com", "BirGün Gazetesi" / "birgun.net");
-# Eylül–Aralık 2026 verisinde 182 ad 147 yayına iner, 30 yayın birden çok adla
-# geçer. Alan adının kökü alınır, Türkçe harfler katlanır, boşluk ve noktalama
+# Ocak–Aralık 2026 verisinde (2.311 başlık) 182 ad 147 yayına iner, 30 yayın
+# birden çok adla geçer. Alan adının kökü alınır, Türkçe harfler katlanır, boşluk ve noktalama
 # atılır, sondaki genel ek düşer. Fazla birleştirme kaynak sayısını yalnızca
 # düşürür, yani güvenli taraftadır.
 _KATLA = str.maketrans("çğıöşüâîû", "cgiosuaiu")
@@ -226,11 +239,12 @@ def basligi_coz(baslik: str) -> list[Iddia]:
 
     Soru, olumsuz, gerçekleşmiş ya da hem zam hem indirim geçen cümleler sayılmaz.
     Yakıtı belli olmayan ("akaryakıta zam") cümleler de sayılmaz. Aynı başlıkta
-    bir yakıt için iki yön birden iddia edilirse o yakıt atlanır.
+    bir yakıt için iki yön birden iddia edilirse o yakıt atlanır. "ardından"
+    geçen cümlenin yalnızca sonrası okunur.
     """
     bulunan: dict[tuple[str, str], float | None] = {}
     for cumle in _CUMLE.findall(_kucult(baslik)):
-        cumle = cumle.strip()
+        cumle = _ARDINDAN.split(cumle)[-1].strip()
         if (not cumle or _SORU.search(cumle) or _OLUMSUZ.search(cumle)
                 or _GERCEKLESEN.search(cumle) or not _BEKLENEN.search(cumle)):
             continue

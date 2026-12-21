@@ -253,10 +253,13 @@ class KumeKesmeTest(unittest.TestCase):
         self.assertGreaterEqual(zb.KESME_PAYI, zb.ERKEN_GERCEKLESME_PAYI)
 
     def test_kasim_motorin_indirimleri_gercek_basliklarla(self):
-        """19-25 Kasım 2026. İlk indirim 19'u gece gerçekleşti. "Motorinin ardından
-        benzine indirim geliyor" ve 23-25 Kasım haberleri ikinci indirimi bekledi
-        (25'i gece −4,20). Küme ilk olayda kesilmeseydi ikinci beklenti ilkinin
-        içinde kalır, akışta olaydan önce yalnızca "gerçekleşti" görünürdü."""
+        """19-25 Kasım 2026. İlk indirim 19'u gece gerçekleşti. 23-25 Kasım'da beş
+        kaynak ikinci indirimi bekledi (25'i gece −4,20). Habertürk'ün 21 Kasım
+        "Motorinin ardından benzine indirim geliyor" başlığı motorin kaynağı
+        değildir: motorin indirimi o sırada olmuştu. T24'ün "önce indirim sonra
+        zam" başlığı iki yönlüdür, sayılmaz. Küme ilk olayda kesilmeseydi ikinci
+        beklenti ilkinin içinde kalır, akışta olaydan önce yalnızca
+        "gerçekleşti" görünürdü."""
         haberler = [
             _gercek("2026-11-19T05:56:48+00:00", "Sabah", "AKARYAKIT FİYATLARI SON DAKİKA | Motorine indirim "
                     "geliyor: 19 Kasım güncel motorin, benzin, LPG fiyatları"),
@@ -286,12 +289,12 @@ class KumeKesmeTest(unittest.TestCase):
             return [(x["durum"], x["kaynak_sayisi"], x["bildirime_uygun"], x["gerceklesen_fark"])
                     for x in akis if x["yakit"] == "Motorin"]
 
-        # İkinci indirimden bir saat önce akış: yeni beklenti 6 kaynakla bekleniyor.
+        # İkinci indirimden bir saat önce akış: yeni beklenti 5 kaynakla bekleniyor.
         akis = zb.beklenti_akisi(haberler, [ilk], ikinci.zaman - timedelta(hours=1))
-        self.assertEqual(motorin(akis), [("beklenen", 6, True, None), ("gerceklesti", 2, False, -6.5)])
+        self.assertEqual(motorin(akis), [("beklenen", 5, True, None), ("gerceklesti", 2, False, -6.5)])
         # Sonradan ikisi de kendi olayıyla gerçekleşmiş görünür.
         akis = zb.beklenti_akisi(haberler, [ikinci, ilk], ikinci.zaman + timedelta(days=5))
-        self.assertEqual(motorin(akis), [("gerceklesti", 6, False, -4.2), ("gerceklesti", 2, False, -6.5)])
+        self.assertEqual(motorin(akis), [("gerceklesti", 5, False, -4.2), ("gerceklesti", 2, False, -6.5)])
 
 
 class DurumTest(unittest.TestCase):
