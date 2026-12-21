@@ -119,6 +119,9 @@ def _kapsam_alarm_basligi(script_name):
 
 
 # 21 Aralık 2026'ya kadarki başlık; o başlıkla açık kalmış alarm da kapatılır.
+# Kaldırma ölçütü: system_alerts'te bu başlıkla çözülmemiş alarm kalmayınca
+# (B9'dan sonraki ilk tam kapsamlı fiyat koşusu kapatır) bu fonksiyon ve
+# aşağıdaki döngü silinir.
 def _eski_kapsam_alarm_basligi(script_name):
     return f"{script_name} hedeflerin çoğunu okuyamadı"
 

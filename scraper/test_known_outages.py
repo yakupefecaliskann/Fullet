@@ -336,5 +336,34 @@ class SupabaseKeyRoleTest(unittest.TestCase):
         self.assertIsNone(_jwt_role(None))
 
 
+
+class SonCalisanKosuTest(unittest.TestCase):
+    """Sessizlik taraması 'degraded' koşuyu da botun çalıştığı sayar."""
+
+    def test_degraded_da_sayilir(self):
+        import backend_health_check
+
+        cagrilar = []
+
+        class Sorgu:
+            def __getattr__(self, ad):
+                def kaydet(*args, **kwargs):
+                    cagrilar.append((ad, args))
+                    return self
+                return kaydet
+
+            def execute(self):
+                return unittest.mock.Mock(data=[{"started_at": "2026-12-21T10:46:19+00:00", "status": "degraded"}])
+
+        servis = unittest.mock.Mock()
+        servis.table.return_value = Sorgu()
+        son = backend_health_check.son_calisan_kosu(servis, "epdk_bot.py")
+        self.assertEqual(son, datetime(2026, 12, 21, 10, 46, 19, tzinfo=timezone.utc))
+        [(_, (alan, durumlar))] = [c for c in cagrilar if c[0] == "in_"]
+        self.assertEqual(alan, "status")
+        self.assertEqual(set(durumlar), {"success", "ok", "degraded"})
+        self.assertNotIn("eq", [c[0] for c in cagrilar if c[1] and c[1][0] == "status"])
+
+
 if __name__ == "__main__":
     unittest.main()

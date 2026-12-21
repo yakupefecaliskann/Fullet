@@ -16,10 +16,12 @@
 --   tetikleyici          yeni
 --   tetikleyici_nitelik  INVOKER, search_path=public
 --   ilce_duzeltilen      4
+--   tetikleyici_bagli    1
 --   shell_eski_gecmis    0
 --   arsivde              84468 civarı
---   arsiv_anon_erisimi   yok
+--   arsiv_erisimi        yok
 -- Tekrar çalıştırmak zararsızdır (ikinci seferde aynı tablo görünür).
+-- Geri alma gerekirse: database/b9_geri_alma.sql.
 
 BEGIN;
 
@@ -168,6 +170,12 @@ SELECT 'tetikleyici_nitelik',
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname = 'log_fiyat_degisimi'
 UNION ALL
+SELECT 'tetikleyici_bagli', count(*)::text
+FROM pg_trigger
+WHERE tgrelid = 'public.fiyatlar'::regclass
+  AND tgfoid = 'public.log_fiyat_degisimi()'::regprocedure
+  AND tgenabled <> 'D'
+UNION ALL
 SELECT 'ilce_duzeltilen', count(*)::text
 FROM public.istasyonlar
 WHERE id IN ('28fee225-d703-4749-ae08-d2def8933723', '2aae2c1e-e4f4-4f54-9a1e-3b81e2382e4e',
@@ -180,9 +188,6 @@ WHERE i.marka = 'Shell' AND g.degisim_tarihi < '2026-09-10T00:00:00Z'
 UNION ALL
 SELECT 'arsivde', count(*)::text FROM arsiv.shell_fiyat_gecmisi_eylul_2026
 UNION ALL
-SELECT 'arsiv_anon_erisimi', CASE WHEN has_schema_privilege('anon', 'arsiv', 'USAGE') THEN 'VAR' ELSE 'yok' END;
-
--- Geri alma (gerekirse):
--- * ilçe: yukarıdaki VALUES listesinde eski ve yeni yer değiştirilip aynı UPDATE;
--- * geçmiş: INSERT INTO public.fiyat_gecmisi SELECT * FROM arsiv.shell_fiyat_gecmisi_eylul_2026;
--- * tetikleyici: supabase/migrations/20260505195000_production_hardening.sql.
+SELECT 'arsiv_erisimi',
+       CASE WHEN has_schema_privilege('anon', 'arsiv', 'USAGE')
+              OR has_schema_privilege('authenticated', 'arsiv', 'USAGE') THEN 'VAR' ELSE 'yok' END;

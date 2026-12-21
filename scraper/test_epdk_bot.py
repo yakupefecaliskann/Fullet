@@ -70,6 +70,11 @@ def _b(yakit, fiyat, tarih, il="ANKARA"):
     return e.Bildirim(il, "Shell", yakit, fiyat, tarih)
 
 
+def _iki(motorin, tarih, il="ANKARA"):
+    """Bir ilin iki yakıtı: kazi yalnızca iki yakıtı da güncel olan ili yazar."""
+    return [_b("Kursunsuz 95", 76.0, tarih, il=il), _b("Motorin", motorin, tarih, il=il)]
+
+
 class IlKayitlariTest(unittest.TestCase):
     def test_il_basina_tek_kayit_ve_resmi_bolgesel_kaynak(self):
         kayitlar = e.il_kayitlari([_b("Kursunsuz 95", 76.0, date(2026, 12, 18)),
@@ -166,12 +171,46 @@ class AykiriTest(unittest.TestCase):
                 self.assertEqual("Kursunsuz 95" in temiz["C"], yazilir)
 
 
+class SabitTest(unittest.TestCase):
+    """Davranış testleri sabiti modülden okur; değerin kendisi burada kilitlenir."""
+
+    def test_kural_sabitleri(self):
+        self.assertEqual(e.MAX_BILDIRIM_YASI, timedelta(days=21))
+        self.assertEqual(e.AYKIRI_ORAN, 0.10)
+        self.assertEqual(e.ARDISIK_HATA_SINIRI, 5)
+
+
+class TamKayitTest(unittest.TestCase):
+    def test_yakiti_eksik_il_yazilmaz(self):
+        tam = {"marka": "Shell", "il": "ANKARA", "ilce": "", "fiyatlar": {"Kursunsuz 95": 76.0, "Motorin": 87.1},
+               "veri_kaynagi": e.KAYNAK}
+        eksik = {**tam, "il": "MUS", "fiyatlar": {"Motorin": 87.8}}
+        with unittest.mock.patch("builtins.print") as yazdir:
+            self.assertEqual(e.tam_kayitlar([tam, eksik]), [tam])
+        self.assertIn("MUS: güncel Kursunsuz 95 yok", yazdir.call_args.args[0])
+
+
 class KaziTest(unittest.TestCase):
+    def test_tek_yakiti_aykiri_ya_da_eski_il_butunuyle_eksik_sayilir(self):
+        """Kalan yakıt yazılsaydı yazma yolu eksik yakıtı o ilde hemen unknown'a çekerdi."""
+        def sor(kod):
+            if kod == "02":  # benzin ondalık kayması
+                return [_b("Kursunsuz 95", 7.6, BUGUN, il="IL02"), _b("Motorin", 87.1, BUGUN, il="IL02")]
+            if kod == "03":  # benzinin son bildirimi çok eski
+                eski = BUGUN - e.MAX_BILDIRIM_YASI - timedelta(days=1)
+                return [_b("Kursunsuz 95", 76.0, eski, il="IL03"), _b("Motorin", 87.1, BUGUN, il="IL03")]
+            return _iki(87.1, BUGUN, il=f"IL{kod}")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(["01", "02", "03", "04"], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01", "IL04"], 4))
+        self.assertIn("güncel fiyatı olmayan 2 bölge: 02, 03", yazdir.call_args.args[0])
+
     def test_aykiri_fiyatli_bolge_yazilmaz_ve_eksik_listelenir(self):
         fiyat = {"01": 87.1, "02": 86.9, "03": 8.71, "04": 87.3}  # 03: ondalık kayması
 
         def sor(kod):
-            return [_b("Motorin", fiyat[kod], BUGUN, il=f"IL{kod}")]
+            return _iki(fiyat[kod], BUGUN, il=f"IL{kod}")
 
         with unittest.mock.patch("builtins.print") as yazdir:
             kayitlar, yanit_veren, _ = e.kazi(list(fiyat), sor=sor, bekle=lambda _: None, bugun=BUGUN)
@@ -183,7 +222,7 @@ class KaziTest(unittest.TestCase):
             if kod == "03":
                 raise ConnectionError("zaman aşımı")
             tarih = BUGUN if kod == "01" else BUGUN - e.MAX_BILDIRIM_YASI - timedelta(days=1)
-            return [_b("Motorin", 87.1, tarih, il=f"IL{kod}")]
+            return _iki(87.1, tarih, il=f"IL{kod}")
 
         with unittest.mock.patch("builtins.print") as yazdir:
             kayitlar, yanit_veren, _ = e.kazi(["01", "02", "03"], sor=sor, bekle=lambda _: None, bugun=BUGUN)
@@ -196,7 +235,7 @@ class KaziTest(unittest.TestCase):
         def sor(kod):
             if kod == "07":
                 raise TimeoutError("zaman aşımı")
-            return [_b("Motorin", 87.1, BUGUN, il={"06": "ANKARA", "35": "İZMİR"}[kod])]
+            return _iki(87.1, BUGUN, il={"06": "ANKARA", "35": "İZMİR"}[kod])
 
         with unittest.mock.patch("builtins.print"):
             kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN)
@@ -228,7 +267,7 @@ class KaziTest(unittest.TestCase):
             sorulan.append(kod)
             if kod not in basarili_kodlar:
                 raise ConnectionError("erişilemez")
-            return [_b("Motorin", 87.1, BUGUN, il=kod)]
+            return _iki(87.1, BUGUN, il=kod)
 
         with unittest.mock.patch("builtins.print"):
             _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
@@ -241,7 +280,7 @@ class KaziTest(unittest.TestCase):
         def sor(kod):
             sorulan.append(kod)
             an[0] += 150.0  # her bölge 150 sn sürüyor
-            return [_b("Motorin", 87.1, BUGUN, il=kod)]
+            return _iki(87.1, BUGUN, il=kod)
 
         bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
         with unittest.mock.patch("builtins.print"):
@@ -254,10 +293,16 @@ class KaziTest(unittest.TestCase):
     def test_zaman_asimi_butce_asili_bolge_ve_yazmayi_sigdirir(self):
         import run_all_bots
 
-        # Bütçe dolmadan hemen önce başlayan bölge asılı bir serviste 4 deneme ×
-        # okuma zaman aşımı + 0/3/6 sn bekleme sürer; tam yazma en çok 114 sn.
-        asili_bolge = 4 * e.ZAMAN_ASIMI[1] + 9
-        yazma = 114
+        # Bütçe dolmadan hemen önce başlayan bölge asılı bir serviste her deneme
+        # okuma zaman aşımı kadar sürer; urllib3 2.x denemeler arasında 0, 2b, 4b
+        # sn bekler. Değerler botun kullandığı oturumdan okunur: http_utils'in
+        # yeniden deneme ayarı değişirse hesap da değişir.
+        retry = e.HTTP.get_adapter("https://").max_retries
+        bekleme = sum(retry.backoff_factor * 2 ** (n - 1) for n in range(2, retry.total + 1))
+        asili_bolge = (retry.total + 1) * e.ZAMAN_ASIMI[1] + bekleme
+        self.assertIn("POST", retry.allowed_methods)  # SOAP isteği POST: yeniden denenmeli
+        self.assertEqual(asili_bolge, 129)  # epdk_bot ve run_all_bots yorumlarındaki değer
+        yazma = 114  # tam Shell yazması, yerel ölçüm (1.326 istasyon × 2 yakıt)
         self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
                              run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
         # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.

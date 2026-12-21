@@ -33,9 +33,8 @@ TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
 PO_SOURCE = "petrolofisi.com.tr/akaryakit-fiyatlari"
 
 
-
 def _istemci_yamalari(client) -> list:
-    """Sahte istemciyi yazma yolunun KULLANDIĞI her modüle verir.
+    """Sahte istemciyi yazma yolunun veritabanına yazan üç modülüne verir.
 
     Yerelde config.supabase canlı istemcidir (scraper/.env): yalnızca db_utils'e
     verilseydi, database_writes ya da matching'e giden bir yazma canlı veritabanına
@@ -44,6 +43,7 @@ def _istemci_yamalari(client) -> list:
     patch = unittest.mock.patch.object
     return [patch(db_utils, "supabase", client), patch(database_writes, "supabase", client),
             patch(matching, "supabase", client)]
+
 
 class _RecordingClient:
     """`supabase.table(...)...execute()` zincirlerini kaydeden sahte istemci."""

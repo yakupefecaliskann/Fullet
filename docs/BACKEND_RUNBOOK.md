@@ -323,8 +323,8 @@ hangi Shell istasyonunun LPG sattığı envanterde yok.
 sonraki otopilot koşusu Shell'e fiyat yazar. Ondan önce canlıya üç değişiklik
 uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazirlik.sql`
 (Dashboard → SQL Editor → tamamını yapıştır → Run). Dosyanın sonundaki tablo
-`tetikleyici = yeni`, `shell_eski_gecmis = 0`, `arsiv_anon_erisimi = yok`
-göstermeli.
+`tetikleyici = yeni`, `tetikleyici_bagli = 1`, `shell_eski_gecmis = 0`,
+`arsivde ≈ 84468`, `arsiv_erisimi = yok` göstermeli.
 
 1. `20261221120000`: gösterilmeyen `unknown` fiyatın yenilenmesi fiyat geçmişine
    "değişim" diye yazılmaz. Yoksa Shell'in Eylül fiyatından bugüne her istasyonda
@@ -342,7 +342,31 @@ göstermeli.
 Bot, güncel fiyatı çıkmayan bölgeleri `[WARN] EPDK: güncel fiyatı olmayan ...`
 satırında listeler; tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
 uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
-iller medyanından %10'dan fazla saparsa o il o yakıtta yazılmaz (`AYKIRI_ORAN`).
+iller medyanından %10'dan fazla saparsa (`AYKIRI_ORAN`) ya da bir yakıtın son
+bildirimi 21 günden eskiyse (`MAX_BILDIRIM_YASI`) o il bu koşuda hiç yazılmaz
+(`tam_kayitlar`) ve kapsamda eksik görünür. Yalnızca kalan yakıt yazılsaydı yazma
+yolu eksik yakıtı o ilin bütün istasyonlarında hemen `unknown`'a çekerdi.
+
+**Birleştirmeden sonra kontrol listesi.** Birleştirmeyi bir fiyat koşusundan
+(03:20, 09:20, 15:20, 21:20 UTC) hemen önceye koyun; pazar 03:20'deki istasyon
+koşusundan önceye değil. İlk koşudan sonra:
+
+| Ne | Beklenen |
+|---|---|
+| `bot_runs` epdk_bot.py | `success`, 82/82 hedef, ~300–350 sn |
+| Shell Kurşunsuz 95 ve Motorin | ikisinde de 1.326 `fresh` (1.296 güncelleme + 30 yeni satır) |
+| Shell LPG | 868 `unknown` (dokunulmaz) |
+| Shell'in yeni `fiyat_gecmisi` satırı | 0 (önceki fiyat `unknown`'dı) |
+| Alarmlar | `sanity_gate:Shell`, `bot:epdk_bot.py` ve ops_report Shell alarmı yok |
+| `backend_health_check` | `bot silence epdk_bot.py` OK |
+
+**Geri alma.** Shell fiyatlarını durdurmak için PR'ın main'deki squash commit'i
+geri alınır (`git revert`); yazılmış fiyatlar tazelik kuralıyla 18 saatte `stale`,
+48 saatte `unknown` olur. SQL değişiklikleri bundan bağımsızdır ve zararsızdır;
+yine de geri almak gerekirse `database/b9_geri_alma.sql`: tetikleyiciyi eski
+tanımına döndürür, arşivdeki geçmişi geri taşır (bu arada silinmiş istasyonların
+satırları arşivde kalır, aynı satır iki kez eklenmez). İlçe düzeltmesi geri
+alınmaz.
 
 Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bilerek
 yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine

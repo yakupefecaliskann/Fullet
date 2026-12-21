@@ -59,7 +59,7 @@ YAKITLAR = {
 
 # Plaka kodları; İstanbul'un yerine iki yakası (EPDK belgesi: 341 Anadolu,
 # 342 Avrupa). Toplam 82 bölge. İstanbul önce sorulur: Shell'in en büyük bölgesi
-# (1.326 istasyonun 186'sı, Aralık 2026); süre bütçesi dolarsa kesilen, sondaki
+# (1.326 istasyonun 190'ı, Aralık 2026); süre bütçesi dolarsa kesilen, sondaki
 # küçük iller olur.
 BOLGE_KODLARI = tuple(
     ["341", "342"] + [f"{kod:02d}" for kod in range(1, 82) if kod != 34]
@@ -68,10 +68,9 @@ BOLGE_KODLARI = tuple(
 # Bir dağıtıcı fiyatı her değiştiğinde bildirir. Aralık 2026'da Shell İstanbul
 # Avrupa için 20 günde 9 bildirim yaptı, en uzun ara 5 gündü. Üç haftadır
 # bildirim yoksa fiyat güncel sayılmaz (marka bırakmış ya da servis bozulmuş
-# olabilir). Kural yakıt bazındadır: bir ilin bütün yakıtları eskiyse o il hiç
-# yazılmaz ve fiyatı tazelik kuralıyla bayatlar; yalnızca biri eskiyse yazma yolu
-# o ildeki istasyonlarda o yakıtı hemen unknown'a çeker. Aralık 2026'da bir
-# markanın bütün yakıtları hep aynı tarihle geliyordu.
+# olabilir). Yakıtlardan biri bile eskiyse o il bu koşuda hiç yazılmaz
+# (tam_kayitlar). Aralık 2026'da bir markanın bütün yakıtları hep aynı tarihle
+# geliyordu.
 MAX_BILDIRIM_YASI = timedelta(days=21)
 
 # Servis yanıtı bir il için ~3 sn sürüyor. Aradaki kısa bekleme, 82 isteği
@@ -84,7 +83,7 @@ ZAMAN_ASIMI = (5, 30)
 TSI = timezone(timedelta(hours=3))
 
 # Bir ilin fiyatı markanın iller arası medyanından bu orandan fazla saparsa o il
-# o yakıtta yazılmaz: veri giriş hatasıdır (ondalık kayması: 7,68 ya da 768).
+# bu koşuda yazılmaz: veri giriş hatasıdır (ondalık kayması: 7,68 ya da 768).
 # Yazma yolunun 0 < fiyat < 300 kontrolü bunu yakalamaz. 20 Aralık 2026'da iller
 # arası en büyük sapma benzinde %2,6, motorinde %2,3'tü.
 AYKIRI_ORAN = 0.10
@@ -220,6 +219,27 @@ def aykirilari_ayikla(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return temiz
 
 
+def tam_kayitlar(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Yakıtlarından biri eksik il kaydını bu koşuda bütünüyle atar.
+
+    Yakıt eski bildirim ya da aykırı fiyat yüzünden düşmüş olabilir. Kalan yakıt
+    yazılsaydı yazma yolu eksik yakıtı o ilin bütün Shell istasyonlarında hemen
+    unknown'a çekerdi (İstanbul Avrupa'da 111 istasyon): önceki doğru fiyat
+    gizlenir, kapsam ise tam görünürdü. Atılan il kapsamda eksik görünür ve uyarı
+    alarmı açar; önceki fiyatları tazelik kuralıyla bayatlar.
+    """
+    beklenen = set(YAKITLAR.values())
+    tam = []
+    for kayit in kayitlar:
+        eksik = sorted(beklenen - set(kayit["fiyatlar"]))
+        if eksik:
+            print(f"[WARN] EPDK {kayit['marka']} {kayit['il']}: güncel {', '.join(eksik)} yok; "
+                  "il bu koşuda yazılmadı.")
+        else:
+            tam.append(kayit)
+    return tam
+
+
 def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
     yanit = oturum.post(
         UC_NOKTA,
@@ -274,7 +294,7 @@ def kazi(
                     f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
                 )
                 break
-    kayitlar = aykirilari_ayikla(il_kayitlari(bildirimler, bugun))
+    kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
     fiyatli_iller = {kayit["il"] for kayit in kayitlar}
     eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
     if eksik:
