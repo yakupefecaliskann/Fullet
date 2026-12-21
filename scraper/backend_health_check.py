@@ -65,7 +65,7 @@ def evaluate_bot_silence(
     bot_name: str,
     *,
     yas: float,
-    son_basari,
+    son_kosu,
     warn_hours: float,
     fail_hours: float,
     outage=None,
@@ -83,7 +83,7 @@ def evaluate_bot_silence(
     * Bot iyileştiyse kayıt artık bayattır ve SİLİNMESİ istenmeli; yoksa
       kaynağın gelecekteki gerçek arızası sessizce yutulur.
     """
-    detay = f"son başarı {yas:.0f} saat önce ({son_basari.date()})"
+    detay = f"veri yazan son koşu {yas:.0f} saat önce ({son_kosu.date()})"
     etiket = f"bot silence {bot_name}"
 
     if outage is not None and yas <= warn_hours:
@@ -117,7 +117,7 @@ def son_calisan_kosu(service, bot_name: str) -> datetime | None:
     epdk_bot'un tek bir eksik bölgesi (eşik %100) 24 saat sonra bu taramayı
     "bot sessiz" diye kırmızıya çevirirdi; bot oysa 81/82 bölgeyi yazıyor.
     """
-    from telemetry import NON_FAILURE_STATUSES
+    from telemetry import NON_FAILURE_STATUSES  # main()'deki geç import'larla aynı: modül yüklenirken .env okunmasın
 
     rows = (
         service.table("bot_runs")
@@ -465,17 +465,17 @@ def main() -> int:
         now = datetime.now(timezone.utc)
         for bot_name, grup in gruplar:
             warn_hours, fail_hours = BOT_SILENCE_HOURS[grup]
-            son_basari = son_calisan_kosu(service, bot_name)
+            son_kosu = son_calisan_kosu(service, bot_name)
             outage = outage_for_bot(bot_name)
-            if son_basari is None:
+            if son_kosu is None:
                 _fail(f"bot silence {bot_name}", "veri yazan (success ya da degraded) koşu kaydı yok")
                 failed = True
                 continue
-            yas = (now - son_basari).total_seconds() / 3600
+            yas = (now - son_kosu).total_seconds() / 3600
             for seviye, etiket, ayrinti in evaluate_bot_silence(
                 bot_name,
                 yas=yas,
-                son_basari=son_basari,
+                son_kosu=son_kosu,
                 warn_hours=warn_hours,
                 fail_hours=fail_hours,
                 outage=outage,

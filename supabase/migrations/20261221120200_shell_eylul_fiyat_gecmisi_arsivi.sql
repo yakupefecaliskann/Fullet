@@ -31,7 +31,11 @@ BEGIN
       AND g.degisim_tarihi < '2026-09-10T00:00:00Z'
     RETURNING g.*
   )
-  INSERT INTO arsiv.shell_fiyat_gecmisi_eylul_2026 SELECT * FROM silinen;
+  -- Geri alma (b9_geri_alma.sql) sonrası yeniden çalışırsa satır arşivde zaten
+  -- var; aynı id ikinci kez yazılmaz (arşiv tablosunda anahtar yok).
+  INSERT INTO arsiv.shell_fiyat_gecmisi_eylul_2026
+  SELECT s.* FROM silinen AS s
+  WHERE NOT EXISTS (SELECT 1 FROM arsiv.shell_fiyat_gecmisi_eylul_2026 AS a WHERE a.id = s.id);
   GET DIAGNOSTICS tasinan = ROW_COUNT;
   -- 21 Aralık ölçümü 84.468 satır; çok daha fazlası bir yanlış anlamadır.
   IF tasinan > 90000 THEN

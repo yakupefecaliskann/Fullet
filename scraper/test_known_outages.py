@@ -227,7 +227,7 @@ class HealthCheckSilenceTest(unittest.TestCase):
 
         params = dict(
             yas=200.0,
-            son_basari=datetime(2026, 9, 9, tzinfo=timezone.utc),
+            son_kosu=datetime(2026, 9, 9, tzinfo=timezone.utc),
             warn_hours=12,
             fail_hours=24,
             outage=None,
@@ -336,34 +336,50 @@ class SupabaseKeyRoleTest(unittest.TestCase):
         self.assertIsNone(_jwt_role(None))
 
 
-
 class SonCalisanKosuTest(unittest.TestCase):
     """Sessizlik taraması 'degraded' koşuyu da botun çalıştığı sayar."""
 
-    def test_degraded_da_sayilir(self):
+    def test_degraded_da_sayilir_basarisiz_sayilmaz(self):
         import backend_health_check
 
-        cagrilar = []
+        satirlar = [  # en yeni başta
+            {"started_at": "2026-12-21T16:46:19+00:00", "status": "failed"},
+            {"started_at": "2026-12-21T10:46:19+00:00", "status": "degraded"},
+            {"started_at": "2026-12-21T04:46:19+00:00", "status": "success"},
+        ]
 
         class Sorgu:
-            def __getattr__(self, ad):
-                def kaydet(*args, **kwargs):
-                    cagrilar.append((ad, args))
-                    return self
-                return kaydet
+            """Yalnızca durum süzgecini uygulayan sahte PostgREST sorgusu."""
+
+            def __init__(self):
+                self.kalan = list(satirlar)
+
+            def in_(self, alan, degerler):
+                self.kalan = [r for r in self.kalan if r[alan] in degerler]
+                return self
+
+            def eq(self, alan, deger):
+                if alan != "bot_name":
+                    self.kalan = [r for r in self.kalan if r[alan] == deger]
+                return self
+
+            def select(self, *_):
+                return self
+
+            def order(self, *_, **__):
+                return self
+
+            def limit(self, n):
+                self.kalan = self.kalan[:n]
+                return self
 
             def execute(self):
-                return unittest.mock.Mock(data=[{"started_at": "2026-12-21T10:46:19+00:00", "status": "degraded"}])
+                return unittest.mock.Mock(data=self.kalan)
 
         servis = unittest.mock.Mock()
-        servis.table.return_value = Sorgu()
+        servis.table.side_effect = lambda _: Sorgu()
         son = backend_health_check.son_calisan_kosu(servis, "epdk_bot.py")
         self.assertEqual(son, datetime(2026, 12, 21, 10, 46, 19, tzinfo=timezone.utc))
-        [(_, (alan, durumlar))] = [c for c in cagrilar if c[0] == "in_"]
-        self.assertEqual(alan, "status")
-        self.assertEqual(set(durumlar), {"success", "ok", "degraded"})
-        self.assertNotIn("eq", [c[0] for c in cagrilar if c[1] and c[1][0] == "status"])
-
 
 if __name__ == "__main__":
     unittest.main()

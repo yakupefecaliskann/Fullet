@@ -296,7 +296,8 @@ class KaziTest(unittest.TestCase):
         # Bütçe dolmadan hemen önce başlayan bölge asılı bir serviste her deneme
         # okuma zaman aşımı kadar sürer; urllib3 2.x denemeler arasında 0, 2b, 4b
         # sn bekler. Değerler botun kullandığı oturumdan okunur: http_utils'in
-        # yeniden deneme ayarı değişirse hesap da değişir.
+        # yeniden deneme ayarı değişirse aşağıdaki 129 kırılır ve epdk_bot ile
+        # run_all_bots yorumlarındaki 129'un da güncellenmesini zorlar.
         retry = e.HTTP.get_adapter("https://").max_retries
         bekleme = sum(retry.backoff_factor * 2 ** (n - 1) for n in range(2, retry.total + 1))
         asili_bolge = (retry.total + 1) * e.ZAMAN_ASIMI[1] + bekleme
