@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Yereldeki sürümle aynı. Sabitlenmezse yeni bir stable sürümün getirdiği
+  # lint kuralı `flutter analyze`'ı ilgisiz bir PR'da kırmızıya çevirir.
+  # Yerelde Flutter yükseltilince burası da güncellenir.
+  FLUTTER_VERSION: "3.44.8"
+
 jobs:
   python-tests:
     name: Scraper tests (Python)
@@ -53,6 +59,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Create placeholder .env asset
@@ -64,6 +71,11 @@ jobs:
       - name: Install dependencies
         working-directory: ./fullet_flutter
         run: flutter pub get
+
+      - name: Analyze
+        working-directory: ./fullet_flutter
+        # Bilgi düzeyindeki bulgular da kırar: yerelde "No issues found" tutuluyor.
+        run: flutter analyze
 
       - name: Run unit tests
         working-directory: ./fullet_flutter
