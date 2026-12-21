@@ -306,7 +306,7 @@ Ya da Dashboard → Edge Functions → `fiyat-push` → Delete.
 Kaynağı kaybolmuyor: commit `224d200` içinde duruyor
 (`supabase/functions/fiyat-push/index.ts`, 3 Ağustos 2026'da depodan silinmişti).
 
-### 10.3 Shell fiyat kaynağı — ✅ EPDK (20 Aralık 2026)
+### 10.3 Shell fiyat kaynağı — ✅ EPDK (B9, Aralık 2026)
 
 Shell'in benzin ve motorin fiyatı `epdk_bot.py` ile EPDK'nın açık web servisinden
 (sorgu 72, il × marka) geliyor; kaynak etiketi `epdk.gov.tr/bildirim/shell`.
@@ -318,6 +318,12 @@ ilçeler il fiyatının 11–24 kuruş altındaydı; EPDK yalnızca il fiyatı v
 `ops_report.LOCATION_ONLY_BRANDS` boş, Shell için benzin ve motorin kapsamı
 denetleniyor. LPG yazılmıyor: EPDK'da Shell & Turcas otogaz tarifesi var ama
 hangi Shell istasyonunun LPG sattığı envanterde yok.
+
+İlk koşudan önce canlıya uygulanması gereken iki değişiklik (kullanıcı SQL
+Editor'da çalıştırır): `20261221120000` tetikleyicisi (gösterilmeyen `unknown`
+fiyatın yenilenmesi fiyat geçmişine "değişim" diye yazılmaz; yoksa Shell'in
+Eylül fiyatından bugüne her istasyonda sahte "↓ -3,00 TL · 0 saat önce" görünür)
+ve 4 İstanbul Shell istasyonunun ilçe düzeltmesi.
 
 Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bilerek
 yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine

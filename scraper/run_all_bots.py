@@ -57,8 +57,9 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
-    # 82 bölge, istek başına ~3,5 sn + 0,5 sn bekleme ≈ 330 sn (20 Ara 2026,
-    # yerel ölçüm). Varsayılan 300 sn yetmez; kaynak yavaşlarsa pay kalsın.
+    # 82 bölge yerelde 273 sn sürdü (20 Ara 2026); varsayılan 300 sn yetmez.
+    # Bot kendi SURE_BUTCESI_SN'sinde (480) durup elindekini yazar; 600 sn o
+    # bütçenin üstünde yazma payı bırakır.
     "epdk_bot.py": 600,
     "news_bot.py": 90,
 }

@@ -78,10 +78,20 @@ class IlKayitlariTest(unittest.TestCase):
                                      "fiyatlar": {"Kursunsuz 95": 76.0, "Motorin": 87.1},
                                      "veri_kaynagi": e.KAYNAK}])
 
-    def test_ayni_yakitta_en_yeni_bildirim_alinir(self):
-        kayitlar = e.il_kayitlari([_b("Motorin", 87.1, date(2026, 12, 18)),
-                                   _b("Motorin", 85.0, date(2026, 12, 10))], BUGUN)
-        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 87.1})
+    def test_ayni_yakitta_en_yeni_bildirim_alinir_sira_fark_etmez(self):
+        yeni, eski = _b("Motorin", 87.1, date(2026, 12, 18)), _b("Motorin", 85.0, date(2026, 12, 10))
+        for sira in ([yeni, eski], [eski, yeni]):
+            self.assertEqual(e.il_kayitlari(sira, BUGUN)[0]["fiyatlar"], {"Motorin": 87.1})
+
+    def test_ayni_gun_iki_fiyatta_yuksek_olan_alinir_ve_uyarilir(self):
+        dusuk, yuksek = _b("Motorin", 86.9, date(2026, 12, 18)), _b("Motorin", 87.1, date(2026, 12, 18))
+        for sira in ([dusuk, yuksek], [yuksek, dusuk]):
+            with unittest.mock.patch("builtins.print") as yazdir:
+                self.assertEqual(e.il_kayitlari(sira, BUGUN)[0]["fiyatlar"], {"Motorin": 87.1})
+            self.assertIn("[WARN]", yazdir.call_args.args[0])
+        with unittest.mock.patch("builtins.print") as yazdir:
+            e.il_kayitlari([yuksek, _b("Motorin", 87.1, date(2026, 12, 18))], BUGUN)
+        yazdir.assert_not_called()
 
     def test_eski_bildirim_atlanir_sinir_dahil(self):
         sinirda = BUGUN - e.MAX_BILDIRIM_YASI
@@ -142,6 +152,22 @@ class KaziTest(unittest.TestCase):
         self.assertEqual(sorulan, bolgeler)
         self.assertEqual((basarili, toplam), (2, len(bolgeler)))
 
+    def test_sure_butcesi_dolunca_kalan_bolgeler_sorulmaz(self):
+        sorulan, an = [], [0.0]
+
+        def sor(kod):
+            sorulan.append(kod)
+            an[0] += 200.0  # her bölge 200 sn sürüyor
+            return [_b("Motorin", 87.1, BUGUN, il=kod)]
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
+                                                    bugun=BUGUN, saat=lambda: an[0])
+        # 0, 200 ve 400. saniyede başlayanlar sorulur; 600 > 480 olunca durur.
+        self.assertEqual(sorulan, bolgeler[:3])
+        self.assertEqual((len(kayitlar), yanit_veren, toplam), (3, 3, 5))
+
     def test_bolge_kodlari_istanbulu_iki_yaka_sayar(self):
         self.assertEqual(len(e.BOLGE_KODLARI), 82)
         self.assertEqual(len(set(e.BOLGE_KODLARI)), 82)
@@ -149,7 +175,24 @@ class KaziTest(unittest.TestCase):
         self.assertIn("342", e.BOLGE_KODLARI)
         self.assertNotIn("34", e.BOLGE_KODLARI)
         self.assertIn("<parametreler>06</parametreler>", e.istek_govdesi("06"))
-        self.assertIn(f"<sorguNo>{e.SORGU_NO}</sorguNo>", e.istek_govdesi("06"))
+        # EPDK belgesindeki sorgu numarası; modülden okunursa değişikliği yakalamaz.
+        self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
+
+
+class MainTest(unittest.TestCase):
+    def test_kapsam_guncel_fiyat_veren_bolgeyi_sayar(self):
+        """Üç bölge yanıt verdi ama yalnızca birinde güncel Shell fiyatı var."""
+        import db_utils
+
+        kayit = {"marka": "Shell", "il": "ANKARA", "ilce": "", "fiyatlar": {"Motorin": 87.1},
+                 "veri_kaynagi": e.KAYNAK}
+        with unittest.mock.patch.object(e, "kazi", return_value=([kayit], 3, 3)), \
+             unittest.mock.patch.object(db_utils, "save_to_supabase") as kaydet, \
+             unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=0) as bitir, \
+             unittest.mock.patch("builtins.print"):
+            self.assertEqual(e.main(), 0)
+        kaydet.assert_called_once_with([kayit], default_brand="Shell")
+        self.assertEqual((bitir.call_args.kwargs["targets_ok"], bitir.call_args.kwargs["targets_total"]), (1, 3))
 
 
 class KayitHattiTest(unittest.TestCase):

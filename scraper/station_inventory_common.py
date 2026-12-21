@@ -20,7 +20,8 @@ degil:
 
 3. ISTANBUL ILCE DOGRULAMASI — fiyat yolu Istanbul'u ANADOLU/AVRUPA
    bolgelerine ayirir. Bu iki listenin disinda kalan ilce (canlida "MERKEZ")
-   hicbir bolgeye giremez ve hicbir zaman fiyat almaz. (21 Ara 2026'ya kadar
+   hicbir bolgeye giremez ve dogrudan eslesmeyle fiyat almaz (bolgesel yolda
+   yalnizca il yedeginden iki yakanin medyanini alir). (21 Ara 2026'ya kadar
    fiyat yolu boyle kayitlari her kosuda pasife de cekiyordu; o adim kaldirildi,
    bkz. test_regional_save_integration.FiyatYoluIstasyonKapatmazTest.)
 """

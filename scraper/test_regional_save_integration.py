@@ -24,7 +24,9 @@ import unittest
 import unittest.mock
 from types import SimpleNamespace
 
+import database_writes
 import db_utils
+import matching
 import sanity_gate
 
 TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
@@ -262,8 +264,14 @@ class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
 
     def _patches(self, client: _RecordingClient):
         patch = unittest.mock.patch.object
+        # Sahte istemci yazma yolunun KULLANDIĞI her modüle verilir. Yerelde
+        # config.supabase canlı istemcidir (scraper/.env): yalnızca db_utils'e
+        # verilseydi, database_writes ya da matching'e geri gelen bir yazma canlı
+        # veritabanına giderdi ve test yine geçerdi.
         return [
             patch(db_utils, "supabase", client),
+            patch(database_writes, "supabase", client),
+            patch(matching, "supabase", client),
             patch(db_utils, "is_dry_run", return_value=False),
             patch(db_utils, "is_write_allowed", return_value=True),
             patch(sanity_gate, "_reference_medians",
