@@ -1,0 +1,91 @@
+name: Android release build
+
+# R6: imzasız release derlemesi. Hata ayıklama derlemesinde görünmeyen kırılmalar
+# yalnızca release'te çıkar: 14 Eki 2026'da 1.0.5 release derlemesi manifest
+# yer tutucusu yüzünden kırıldı, R8 ve kaynak küçültme de yalnızca burada çalışır.
+# Bu iş derlemenin kırılmadığını kanıtlar; R8'in çalışma anında sildiği bir sınıfı
+# (1.0.3'te hatırlatıcıları bozan türden) yakalamaz, o telefonda denenir.
+#
+# Gizli değer KULLANILMAZ: imza anahtarı yok (paket imzasız), harita anahtarı ve
+# Firebase ayarı yer tutucudur. Bu yüzden çıkan APK yalnızca derleme kanıtıdır,
+# kurulup kullanılmaz ve saklanmaz.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - fullet_flutter/**
+      - .github/workflows/android-release.yml
+  pull_request:
+    paths:
+      - fullet_flutter/**
+      - .github/workflows/android-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.44.8"  # tests.yml ile aynı tutulmalı
+
+jobs:
+  build:
+    name: Unsigned release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Create placeholder inputs
+        working-directory: ./fullet_flutter
+        # .env ve google-services.json .gitignore'da. Google Services eklentisi
+        # yalnızca paket adının eşleşmesini ister; değerler sahtedir.
+        run: |
+          touch .env
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "fullet-ci-yer-tutucu",
+              "storage_bucket": "fullet-ci-yer-tutucu.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": { "package_name": "com.fullet.app" }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "ci-yer-tutucu" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Install dependencies
+        working-directory: ./fullet_flutter
+        run: flutter pub get
+
+      - name: Build unsigned release APK
+        working-directory: ./fullet_flutter
+        env:
+          # build.gradle anahtarsız release'i bilerek durdurur (boş harita olayı);
+          # derleme kanıtı için yer tutucu yeterli.
+          MAPS_API_KEY: ci-yer-tutucu
+        run: flutter build apk --release
