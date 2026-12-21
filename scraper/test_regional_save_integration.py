@@ -47,6 +47,12 @@ class _RecordingQuery:
         self._table = table
         self._calls: list[tuple[str, tuple]] = []
 
+    @property
+    def not_(self) -> "_RecordingQuery":
+        # supabase-py'de `not_` çağrı değil özniteliktir: `.not_.ilike(...)`.
+        self._calls.append(("not_", ()))
+        return self
+
     def __getattr__(self, method: str):
         def call(*args, **_kwargs):
             if method == "execute":
@@ -99,7 +105,6 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
              patch(db_utils, "is_dry_run", return_value=False), \
              patch(db_utils, "is_write_allowed", return_value=True), \
              patch(db_utils, "_load_brand_stations", return_value=stations_by_city), \
-             patch(db_utils, "_reset_split_region_targets"), \
              patch(db_utils, "_bulk_upsert_prices", side_effect=bulk_upsert), \
              patch(sanity_gate, "_reference_medians", return_value=reference), \
              patch(sanity_gate, "create_system_alert"), \
@@ -212,6 +217,114 @@ class RegionalSaveIntegrationTest(unittest.TestCase):
         self.assertNotIn("LPG", written)
         self.assertNotIn("LPG", swept, "reddedilen yakıt süpürülmemeli")
         self.assertEqual(written["Kursunsuz 95"], {f"po_{city}" for city in cities})
+
+
+def _deactivations(client: _RecordingClient) -> list[list[tuple[str, tuple]]]:
+    """istasyonlar tablosunu `aktif: False` yapan bütün yazmalar."""
+    return [
+        calls
+        for table, calls in client.executed
+        if table == "istasyonlar"
+        and any(
+            method == "update" and args and args[0].get("aktif") is False
+            for method, args in calls
+        )
+    ]
+
+
+ISTANBUL_ITEMS = [
+    {"marka": "Shell", "il": "ISTANBUL", "ilce": region,
+     "fiyatlar": {"Kursunsuz 95": price, "Motorin": price + 11.0},
+     "veri_kaynagi": "epdk.gov.tr/bildirim/shell", "veri_kapsami": "regional_official"}
+    for region, price in (("ANADOLU", 74.8), ("AVRUPA", 75.0))
+]
+
+
+class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
+    """Fiyat yazma yolu hiçbir istasyonu pasife çekmez (21 Aralık 2026).
+
+    Eskiden iki yazma yolu da İstanbul'u iki yaka hâlinde veren markanın bütün
+    İstanbul istasyonlarını önce `aktif=False` yapıyor, sonra yakası tanınanları
+    yeniden açıyordu. Net etkisi yalnızca ilçesi tanınmayan istasyonları
+    (boş ilçe, "MASLAK" gibi mahalle adı) uygulamadan kalıcı olarak silmekti:
+    RLS ve RPC `aktif = TRUE` ister ve purge_inactive_stations 30 gün sonra
+    kaydı siler. Shell'in 4 gerçek istasyonu bu yüzden EPDK'nın ilk koşusunda
+    kaybolacaktı. Ayrıca koşu sürerken markanın İstanbul'u bir süre karanlık
+    kalıyordu. Tanınmayan istasyon artık yalnızca fiyat almaz, görünür kalır.
+    """
+
+    STATIONS = [
+        _station("anadolu", "Shell", "ISTANBUL", "KADIKOY"),
+        _station("avrupa", "Shell", "ISTANBUL", "SISLI"),
+        _station("mahalle", "Shell", "ISTANBUL", "MASLAK"),
+        _station("bos", "Shell", "ISTANBUL", ""),
+    ]
+
+    def _patches(self, client: _RecordingClient):
+        patch = unittest.mock.patch.object
+        return [
+            patch(db_utils, "supabase", client),
+            patch(db_utils, "is_dry_run", return_value=False),
+            patch(db_utils, "is_write_allowed", return_value=True),
+            patch(sanity_gate, "_reference_medians",
+                  return_value={"Kursunsuz 95": 74.9, "Motorin": 86.0}),
+            patch(sanity_gate, "create_system_alert"),
+            patch(sanity_gate, "resolve_system_alerts"),
+        ]
+
+    def _run(self, save, extra_patches, client):
+        with contextlib.ExitStack() as stack:
+            for active_patch in self._patches(client) + extra_patches:
+                stack.enter_context(active_patch)
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            save([dict(item) for item in ISTANBUL_ITEMS])
+
+    def test_bolgesel_yol(self):
+        client = _RecordingClient()
+        written: list[dict] = []
+
+        def bulk_upsert(rows):
+            written.extend(rows)
+            return len(rows)
+
+        stations_by_city = {("Shell", "ISTANBUL"): [dict(s) for s in self.STATIONS]}
+        self._run(
+            db_utils.save_regional_prices_to_supabase,
+            [
+                unittest.mock.patch.object(db_utils, "_load_brand_stations",
+                                           return_value=stations_by_city),
+                unittest.mock.patch.object(db_utils, "_bulk_upsert_prices",
+                                           side_effect=bulk_upsert),
+            ],
+            client,
+        )
+
+        self.assertEqual(_deactivations(client), [])
+        prices = {(row["istasyon_id"], row["yakit_tipi"]): row["fiyat"] for row in written}
+        self.assertEqual(prices[("anadolu", "Kursunsuz 95")], 74.8)
+        self.assertEqual(prices[("avrupa", "Kursunsuz 95")], 75.0)
+        # Bu yolda yakası tanınmayan istasyon il yedeğinden iki yakanın
+        # medyanını alır (B11 kuralı: ilde en az iki satır var).
+        self.assertAlmostEqual(prices[("mahalle", "Kursunsuz 95")], 74.9, places=2)
+
+    def test_il_yolu(self):
+        """epdk_bot, PO, Opet ve Aytemiz bu yolu (save_to_supabase) kullanır."""
+        client = _RecordingClient()
+
+        def targets(item):
+            return [s for s in self.STATIONS
+                    if db_utils._station_district_in_istanbul_region(s["ilce"], item["ilce"])]
+
+        self._run(
+            lambda items: db_utils.save_to_supabase(items, default_brand="Shell"),
+            [
+                unittest.mock.patch.object(db_utils, "_station_targets", side_effect=targets),
+                unittest.mock.patch.object(db_utils, "_bulk_upsert_prices", return_value=0),
+            ],
+            client,
+        )
+
+        self.assertEqual(_deactivations(client), [])
 
 
 if __name__ == "__main__":

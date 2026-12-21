@@ -31,7 +31,6 @@ from matching import _station_targets
 from database_writes import (
     _bulk_upsert_prices,
     _bulk_write_station_inventory,
-    _reset_split_region_targets,
     _load_brand_stations,
     _regional_targets_from_loaded,
     _chunks,
@@ -425,8 +424,6 @@ def save_regional_prices_to_supabase(
         print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
         return SaveSummary(0, 0, skipped, ())
 
-    _reset_split_region_targets(normalized)
-
     refreshed_at = datetime.now(timezone.utc).isoformat()
     stations_by_brand_city = _load_brand_stations(item["marka"] for item in normalized)
     station_updates_by_source: dict[str, set[str]] = {}
@@ -548,8 +545,6 @@ def save_to_supabase(
     prices_touched = 0
     brands_touched: set[str] = set()
     station_fuels: dict[str, set[str]] = {}
-
-    _reset_split_region_targets(normalized)
 
     for item in normalized:
         try:
