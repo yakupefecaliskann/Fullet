@@ -61,8 +61,8 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
   akış haberden saatler sonra güncellenebilir.
 - Pencerenin ilk KUME_ARALIGI'nda başlayan beklenti atlanır (beklenti_akisi).
   zam_tespiti.main'in --gun değeri bu yüzden en az ONERILEN_MIN_GUN olmalı:
-  atlanan baş, en uzun haber dalgası (~5 gün) ve GERCEKLESME_SURESI pencereye
-  sığmalı. Ölçüm (her olaydan 1 saat önce; 27 olaydan akışta önceden görünen;
+  atlanan baş, bir haber dalgası ve GERCEKLESME_SURESI pencereye sığmalı.
+  Ölçüm (her olaydan 1 saat önce; 27 olaydan akışta önceden görünen;
   b8b_gun_taramasi_cikti.txt): 5 gün 11, 6 gün 14, 8 gün 17, 10 ve 14 gün 20.
   5 günde "yansımadı" hiç görünmüyordu; 14 günde dönemin beş yansımayanının
   hepsi görünüyordu.
@@ -145,9 +145,9 @@ ERKEN_GERCEKLESME_PAYI = timedelta(hours=12)
 # Kaynak kimliği. Google News aynı yayını kimi zaman adla, kimi zaman alan
 # adıyla verir ("Habertürk" / "haberturk.com", "BirGün Gazetesi" / "birgun.net");
 # Ocak–Aralık 2026 verisinde (2.311 başlık) 182 ad 147 yayına iner, 30 yayın
-# birden çok adla geçer. Alan adının kökü alınır, Türkçe harfler katlanır, boşluk ve noktalama
-# atılır, sondaki genel ek düşer. Fazla birleştirme kaynak sayısını yalnızca
-# düşürür, yani güvenli taraftadır.
+# birden çok adla geçer. Alan adının kökü alınır, Türkçe harfler katlanır,
+# boşluk ve noktalama atılır, sondaki genel ek düşer. Fazla birleştirme kaynak
+# sayısını yalnızca düşürür, yani güvenli taraftadır.
 _KATLA = str.maketrans("çğıöşüâîû", "cgiosuaiu")
 _UST_ALAN = frozenset({"com", "net", "org", "tr", "tv", "digital", "link", "info",
                        "co", "gov", "biz", "news", "gen", "web"})

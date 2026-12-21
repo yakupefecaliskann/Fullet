@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from zam_beklentisi import ONERILEN_MIN_GUN
 from zam_tespiti import (
     Degisim,
     _hepsini_oku,
@@ -609,10 +610,11 @@ class MainTest(unittest.TestCase):
     def test_kisa_pencerede_beklenti_uyarisi(self):
         # Ölçüm (Fullet-plan/kapi/B8/b8b_gun_taramasi_cikti.txt): 10 günden kısa
         # pencerede önceden görünen olay azalıyor, 5 günde "yansımadı" hiç görünmüyor.
-        for gun, uyari in (("9", True), ("10", False)):
+        self.assertEqual(ONERILEN_MIN_GUN, 10)
+        for gun, uyari in ((ONERILEN_MIN_GUN - 1, True), (ONERILEN_MIN_GUN, False)):
             with self.subTest(gun=gun), contextlib.redirect_stdout(io.StringIO()) as cikti:
-                main(["--gun", gun, "--cikti", self.cikti], istemci=_SahteIstemci({}))
-            self.assertEqual("beklenti akışı 10 günden kısa" in cikti.getvalue(), uyari)
+                main(["--gun", str(gun), "--cikti", self.cikti], istemci=_SahteIstemci({}))
+            self.assertEqual(f"beklenti akışı {ONERILEN_MIN_GUN} günden kısa" in cikti.getvalue(), uyari)
 
     def test_gun_en_az_bir_olmali(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

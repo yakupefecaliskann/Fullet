@@ -609,7 +609,7 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
     parser.add_argument("--gun", type=_pozitif_gun, default=14,
                         help="fiyat_gecmisi ve haberlerden kaç gün geriye bakılsın (en az 1). "
                              f"Beklentiler pencerenin ilk {BEKLENTI_KUME_ARALIGI / timedelta(hours=1):.0f} "
-                             f"saatini atlar; en az {ONERILEN_MIN_GUN} gün gerekir.")
+                             f"saatini atlar; en az {ONERILEN_MIN_GUN} gün önerilir.")
     parser.add_argument("--cikti", required=True, help="özetin yazılacağı yerel JSON dosyası")
     args = parser.parse_args(argv)
 
