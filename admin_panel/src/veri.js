@@ -18,6 +18,17 @@ export const SATIR_TAVANI = 1000;
 // Bir okuma bundan uzun sürerse kesilir; asılı bir istek sonraki yenilemeleri
 // durdurmasın (yenileme aynı anda yalnızca bir kez çalışır).
 export const OKUMA_ZAMAN_ASIMI_MS = 20e3;
+export const CEVRIMDISI = 'Cihaz çevrimdışı.';
+
+// Supabase ve tarayıcının bilinen İngilizce hataları; bilinmeyen olduğu gibi.
+export function okumaHatasiMetni(mesaj) {
+  if (/statement timeout|57014/i.test(mesaj)) return 'Veritabanı sorgusu zaman aşımına uğradı.';
+  if (/timed out|timeout|aborted/i.test(mesaj)) return `Okuma ${OKUMA_ZAMAN_ASIMI_MS / 1e3} sn içinde bitmedi.`;
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(mesaj)) return 'Bağlantı kurulamadı.';
+  if (/jwt expired|invalid jwt|refresh token/i.test(mesaj)) return 'Oturumun süresi doldu; yeniden giriş yap.';
+  if (/permission denied|42501/i.test(mesaj)) return 'Veritabanı bu okumaya izin vermedi.';
+  return mesaj;
+}
 
 const YETKI_MESAJI = 'Kayıt dönmedi; oturumun yönetici yetkisi düşmüş olabilir.';
 
@@ -58,7 +69,8 @@ async function markaSayimi(supabase, marka, sinyal) {
       .eq('yakit_tipi', yakit)
       .or(GOSTERILEN_FIYAT)),
   ]);
-  // ops_report gibi: doğrulama izi olmayan satırlarda son_guncelleme'ye düşülür.
+  // Hiçbir satırda doğrulama izi yoksa son_guncelleme'ye düşülür (ops_report
+  // satır başına düşer; canlıda son_dogrulama varsayılanı NOW(), fark doğmaz).
   let an = satirlar(sonDogrulama)[0]?.son_dogrulama ?? null;
   if (an === null) an = satirlar(await sonAn('son_guncelleme'))[0]?.son_guncelleme ?? null;
   return {
@@ -74,14 +86,14 @@ async function kullanimSayimi(supabase, simdi, sinyal) {
     .select('install_id', { count: 'exact', head: true })
     .gte(kolon, once(ms))
     .abortSignal(sinyal);
-  const p = KULLANIM_PENCERELERI;
+  const pencere = KULLANIM_PENCERELERI;
   const [anlik, gun, hafta, ay, yeniHafta, surumler] = await Promise.all([
-    cihaz('last_seen', p.simdi.ms),
-    cihaz('last_seen', p.gun.ms),
-    cihaz('last_seen', p.hafta.ms),
-    cihaz('last_seen', p.ay.ms),
-    cihaz('first_seen', p.hafta.ms),
-    supabase.from('app_heartbeats').select('app_version').gte('last_seen', once(p.ay.ms))
+    cihaz('last_seen', pencere.simdi.ms),
+    cihaz('last_seen', pencere.gun.ms),
+    cihaz('last_seen', pencere.hafta.ms),
+    cihaz('last_seen', pencere.ay.ms),
+    cihaz('first_seen', pencere.hafta.ms),
+    supabase.from('app_heartbeats').select('app_version').gte('last_seen', once(pencere.ay.ms))
       .limit(SATIR_TAVANI).abortSignal(sinyal),
   ]);
   const surumSatirlari = satirlar(surumler);
@@ -107,7 +119,8 @@ function kosuSorgusu(supabase, bot, adet, sinyal) {
 
 // RLS ile aynı kural (büyük/küçük harf duyarsız e-posta), veritabanındaki tek tanımdan.
 export async function adminMi(supabase) {
-  const { data, error } = await supabase.rpc('is_fullet_admin');
+  const { data, error } = await supabase.rpc('is_fullet_admin')
+    .abortSignal(AbortSignal.timeout(OKUMA_ZAMAN_ASIMI_MS));
   if (error) throw error;
   return data === true;
 }
@@ -127,6 +140,12 @@ export function yetkiBosluguYakala(veri, hatalar) {
 
 // Her bölüm ayrı yüklenir: biri okunamazsa diğerleri yine görünür.
 export async function durumuYukle(supabase, simdi = Date.now()) {
+  // Cihaz çevrimdışıysa istek atılmaz: supabase-js ağ hatasında her okumayı
+  // 1, 2 ve 4 sn arayla yeniden dener (çevrimdışı ilk açılışta ~200 istek,
+  // 7,6 sn bekleme). 503/520 gibi geçici hatalarda o yeniden deneme kalır.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };
+  }
   const sinyal = AbortSignal.timeout(OKUMA_ZAMAN_ASIMI_MS);
   const bolumler = {
     // Her bot kendi sorgusuyla okunur. Tek bir "son N koşu" sorgusunda
@@ -166,7 +185,7 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
   const hatalar = [];
   sonuclar.forEach((sonuc, i) => {
     if (sonuc.status === 'fulfilled') veri[BOLUMLER[i]] = sonuc.value;
-    else hatalar.push({ bolum: BOLUMLER[i], mesaj: sonuc.reason?.message || String(sonuc.reason) });
+    else hatalar.push({ bolum: BOLUMLER[i], mesaj: okumaHatasiMetni(sonuc.reason?.message || String(sonuc.reason)) });
   });
   return { ...yetkiBosluguYakala(veri, hatalar), okunma: simdi };
 }

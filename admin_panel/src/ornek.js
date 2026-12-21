@@ -38,7 +38,8 @@ function kosular(simdi, sorun) {
         records_written: status === 'failed' ? 0 : kayit,
         targets_ok: bot === 'opet_bot.py' ? (status === 'degraded' ? 74 : 81) : null,
         targets_total: bot === 'opet_bot.py' ? 81 : null,
-        summary: `${bot} ${status} in ${sure.toFixed(1)}s`,
+        // run_all_bots.py'nin özet kalıpları.
+        summary: status === 'timeout' ? `${bot} timed out after ${sure.toFixed(0)}s` : `${bot} ${status} in ${sure.toFixed(1)}s`,
       });
     }
   }
@@ -100,7 +101,7 @@ function alarmlar(simdi, sorun) {
 export function ornekYuk(simdi, tur) {
   if (tur === 'baglanti') {
     const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
-    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: 'TypeError: Failed to fetch' })), okunma: simdi };
+    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: 'Cihaz çevrimdışı.' })), okunma: simdi };
   }
   const sorun = tur === 'sorun';
   const okunamadi = tur === 'okunamadi';

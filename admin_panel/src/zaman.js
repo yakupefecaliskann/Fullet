@@ -16,13 +16,16 @@ export function saatOnce(deger, simdi = Date.now()) {
   return Math.max(0, (simdi - ms) / SAAT_MS);
 }
 
+// Bu kadar saatten eski süre gün olarak yazılır ("3 gün önce").
+export const GUN_ESIGI_SAAT = 48;
+
 export function onceMetni(deger, simdi = Date.now()) {
   const saat = saatOnce(deger, simdi);
   if (saat === null) return 'hiç';
   const dakika = Math.floor(saat * 60);
   if (dakika < 1) return 'az önce';
   if (dakika < 60) return `${dakika} dk önce`;
-  if (saat < 48) return `${Math.floor(saat)} sa önce`;
+  if (saat < GUN_ESIGI_SAAT) return `${Math.floor(saat)} sa önce`;
   return `${Math.floor(saat / 24)} gün önce`;
 }
 

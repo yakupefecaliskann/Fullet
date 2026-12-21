@@ -7,7 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Durum from './Durum.jsx';
 import { girisHatasiMetni } from './giris.js';
 import { hasSupabaseConfig, supabase } from './supabaseClient.js';
-import { adminMi, birlestir, durumuYukle } from './veri.js';
+import {
+  adminMi, birlestir, durumuYukle, okumaHatasiMetni,
+} from './veri.js';
 import { onceMetni } from './zaman.js';
 
 // Ekran açıkken bu aralıkla, arka plandan dönünce de bu kadar eskiyse yenilenir.
@@ -129,19 +131,19 @@ function useDurumVerisi(yukleyici) {
       const sonuc = await yukleyici(Date.now());
       // Okunamayan bölümün önceki verisi korunur; hiçbir şey okunamadıysa
       // sonOkuma ilerlemez ve sonraki saat tikinde yeniden denenir.
-      setYuk((onceki) => {
-        const birlesik = birlestir(onceki, sonuc);
-        sonOkuma.current = birlesik.okunma ?? 0;
-        return birlesik;
-      });
+      setYuk((onceki) => birlestir(onceki, sonuc));
       setSimdi(Date.now());
     } catch (e) {
-      setHata(e.message || String(e));
+      setHata(okumaHatasiMetni(e.message || String(e)));
     } finally {
       suruyor.current = false;
       setYukleniyor(false);
     }
   }, [yukleyici]);
+
+  useEffect(() => {
+    sonOkuma.current = yuk?.okunma ?? 0;
+  }, [yuk]);
 
   useEffect(() => {
     yenile();
@@ -156,9 +158,12 @@ function useDurumVerisi(yukleyici) {
       if (Date.now() - sonOkuma.current >= YENILEME_MS) yenile();
     };
     document.addEventListener('visibilitychange', gorunur);
+    // Bağlantı geri gelince beklemeden okunur.
+    window.addEventListener('online', yenile);
     return () => {
       window.clearInterval(zamanlayici);
       document.removeEventListener('visibilitychange', gorunur);
+      window.removeEventListener('online', yenile);
     };
   }, [yenile]);
 
@@ -214,7 +219,7 @@ function CanliUygulama() {
     let iptal = false;
     adminMi(supabase)
       .then((izin) => { if (!iptal) setYetki({ durum: izin ? 'admin' : 'degil', hata: '' }); })
-      .catch((e) => { if (!iptal) setYetki({ durum: 'hata', hata: e.message || String(e) }); });
+      .catch((e) => { if (!iptal) setYetki({ durum: 'hata', hata: okumaHatasiMetni(e.message || String(e)) }); });
     return () => { iptal = true; };
   }, [eposta]);
 

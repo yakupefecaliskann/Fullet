@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import {
+  afterEach, describe, expect, it, vi,
+} from 'vitest';
 
 import {
   BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, MARKALAR,
 } from '../src/ozet.js';
 import {
-  SATIR_TAVANI, adminMi, birlestir, durumuYukle, yetkiBosluguYakala,
+  CEVRIMDISI, SATIR_TAVANI, adminMi, birlestir, durumuYukle, okumaHatasiMetni, yetkiBosluguYakala,
 } from '../src/veri.js';
 
 const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
@@ -86,7 +88,7 @@ describe('durumuYukle', () => {
       ? { data: null, error: new Error('permission denied') }
       : saglikliYanit(tablo, zincir)));
     const sonuc = await durumuYukle(istemci, SIMDI);
-    expect(sonuc.hatalar).toEqual([{ bolum: 'alarmlar', mesaj: 'permission denied' }]);
+    expect(sonuc.hatalar).toEqual([{ bolum: 'alarmlar', mesaj: 'Veritabanı bu okumaya izin vermedi.' }]);
     expect(sonuc.veri.alarmlar).toBeUndefined();
     expect(sonuc.veri.kosular.length).toBeGreaterThan(0);
     expect(sonuc.veri.markalar).toBeDefined();
@@ -120,6 +122,36 @@ describe('durumuYukle', () => {
       : saglikliYanit(tablo, zincir)));
     const sonuc = await durumuYukle(istemci, SIMDI);
     expect(sonuc.veri.kullanim.kesildi).toBe(true);
+  });
+});
+
+describe('çevrimdışı', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('cihaz çevrimdışıysa hiç istek atılmaz, her bölüm okunamadı', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const istemci = sahteIstemci(saglikliYanit);
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(istemci.cagrilar).toEqual([]);
+    expect(sonuc).toEqual({ veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: SIMDI });
+  });
+
+  it('çevrimiçiyse okur', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const sonuc = await durumuYukle(sahteIstemci(saglikliYanit), SIMDI);
+    expect(sonuc.hatalar).toEqual([]);
+  });
+});
+
+describe('okumaHatasiMetni', () => {
+  it('bilinen hatalar Türkçe, bilinmeyen olduğu gibi', () => {
+    expect(okumaHatasiMetni('canceling statement due to statement timeout')).toBe('Veritabanı sorgusu zaman aşımına uğradı.');
+    expect(okumaHatasiMetni('signal timed out')).toBe('Okuma 20 sn içinde bitmedi.');
+    expect(okumaHatasiMetni('TypeError: Failed to fetch')).toBe('Bağlantı kurulamadı.');
+    expect(okumaHatasiMetni('NetworkError when attempting to fetch resource.')).toBe('Bağlantı kurulamadı.');
+    expect(okumaHatasiMetni('JWT expired')).toBe('Oturumun süresi doldu; yeniden giriş yap.');
+    expect(okumaHatasiMetni('permission denied for table bot_runs')).toBe('Veritabanı bu okumaya izin vermedi.');
+    expect(okumaHatasiMetni('relation does not exist')).toBe('relation does not exist');
   });
 });
 
@@ -172,5 +204,13 @@ describe('adminMi', () => {
     expect(await adminMi(sahteIstemci(() => ({ data: true, error: null })))).toBe(true);
     expect(await adminMi(sahteIstemci(() => ({ data: false, error: null })))).toBe(false);
     await expect(adminMi(sahteIstemci(() => ({ data: null, error: new Error('JWT expired') })))).rejects.toThrow('JWT expired');
+  });
+
+  it('asılı kalamaz: zaman aşımına bağlı', async () => {
+    const istemci = sahteIstemci(() => ({ data: true, error: null }));
+    await adminMi(istemci);
+    const [{ tablo, zincir }] = istemci.cagrilar;
+    expect(tablo).toBe('rpc:is_fullet_admin');
+    expect(sec(zincir, 'abortSignal')[1]).toBeInstanceOf(AbortSignal);
   });
 });

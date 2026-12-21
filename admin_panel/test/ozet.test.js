@@ -217,6 +217,13 @@ describe('genelDurum', () => {
     const fiyatKosusu = fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1), kosu('tp_bot.py', 'success', 30)], SIMDI);
     expect(genelDurum({ ...temiz, fiyatKosusu }, SIMDI).nedenler.map((n) => n.metin))
       .toEqual(['Türkiye Petrolleri: 30 saattir koşmadı']);
+    const yas = (saat) => {
+      const ozet = fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1), kosu('tp_bot.py', 'success', saat)], SIMDI);
+      return genelDurum({ ...temiz, fiyatKosusu: ozet }, SIMDI).nedenler[0].metin;
+    };
+    // 48 saatten itibaren gün (zaman.js'teki "N gün önce" ile aynı sınır).
+    expect(yas(47.9)).toBe('Türkiye Petrolleri: 47 saattir koşmadı');
+    expect(yas(48)).toBe('Türkiye Petrolleri: 2 gündür koşmadı');
   });
 
   it('tek başarısız bot durumuyla söylenir ve sorundur', () => {
@@ -276,6 +283,13 @@ describe('genelDurum', () => {
       eskiVeri: { kosular: SIMDI - 7 * 60e3, markalar: SIMDI - 7 * 60e3 },
     }, SIMDI);
     expect(hepsi.nedenler[0].metin).toBe('Bağlantı yok; 7 dk önce okunan veriler gösteriliyor');
+    // Bölümler farklı okumalardan gelebilir: aralık söylenir, bölüm notları ayrı ayrı yazar.
+    const karisik = genelDurum({
+      ...temiz,
+      okunamayan: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'],
+      eskiVeri: { kosular: SIMDI - 5 * 60e3, markalar: SIMDI - 12 * 60e3 },
+    }, SIMDI);
+    expect(karisik.nedenler[0].metin).toBe('Bağlantı yok; veriler 5 dk önce ile 12 dk önce arasında okundu');
   });
 
   it('haber 48 saatten eskiyse uyarı', () => {

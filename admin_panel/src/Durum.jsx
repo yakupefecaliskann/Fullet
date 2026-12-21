@@ -112,7 +112,7 @@ function FiyatKosusu({ ozet, okunamadi, eski, simdi }) {
 }
 
 function MarkaKarti({ marka, simdi }) {
-  const gosterilen = marka.yakitlar.filter((y) => y.bekleniyor || y.sayi > 0);
+  const gosterilen = marka.yakitlar.filter((yakit) => yakit.bekleniyor || yakit.sayi > 0);
   return (
     <li className="marka">
       <div className="satir-ana">
@@ -123,16 +123,16 @@ function MarkaKarti({ marka, simdi }) {
       </div>
       {gosterilen.length ? (
         <dl className="yakitlar">
-          {gosterilen.map((y) => (
-            <div key={y.yakit} className="yakit">
-              <dt>{YAKIT_ADLARI[y.yakit]}</dt>
+          {gosterilen.map((yakit) => (
+            <div key={yakit.yakit} className="yakit">
+              <dt>{YAKIT_ADLARI[yakit.yakit]}</dt>
               <dd>
                 <KapsamCubugu
-                  oran={y.oran}
-                  ton={y.bekleniyor ? y.ton : 'notr'}
-                  etiket={`${marka.marka} ${YAKIT_ADLARI[y.yakit]} kapsamı`}
+                  oran={yakit.oran}
+                  ton={yakit.bekleniyor ? yakit.ton : 'notr'}
+                  etiket={`${marka.marka} ${YAKIT_ADLARI[yakit.yakit]} kapsamı`}
                 />
-                <span className="yakit-oran">%{Math.floor(y.oran * 100)}</span>
+                <span className="yakit-oran">%{Math.floor(yakit.oran * 100)}</span>
               </dd>
             </div>
           ))}
@@ -218,11 +218,11 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
             <div className="surumler">
               <h3>Sürüm ({pencere.ay.etiket})</h3>
               <ul>
-                {kullanim.surumler.slice(0, GOSTERILEN_SURUM_SAYISI).map((s) => (
-                  <li key={s.surum}>
-                    <span className="surum-ad">{s.surum}</span>
-                    <KapsamCubugu oran={kullanim.ay ? s.sayi / kullanim.ay : 0} ton="notr" etiket={`${s.surum} payı`} />
-                    <span className="surum-sayi">{sayiMetni(s.sayi)}</span>
+                {kullanim.surumler.slice(0, GOSTERILEN_SURUM_SAYISI).map((surum) => (
+                  <li key={surum.surum}>
+                    <span className="surum-ad">{surum.surum}</span>
+                    <KapsamCubugu oran={kullanim.ay ? surum.sayi / kullanim.ay : 0} ton="notr" etiket={`${surum.surum} payı`} />
+                    <span className="surum-sayi">{sayiMetni(surum.sayi)}</span>
                   </li>
                 ))}
               </ul>
@@ -244,7 +244,7 @@ function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
       {haber ? (
         <p className="satir-not haber-ozet">
           {haber.sonHaber ? `Son haber ${onceMetni(haber.sonHaber, simdi)}` : 'Henüz haber yok'}
-          {` · son 24 saatte ${sayiMetni(haber.gunluk)} haber`}
+          {` · ${KULLANIM_PENCERELERI.gun.etiket}: ${sayiMetni(haber.gunluk)} haber`}
         </p>
       ) : null}
       {okunamadi('kosular') ? <OkunamadiNotu bolum="Koşular" eski={eskiVeri.kosular} simdi={simdi} /> : null}

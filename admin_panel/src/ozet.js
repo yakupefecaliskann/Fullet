@@ -8,7 +8,7 @@
 // - Fiyat koşusunun yaşı: ops_report'ta yok; backend_health_check 12 sa uyarı /
 //   24 sa hata, panel 12 sa uyarı / 18 sa sorun (yine uygulamadaki bayat eşiği).
 import { sayiMetni } from './bicim.js';
-import { onceMetni, saatOnce } from './zaman.js';
+import { GUN_ESIGI_SAAT, onceMetni, saatOnce } from './zaman.js';
 
 export const MARKALAR = ['Petrol Ofisi', 'Opet', 'Shell', 'TotalEnergies', 'Aytemiz', 'Türkiye Petrolleri'];
 
@@ -55,7 +55,8 @@ export const BAYAT_SAAT = 48;
 // saatlerce gecikebiliyor (20 Aralık 2026: 5 sa 23 dk) ve koşuların yaklaşık
 // yarısını hiç başlatmıyor (30 günde po_bot 60/120). Sarı sınır
 // backend_health_check.BOT_SILENCE_HOURS["price"] uyarısıyla aynı 12 saat: 8
-// saatte panel zamanın ~%39'unda sarı yanardı (22 Aralık ölçümü). 18 saat =
+// saatte panel zamanın üçte birinden fazlasında sarı yanardı (22 Aralık
+// ölçümü, son 30 günün koşuları). 18 saat =
 // fiyatlar uygulamada bayatlamaya başladı.
 export const FIYAT_KOSU_SAATLERI_UTC = [3, 9, 15, 21];
 export const FIYAT_KOSU_DAKIKASI = 20;
@@ -107,6 +108,7 @@ export const BOT_ADLARI = {
   'aytemiz_station_bot.py': 'Aytemiz istasyonları',
   'tp_station_bot.py': 'TP istasyonları',
 };
+export const botAdi = (bot) => BOT_ADLARI[bot] || bot;
 
 const TON_SIRASI = { iyi: 0, uyari: 1, kotu: 2 };
 export function enKotuTon(tonlar) {
@@ -132,6 +134,7 @@ export const KOSU_DURUM_ADLARI = {
   failed: 'Başarısız',
   empty: 'Boş',
 };
+export const durumAdi = (durum) => KOSU_DURUM_ADLARI[durum] || durum;
 
 // Koşular en yeni başta gelir (created_at azalan); her botun en yenisi alınır.
 export function sonKosular(kosular) {
@@ -151,7 +154,7 @@ export function kosuGecmisi(kosular, bot, adet = GECMIS_KOSU_SAYISI) {
     .map((k) => ({
       id: k.id,
       ton: kosuTonu(k.status),
-      durumAdi: KOSU_DURUM_ADLARI[k.status] || k.status,
+      durumAdi: durumAdi(k.status),
       baslangic: k.started_at,
     }));
 }
@@ -171,9 +174,9 @@ export function fiyatKosusuOzeti(kosular, simdi = Date.now()) {
     const yas = saatOnce(kosu.started_at, simdi);
     return {
       bot,
-      ad: BOT_ADLARI[bot] || bot,
+      ad: botAdi(bot),
       durum: kosu.status,
-      durumAdi: KOSU_DURUM_ADLARI[kosu.status] || kosu.status,
+      durumAdi: durumAdi(kosu.status),
       ton: enKotuTon([kosuTonu(kosu.status), yasTonu(yas)]),
       gecikti: yasTonu(yas) !== 'iyi',
       yas,
@@ -207,7 +210,7 @@ export function digerKosular(kosular, simdi = Date.now()) {
     const kosu = son.get(bot);
     if (!kosu) {
       return {
-        bot, ad: BOT_ADLARI[bot] || bot, durum: null, durumAdi: 'Kayıt yok', ton: 'uyari',
+        bot, ad: botAdi(bot), durum: null, durumAdi: 'Kayıt yok', ton: 'uyari',
         gecikti: false, yas: null, baslangic: null, yazilan: null,
       };
     }
@@ -216,9 +219,9 @@ export function digerKosular(kosular, simdi = Date.now()) {
     const gecikti = yas !== null && yas > sinir;
     return {
       bot,
-      ad: BOT_ADLARI[bot] || bot,
+      ad: botAdi(bot),
       durum: kosu.status,
-      durumAdi: KOSU_DURUM_ADLARI[kosu.status] || kosu.status,
+      durumAdi: durumAdi(kosu.status),
       ton: enKotuTon([kosuTonu(kosu.status), gecikti ? 'uyari' : 'iyi']),
       gecikti,
       yas,
@@ -313,10 +316,12 @@ const BOLUM_ADLARI = {
 
 // Bir koşunun genel karttaki ayrıntısı: kaydı yok, kaç saattir/gündür koşmadı
 // ya da son koşunun durumu (kısmi ise kaç hedef okunduğuyla).
-function kosuAyrintisi(kosu, gecikmeAyrintisi) {
+function kosuAyrintisi(kosu) {
   if (!kosu.durum) return 'koşu kaydı yok';
-  if (gecikmeAyrintisi && kosu.gecikti && kosuTonu(kosu.durum) === 'iyi') {
-    return kosu.yas >= 48 ? `${Math.floor(kosu.yas / 24)} gündür koşmadı` : `${Math.floor(kosu.yas)} saattir koşmadı`;
+  if (kosu.gecikti && kosuTonu(kosu.durum) === 'iyi') {
+    return kosu.yas >= GUN_ESIGI_SAAT
+      ? `${Math.floor(kosu.yas / 24)} gündür koşmadı`
+      : `${Math.floor(kosu.yas)} saattir koşmadı`;
   }
   const kapsam = kosu.durum === 'degraded' && kosu.kapsam ? ` (${kosu.kapsam} hedef)` : '';
   return `son koşu ${kosu.durumAdi.toLocaleLowerCase('tr')}${kapsam}`;
@@ -324,19 +329,30 @@ function kosuAyrintisi(kosu, gecikmeAyrintisi) {
 
 // Aynı tondaki koşular tek satırda: ayrıntıları aynıysa o ayrıntıyla, değilse
 // tonun genel adıyla.
-function kosuNedeni(liste, ton, gecikmeAyrintisi) {
-  const ayrintilar = new Set(liste.map((k) => kosuAyrintisi(k, gecikmeAyrintisi)));
+function kosuNedeni(liste, ton) {
+  const ayrintilar = new Set(liste.map(kosuAyrintisi));
   const ayrinti = ayrintilar.size === 1
     ? [...ayrintilar][0]
     : { kotu: 'son koşu sorunlu', uyari: 'son koşu kısmi ya da gecikmeli' }[ton];
   return { ton, metin: `${liste.map((k) => k.ad).join(', ')}: ${ayrinti}` };
 }
 
-function tonaGoreNedenler(liste, tonu, gecikmeAyrintisi) {
+function tonaGoreNedenler(liste, tonu) {
   return ['kotu', 'uyari']
     .map((ton) => [ton, liste.filter((k) => tonu(k) === ton)])
     .filter(([, grup]) => grup.length)
-    .map(([ton, grup]) => kosuNedeni(grup, ton, gecikmeAyrintisi));
+    .map(([ton, grup]) => kosuNedeni(grup, ton));
+}
+
+// Bağlantı yokken gösterilen verinin yaşı: bölümler farklı okumalardan
+// gelebilir (bölüm notlarında ayrı ayrı yazar), en eskisi söylenir.
+function eskiVeriMetni(anlar, simdi) {
+  if (!anlar.length) return 'hiçbir bölüm okunamadı';
+  const enEski = onceMetni(Math.min(...anlar), simdi);
+  const enYeni = onceMetni(Math.max(...anlar), simdi);
+  return enEski === enYeni
+    ? `${enEski} okunan veriler gösteriliyor`
+    : `veriler ${enYeni} ile ${enEski} arasında okundu`;
 }
 
 // okunamayan: bu okumada okunamayan bölümler. eskiVeri: bunlardan önceki bir
@@ -348,12 +364,7 @@ export function genelDurum({
   const nedenler = [];
   const veriYok = (ad) => okunamayan.includes(ad) && !(ad in eskiVeri);
   if (okunamayan.length === BOLUMLER.length) {
-    nedenler.push({
-      ton: 'uyari',
-      metin: Object.keys(eskiVeri).length
-        ? `Bağlantı yok; ${onceMetni(Math.min(...Object.values(eskiVeri)), simdi)} okunan veriler gösteriliyor`
-        : 'Bağlantı yok; hiçbir bölüm okunamadı',
-    });
+    nedenler.push({ ton: 'uyari', metin: `Bağlantı yok; ${eskiVeriMetni(Object.values(eskiVeri), simdi)}` });
   } else if (okunamayan.length) {
     const adlar = okunamayan.map((ad) => {
       const okunan = BOLUM_ADLARI[ad] || ad;
@@ -382,14 +393,14 @@ export function genelDurum({
   const hepsiGecikti = fiyatKosusu.yasTonu !== 'iyi';
   if (kosuVar) {
     const botTonu = (b) => (hepsiGecikti ? kosuTonu(b.durum) : b.ton);
-    nedenler.push(...tonaGoreNedenler(fiyatKosusu.botlar, botTonu, !hepsiGecikti));
+    nedenler.push(...tonaGoreNedenler(fiyatKosusu.botlar, botTonu));
   }
-  for (const m of markalar) {
+  for (const kart of markalar) {
     // En kötü tonlu ilk uyarı; ek uyarılar marka kartında.
-    const uyari = m.uyarilar.find((u) => u.ton === m.ton);
-    if (uyari) nedenler.push({ ton: m.ton, metin: `${m.marka}: ${uyari.metin}` });
+    const uyari = kart.uyarilar.find((u) => u.ton === kart.ton);
+    if (uyari) nedenler.push({ ton: kart.ton, metin: `${kart.marka}: ${uyari.metin}` });
   }
-  if (kosuVar) nedenler.push(...tonaGoreNedenler(diger, (k) => k.ton, true));
+  if (kosuVar) nedenler.push(...tonaGoreNedenler(diger, (k) => k.ton));
   const haberYasi = saatOnce(sonHaber, simdi);
   if (!veriYok('haber') && (haberYasi === null || haberYasi > HABER_BAYAT_SAAT)) {
     nedenler.push({ ton: 'uyari', metin: haberYasi === null ? 'Haber yok' : `Son haber ${Math.floor(haberYasi / 24)} gün önce` });

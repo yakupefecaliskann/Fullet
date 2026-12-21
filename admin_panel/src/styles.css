@@ -1,5 +1,6 @@
-/* Fullet Durum — Pano tasarım dili (F2 yön A; tokenlar: Fullet-plan/tasarim/pano_tokenlari.md).
-   Durum renkleri dataviz durum paletinden; her zaman ikon ve yazıyla birlikte. */
+/* Fullet Durum — Pano tasarım dili: istasyon fiyat panosu gibi önce rakam, yüksek
+   kontrast; kehribar dikkat. Renkler uygulamanınkiyle aynı
+   (fullet_flutter/lib/theme/pano.dart). Durum her zaman ikon ve yazıyla birlikte. */
 
 :root {
   color-scheme: light dark;
@@ -542,15 +543,23 @@ h3 {
   transform: rotate(180deg);
 }
 
+/* Alarmda ikon hep başlığın solunda kalır; uzun başlık kendi içinde kırılır. */
 .alarm .satir-ana {
   align-items: flex-start;
   flex: 1;
+  flex-wrap: nowrap;
 }
 
 .alarm-baslik {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
+}
+
+.alarm .satir-ad {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .alarm-mesaj {
