@@ -1,0 +1,4 @@
+# bildirim.py gonder: Firebase Cloud Messaging gönderimi (Pages yayını işinde).
+# Yalnızca o adımda kurulur; veri hattının bağımlılıklarına girmez.
+requests==2.33.0
+google-auth==2.63.7

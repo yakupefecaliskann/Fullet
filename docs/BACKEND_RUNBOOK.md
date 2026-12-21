@@ -139,10 +139,11 @@ yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyal
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
 
-Dosyalar bugün `yayin-verisi` artifact'ı olarak 7 gün tutulur; Pages'e
-(`https://yakupefecaliskann.github.io/Fullet/veri/v1/`) yayın ayrı adımda
-gelecek. 78'den az il okunursa dosya üretilmez ve otopilot koşusu kırmızıya
-döner. Anon anahtar yetmez: `fiyat_gecmisi` taraması anon rolünün sorgu süre
+Dosyalar `https://yakupefecaliskann.github.io/Fullet/veri/v1/` altında
+yayınlanır: otopilot'un `pages` işi `admin-panel-pages.yml`'yi çağırır, site
+durum uygulamasıyla birlikte yeniden derlenir. `yayin-verisi` artifact'ı
+(7 gün) koşunun kopyasıdır. 78'den az il okunursa dosya üretilmez, otopilot
+koşusu kırmızıya döner ve site bir önceki veriyle kalır. Anon anahtar yetmez: `fiyat_gecmisi` taraması anon rolünün sorgu süre
 sınırına takılır; bu yüzden service anahtarıyla otopilot işinde üretilir.
 
 Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
@@ -151,14 +152,25 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
 - `v1/bildirimler.json` yayının içindedir: uygulamanın bildirim akışı ve bir
   sonraki kararın "bunu zaten bildirdim" kaydı.
 - `gonderilecek.json` yayının dışındadır: Firebase'e gidecek mesajlar.
-- Önceki akış yayındaki adresten okunur. 404 ilk kurulumdur: o anki olaylar
-  gönderilmeden yazılır. Başka bir okuma hatasında karar verilmez, adım
+- Önceki akış son yayının Actions önbelleğinden (`yayin-v1-<koşu>`) okunur;
+  Pages iş akışı her yayından sonra kaydeder. Canlı siteden okunmaz: Pages
+  CDN'i 10 dakika önbelleğe alır ve sorgu dizesini yok sayar. Önbellekte kayıt
+  yoksa ilk kurulumdur: o anki olaylar gönderilmeden yazılır (en kötü hâl bir
+  bildirimin kaçması; çift bildirim değil). Dosya bozuksa karar verilmez, adım
   kırmızıya döner.
 - `FIREBASE_SERVICE_ACCOUNT` secret'ı yoksa kararlar `"gonderim": "kuru"`
   yazılır, mesaj üretilmez.
-- Gönderim (`bildirim.py gonder`) yalnızca Pages yayını başarılı olduktan
-  sonra yapılır; yayın düşerse sonraki koşu aynı kararı yeniden verir, çift
-  bildirim olmaz. Bugün henüz bağlı değil.
+- Gönderim (`bildirim.py gonder`, Pages işinin son adımı) yalnızca yayın
+  başarılı olduktan ve yayının önbellek kaydı doğrulandıktan sonra yapılır.
+  Yayın ya da kayıt düşerse hiçbir şey gönderilmez ve sonraki koşu aynı kararı
+  yeniden verir. Gönderim yarıda düşerse o bildirim kaybolur, iş kırmızıya
+  döner; yeniden gönderilmez.
+- Durum uygulamasının kendi yayını (`admin_panel/**` push'u ya da elle) veriyi
+  önbellekteki son yayından taşır. Önbellekte kayıt yok ama canlıda veri varsa
+  yayın durur (veriyi silmemek için): bir fiyat koşusunu bekleyin ya da
+  otopilot'u `prices` modunda çalıştırın.
+- Bütün Pages yayınları tek sırada (`fullet-pages`). Sırada bekleyen yayın
+  daha yenisiyle değişir; düşen otopilot yayınının kararını sonraki koşu verir.
 
 Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
@@ -166,6 +178,7 @@ Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 cd scraper
 python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
 python bildirim.py karar --klasor ..\yayin --onceki-url https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
+# (--onceki-url yalnızca yerelde; otomasyon --onceki-dosya ile önbellekten okur)
 ```
 
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)

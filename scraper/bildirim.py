@@ -10,6 +10,12 @@
 2. `gonder` (Pages yayını başarılı olduktan sonra): gonderilecek.json'daki
    mesajları Firebase Cloud Messaging HTTP v1 ile konulara gönderir.
 
+Bir önceki yayın Actions önbelleğinden okunur (`--onceki-dosya`; Pages iş
+akışı her yayından sonra kaydeder). Canlı siteden okumak (`--onceki-url`,
+yalnızca yerelde) güvenilir değil: Pages CDN'i 10 dakika önbelleğe alır ve
+sorgu dizesini yok sayar (22 Aralık 2026 ölçümü), arka arkaya iki koşuda
+eski akış okunup aynı bildirim ikinci kez gönderilebilirdi.
+
 Sıra bilerek böyledir: önce karar yayınlanır, sonra gönderilir. Yayın
 başarısız olursa hiçbir şey gönderilmez ve sonraki koşu aynı kararı yeniden
 verir, yani çift bildirim olmaz. Gönderim başarısız olursa o bildirim kaybolur
@@ -35,9 +41,10 @@ Kurallar:
   kaynak, karşı kaynak yok; ölçümü zam_beklentisi'nde). Son haber son
   BEKLENEN_PENCERESI içinde olmalı. Aynı yakıt ve yönde BEKLENEN_SOGUMA
   içinde ikinci bir beklenen bildirimi gitmez.
-- Önceki akış 404 dışında bir nedenle okunamazsa karar verilmez ve iş
-  kırmızıya döner. 404 ilk kurulum demektir: o anki olaylar akışa gönderilmeden
-  yazılır, böylece eski olaylar toplu bildirim olarak gitmez.
+- Önceki akış yoksa (önbellekte dosya yok ya da adres 404) ilk kurulumdur: o
+  anki olaylar akışa gönderilmeden yazılır, böylece eski olaylar toplu
+  bildirim olarak gitmez. Başka bir okuma hatasında ya da biçim bozuksa karar
+  verilmez ve iş kırmızıya döner.
 
 bildirimler.json (sürüm 1): `surum`, `guncelleme`, `bildirimler` (en yeni
 önce, en çok AKIS_UZUNLUGU kayıt ve AKIS_SURESI). Her kayıtta `kimlik`, `tur`
@@ -53,7 +60,6 @@ import argparse
 import json
 import os
 import sys
-import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
 
@@ -256,18 +262,32 @@ def _oturum(yontem: str) -> requests.Session:
     return oturum
 
 
+def _akis_denetle(akis: Any) -> dict[str, Any]:
+    if not isinstance(akis, dict) or akis.get("surum") != SURUM or not isinstance(akis.get("bildirimler"), list):
+        surum = akis.get("surum") if isinstance(akis, dict) else None
+        raise ValueError(f"beklenmeyen bildirim akışı biçimi (surum={surum!r})")
+    return akis
+
+
+def onceki_akisi_dosyadan(yol: str) -> dict[str, Any] | None:
+    """Önceki yayının bildirimler.json'u (Actions önbelleğinden); dosya yoksa None."""
+    if not os.path.exists(yol):
+        return None
+    return _akis_denetle(_json_oku(yol))
+
+
 def onceki_akisi_oku(url: str, oturum: requests.Session | None = None) -> dict[str, Any] | None:
-    """Yayındaki bildirimler.json; yoksa (404) None. Başka her hata istisnadır."""
+    """Yayındaki bildirimler.json; yoksa (404) None. Başka her hata istisnadır.
+
+    Yalnızca yerelde deneme için: Pages CDN'i 10 dk önbelleğe alır ve sorgu
+    dizesini yok sayar, otomasyon önceki akışı önbellekten okur.
+    """
     oturum = oturum or _oturum("GET")
-    # Pages önbelleği (10 dk) bir önceki koşunun yayınını gizlemesin.
-    yanit = oturum.get(url, params={"t": int(time.time())}, timeout=30)
+    yanit = oturum.get(url, timeout=30)
     if yanit.status_code == 404:
         return None
     yanit.raise_for_status()
-    akis = yanit.json()
-    if akis.get("surum") != SURUM or not isinstance(akis.get("bildirimler"), list):
-        raise ValueError(f"beklenmeyen bildirim akışı biçimi (surum={akis.get('surum')!r})")
-    return akis
+    return _akis_denetle(yanit.json())
 
 
 def fcm_mesaji(mesaj: Mapping[str, str]) -> dict[str, Any]:
@@ -328,19 +348,22 @@ def _json_yaz(yol: str, icerik: Any) -> None:
     os.replace(gecici, yol)
 
 
-def karar_komutu(args: argparse.Namespace, okuyucu: Callable[[str], dict[str, Any] | None] = onceki_akisi_oku,
+def karar_komutu(args: argparse.Namespace, okuyucu: Callable[[str], dict[str, Any] | None] | None = None,
                  simdi: datetime | None = None) -> int:
     yayin = os.path.join(args.klasor, "v1")
     ozet = _json_oku(os.path.join(yayin, "ozet.json"))
     iller = {il: _json_oku(os.path.join(yayin, *bilgi["dosya"].split("/")))["yakitlar"]
              for il, bilgi in ozet["iller"].items()}
+    if okuyucu is None:
+        okuyucu = onceki_akisi_dosyadan if args.onceki_dosya else onceki_akisi_oku
+    kaynak = args.onceki_dosya or args.onceki_url
     try:
-        onceki = okuyucu(args.onceki_url)
-    except (requests.RequestException, ValueError) as hata:
+        onceki = okuyucu(kaynak)
+    except (OSError, requests.RequestException, ValueError) as hata:
         print(f"[FAIL] Önceki bildirim akışı okunamadı ({type(hata).__name__}: {hata}); karar verilmedi.")
         return 1
     if onceki is None:
-        print("[WARN] Önceki bildirim akışı yok (404): ilk kurulum, bugünkü olaylar gönderilmeden yazılır.")
+        print(f"[WARN] Önceki bildirim akışı yok ({kaynak}): ilk kurulum, bugünkü olaylar gönderilmeden yazılır.")
     akis, gonderilecek = karar_ver(ozet, iller, onceki, simdi or datetime.now(timezone.utc), args.gonder)
     _json_yaz(os.path.join(yayin, "bildirimler.json"), akis)
     _json_yaz(os.path.join(args.klasor, "gonderilecek.json"), {"mesajlar": gonderilecek})
@@ -380,7 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     alt = parser.add_subparsers(dest="komut", required=True)
     k = alt.add_parser("karar", help="yeni bildirimleri seç, akışı ve gönderilecekleri yaz")
     k.add_argument("--klasor", required=True, help="yayın kökü (içinde v1/ olan klasör)")
-    k.add_argument("--onceki-url", required=True, help="yayındaki bildirimler.json adresi")
+    onceki = k.add_mutually_exclusive_group(required=True)
+    onceki.add_argument("--onceki-dosya", help="önceki yayının bildirimler.json'u (Actions önbelleği); yoksa ilk kurulum")
+    onceki.add_argument("--onceki-url", help="yayındaki bildirimler.json adresi (yalnızca yerelde: CDN önbelleği)")
     k.add_argument("--gonder", action="store_true", help="Firebase anahtarı var; mesajları planla")
     g = alt.add_parser("gonder", help="gonderilecek.json'daki mesajları Firebase'e gönder")
     g.add_argument("--dosya", required=True)

@@ -40,6 +40,9 @@ permissions:
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    outputs:
+      # Yayın verisi ve bildirim kararı hazırsa Pages işi yayınlar.
+      yayin: ${{ steps.yukle.outcome == 'success' && 'hazir' || 'yok' }}
     # shell_bot tek başına 2100 sn'ye (35 dk) kadar sürebilir (280 hedef,
     # bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN). Diğer fiyat botları API
     # tabanlı ve toplamda birkaç dakika. 45 dk bu senaryoda çok dardı —
@@ -243,13 +246,24 @@ jobs:
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python yayin_verisi.py --gun 14 --klasor ../yayin/v1
 
-      # Bildirim kararı (scraper/bildirim.py; kurallar modülün başında). Bir
-      # önceki kararlar yayındaki bildirimler.json'dan okunur; o adres 404 ise
-      # ilk kurulumdur ve kararlar gönderilmeden yazılır. Firebase anahtarı
-      # yoksa kararlar "kuru" yazılır. Anahtarın kendisi bu adıma girmez,
-      # yalnızca var olup olmadığı. Gönderim Pages yayını başarılı olduktan
-      # sonra ayrı adımda yapılacak; o zamana kadar hiçbir şey gönderilmez.
+      # Son yayının verisi (Pages iş akışı her yayından sonra kaydeder). Canlı
+      # siteden okunmaz: Pages CDN'i 10 dk önbelleğe alır, sorgu dizesini yok
+      # sayar; arka arkaya iki koşuda aynı bildirim ikinci kez gidebilirdi.
+      - name: Restore last published data
+        if: always() && steps.yayin.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: yayin-son
+          key: yayin-v1-${{ github.run_id }}
+          restore-keys: yayin-v1-
+
+      # Bildirim kararı (scraper/bildirim.py; kurallar modülün başında). Önceki
+      # yayın yoksa ilk kurulumdur: kararlar gönderilmeden yazılır. Firebase
+      # anahtarı yoksa kararlar "kuru" yazılır. Anahtarın kendisi bu adıma
+      # girmez, yalnızca var olup olmadığı. Gönderim Pages işinde, yayın
+      # başarılı olduktan sonra.
       - name: Decide notifications
+        id: karar
         if: always() && steps.yayin.outcome == 'success'
         working-directory: ./scraper
         shell: bash
@@ -259,13 +273,30 @@ jobs:
           GONDER=()
           if [ "$FCM_VAR" = "true" ]; then GONDER=(--gonder); fi
           python bildirim.py karar --klasor ../yayin \
-            --onceki-url "https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json" "${GONDER[@]}"
+            --onceki-dosya ../yayin-son/v1/bildirimler.json "${GONDER[@]}"
 
       - name: Upload published data
-        if: always() && steps.yayin.outcome == 'success'
+        id: yukle
+        if: always() && steps.karar.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: yayin-verisi
           path: yayin/
           retention-days: 7
           if-no-files-found: error
+
+  # Yayın: durum uygulaması + veri + bildirim gönderimi (admin-panel-pages.yml).
+  # Bu iş otopilot'un concurrency sırasının içinde: sonraki koşunun kararı bu
+  # yayın bittikten sonra verilir.
+  pages:
+    needs: scrape
+    # Bot hatası yayını durdurmaz (veri zaten doğrulanıp yazıldı); iptal durdurur.
+    if: ${{ !cancelled() && needs.scrape.outputs.yayin == 'hazir' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/admin-panel-pages.yml
+    with:
+      yayin_artifact: yayin-verisi
+    secrets: inherit

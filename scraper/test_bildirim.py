@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -293,12 +294,11 @@ class OncekiAkisTest(unittest.TestCase):
     def test_404_ilk_kurulum(self):
         self.assertIsNone(b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(404))))
 
-    def test_gecerli_akis_onbellek_kirici_ile(self):
+    def test_gecerli_akis(self):
         oturum = _SahteOturum(_yanit(200, {"surum": 1, "bildirimler": []}))
         self.assertEqual(b.onceki_akisi_oku(self.URL, oturum), {"surum": 1, "bildirimler": []})
-        (args, kwargs), = oturum.cagrilar
+        (args, _), = oturum.cagrilar
         self.assertEqual(args, (self.URL,))
-        self.assertIn("t", kwargs["params"])
 
     def test_diger_hatalar_istisna(self):
         with self.assertRaises(requests.HTTPError):
@@ -307,6 +307,30 @@ class OncekiAkisTest(unittest.TestCase):
             b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(200, {"surum": 2, "bildirimler": []})))
         with self.assertRaises(ValueError):
             b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(200, b"<html>")))
+
+
+class OncekiDosyaTest(unittest.TestCase):
+    def setUp(self):
+        self.kok = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.kok, True)
+        self.yol = os.path.join(self.kok, "bildirimler.json")
+
+    def _yaz(self, icerik):
+        with open(self.yol, "w", encoding="utf-8") as f:
+            f.write(icerik if isinstance(icerik, str) else json.dumps(icerik))
+
+    def test_dosya_yoksa_ilk_kurulum(self):
+        self.assertIsNone(b.onceki_akisi_dosyadan(self.yol))
+
+    def test_gecerli_dosya(self):
+        self._yaz({"surum": 1, "guncelleme": "x", "bildirimler": []})
+        self.assertEqual(b.onceki_akisi_dosyadan(self.yol)["bildirimler"], [])
+
+    def test_bozuk_dosya_istisna(self):
+        for icerik in ({"surum": 2, "bildirimler": []}, {"surum": 1}, [], "{yarım"):
+            self._yaz(icerik)
+            with self.assertRaises(ValueError, msg=str(icerik)):
+                b.onceki_akisi_dosyadan(self.yol)
 
 
 class GonderTest(unittest.TestCase):
@@ -355,9 +379,9 @@ def _oku(yol):
 class KararKomutuTest(unittest.TestCase):
     def _kos(self, okuyucu, gonder=True):
         kok = tempfile.mkdtemp()
-        self.addCleanup(lambda: __import__("shutil").rmtree(kok, ignore_errors=True))
+        self.addCleanup(shutil.rmtree, kok, True)
         v1 = _yayin_klasoru(kok, _ozet([_olay()]))
-        args = argparse.Namespace(klasor=kok, onceki_url="u", gonder=gonder)
+        args = argparse.Namespace(klasor=kok, onceki_url="u", onceki_dosya=None, gonder=gonder)
         cikti = io.StringIO()
         with contextlib.redirect_stdout(cikti):
             kod = b.karar_komutu(args, okuyucu, SIMDI)
@@ -384,6 +408,29 @@ class KararKomutuTest(unittest.TestCase):
         self.assertEqual(kod, 0)
         self.assertIn("ilk kurulum", cikti)
         self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
+
+    def test_onceki_dosyadan_ikinci_koşuda_tekrar_yok(self):
+        kok = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, kok, True)
+        v1 = _yayin_klasoru(kok, _ozet([_olay()]))
+        onceki = os.path.join(kok, "onceki.json")
+        argv = ["karar", "--klasor", kok, "--onceki-dosya", onceki, "--gonder"]
+        cikti = io.StringIO()
+        with contextlib.redirect_stdout(cikti), mock.patch.object(b, "datetime", wraps=datetime) as saat:
+            saat.now.return_value = SIMDI
+            self.assertEqual(b.main(argv), 0)  # dosya yok: ilk kurulum, gönderim yok
+            self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
+            shutil.copy(os.path.join(v1, "bildirimler.json"), onceki)
+            self.assertEqual(b.main(argv), 0)
+        self.assertIn("ilk kurulum", cikti.getvalue())
+        self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
+        self.assertEqual([k["gonderim"] for k in _oku(os.path.join(v1, "bildirimler.json"))["bildirimler"]], ["ilk_kurulum"])
+
+    def test_onceki_kaynagi_zorunlu_ve_tek(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            for argv in (["karar", "--klasor", "k"], ["karar", "--klasor", "k", "--onceki-dosya", "a", "--onceki-url", "b"]):
+                with self.assertRaises(SystemExit):
+                    b.main(argv)
 
     def test_konusuz_olay_uyarisi(self):
         with mock.patch.object(b, "il_mesajlari", return_value=[]):
