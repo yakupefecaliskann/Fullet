@@ -606,6 +606,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual({c[1] for c in filtreler}, {"degisim_tarihi", "tarih"})
         self.assertEqual(len({c[2] for c in filtreler}), 1)
 
+    def test_kisa_pencerede_beklenti_uyarisi(self):
+        # Ölçüm (Fullet-plan/kapi/B8/b8b_gun_taramasi_cikti.txt): 10 günden kısa
+        # pencerede önceden görünen olay azalıyor, 5 günde "yansımadı" hiç görünmüyor.
+        for gun, uyari in (("9", True), ("10", False)):
+            with self.subTest(gun=gun), contextlib.redirect_stdout(io.StringIO()) as cikti:
+                main(["--gun", gun, "--cikti", self.cikti], istemci=_SahteIstemci({}))
+            self.assertEqual("beklenti akışı 10 günden kısa" in cikti.getvalue(), uyari)
+
     def test_gun_en_az_bir_olmali(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             main(["--gun", "0", "--cikti", self.cikti], istemci=_SahteIstemci({}))

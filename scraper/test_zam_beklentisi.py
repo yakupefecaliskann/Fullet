@@ -86,9 +86,63 @@ class BaslikCozmeTest(unittest.TestCase):
                           Iddia("Motorin", "zam", 2.0)])
 
     def test_eki_olmayan_soru_sayilmaz(self):
-        # Gerçek başlık (İstanbul Ticaret Gazetesi, 29 Eylül 2026); bu kural 90
-        # günde 40 iddiayı eliyor.
+        # Gerçek başlık (İstanbul Ticaret Gazetesi, 29 Eylül 2026). Bu kural
+        # Ocak–Aralık 2026 arşivinde (2.311 başlık) 41, 20 Aralık'a kadarki 90
+        # günde 31 iddiayı eliyor (Fullet-plan/kapi/B8/b8b_soru_sayimi_cikti.txt).
         self.assertEqual(basligi_coz("AKARYAKIT FİYATLARI SON DAKİKA: Benzin ve motorine ne kadar zam gelecek?"), [])
+
+    def test_ardindan_oncesi_olmus_olani_anlatir(self):
+        # Gerçek başlıklar; "ardından"dan önceki yakıt beklenti değildir.
+        for baslik, beklenen in (
+            ("Motorinin ardından benzine indirim geliyor, tabelalar değişiyor! 20 Kasım 2026 Cuma "
+             "Benzine ne kadar indirim gelecek, mazot ne kadar oldu?",  # Habertürk, 21 Kasım
+             [Iddia("Kursunsuz 95", "indirim", None)]),
+            ("Motorinin ardından benzine de indirim geliyor: Ayrıntılar açıklandı",  # Cumhuriyet, 18 Haziran
+             [Iddia("Kursunsuz 95", "indirim", None)]),
+            ("Tarih belli oldu: Motorinin ardından benzine indirim geliyor",  # T24, 18 Haziran
+             [Iddia("Kursunsuz 95", "indirim", None)]),
+            ("Motorinin ardından benzine de zam geliyor: Sektör kaynakları tarihi açıkladı",  # GZT, 13 Temmuz
+             [Iddia("Kursunsuz 95", "zam", None)]),
+            ("Motorinin ardından LPG’ye de zam yolda: İşte 2 Eylül güncel LPG, benzin fiyatı ve "
+             "motorin fiyatları",  # Ekonomim, 2 Eylül
+             [Iddia("LPG", "zam", None)]),
+        ):
+            with self.subTest(baslik=baslik):
+                self.assertEqual(basligi_coz(baslik), beklenen)
+
+    def test_ardindan_sonrasi_tek_yonlu_cumle_olur(self):
+        # T24, 24 Eylül: cümlenin bütünü iki yönlü olduğu için eskiden hiç sayılmıyordu.
+        self.assertEqual(
+            basligi_coz("Akaryakıtta tabela değişecek: Dün yapılan indirimin ardından motorine zam gelecek"),
+            [Iddia("Motorin", "zam", None)])
+        # Dünya Gazetesi, 10 Temmuz: yakıt "ardından"dan önce kaldığı için sayılmaz.
+        # Kaynak eksik sayılır; bu güvenli taraftır (kodda yorumlu sınır).
+        self.assertEqual(basligi_coz("Motorine zamların ardından indirim geliyor"), [])
+
+    def test_once_sonra_iki_yakiti_da_bekler(self):
+        # Kamudanhaber 28 Ekim, Yeni Şafak 11 Eylül. 28 Ekim'deki beklenti 1
+        # Kasım'da ikisinde de zamla gerçekleşti (+4,09 / +3,59).
+        for baslik in ("Sürücülere kötü haber: Önce benzin sonra motorine zam geliyor",
+                       "Sürücülerin gözü bu tarihlerde: Önce benzin, sonra motorine zam bekleniyor"):
+            with self.subTest(baslik=baslik):
+                self.assertEqual(basligi_coz(baslik),
+                                 [Iddia("Kursunsuz 95", "zam", None), Iddia("Motorin", "zam", None)])
+
+    def test_tl_ve_kurus_tutari(self):
+        # GZT, 24 Eylül.
+        baslik = ("Motorine 2 TL 55 kuruş zam geliyor: 25 Eylül akaryakıt fiyatları! Güncel akaryakıt "
+                  "fiyatları ne kadar? Benzine zam var mı? | Türkiye Ekonomisi Haberleri")
+        self.assertEqual(basligi_coz(baslik), [Iddia("Motorin", "zam", 2.55)])
+
+    def test_aralik_disi_tutar_yerini_kaplar(self):
+        # "64 lira 50 kuruş" fiyat düzeyidir; içindeki "50 kuruş" zam tutarı değildir.
+        self.assertIsNone(basligi_coz("Benzine zam geliyor, litresi 64 lira 50 kuruş olacak")[0].tutar)
+        self.assertEqual(zb._tutarlar("litresi 64 lira 50 kuruş, zam 1,20 tl"), [(30, 1.2)])
+
+    def test_tutarlar_konuma_gore_siralidir(self):
+        # Desen önceliği (lira kuruştan önce okunur) sırayı belirlemez.
+        self.assertEqual(zb._tutarlar("75 kuruş ya da 1 lira"), [(0, 0.75), (15, 1.0)])
+        self.assertEqual(basligi_coz("Benzine 75 kuruş, depoya 12 lira zam geliyor")[0].tutar, 0.75)
 
     def test_ayni_iddianin_tutari_sonraki_tutarsiz_cumleyle_silinmez(self):
         self.assertEqual(basligi_coz("Benzine 2,10 TL zam geliyor! Benzine zam bekleniyor"),
@@ -216,7 +270,7 @@ class KaynakKimligiTest(unittest.TestCase):
                       ("BirGün Gazetesi", "birgun.net"), ("Sözcü", "Sözcü Gazetesi", "sozcu.com.tr"),
                       ("Haber 7", "ekonomi.haber7.com"), ("Euronews.com", "tr.euronews.com"),
                       ("İstanbul Ticaret Gazetesi", "istanbulticaretgazetesi.com"),
-                      ("Bursa TV", "bursa tv", "bursatv.com.tr")):
+                      ("Bursa TV", "bursa tv", "bursatv.com.tr"), ("Ülke TV - Haber", "Ülke TV")):
             with self.subTest(adlar=adlar):
                 self.assertEqual(len({zb.kaynak_kimligi(ad) for ad in adlar}), 1)
 

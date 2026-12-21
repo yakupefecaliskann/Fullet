@@ -17,8 +17,9 @@ Tutar yalnızca tutar veren bütün kaynaklar birbirine yakınsa gösterilir.
 Bir beklenti, aynı yakıt ve yönde bir piyasa olayı (zam_tespiti) süresi içinde
 gerçekleşince "gerceklesti", gerçekleşmezse "yansimadi" olur.
 
-Ne kadar güvenilir (Eylül–Aralık 2026, 2.311 başlık, 27 gerçek olay; ölçüm
-Fullet-plan/kapi/B8/b8b_kesme_olcum_cikti.txt):
+Ne kadar güvenilir (23 Eylül–20 Aralık 2026, 27 gerçek olay; haber arşivi 13
+Ocak–20 Aralık 2026, 2.311 başlık; ölçüm Fullet-plan/kapi/B8/
+b8b_kesme_olcum_cikti.txt):
 - Canlı akış benzetimi (her olaydan 1 saat önce, 14 günlük pencere): 27 olayın
   20'si akışta önceden "beklenen" görünüyordu, 16'sı bildirime uygundu.
 - Dönem sonunda 25 beklentinin 19'u gerçekleşti, 5'i yansımadı (isabet ~%79).
@@ -61,9 +62,10 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
 - Pencerenin ilk KUME_ARALIGI'nda başlayan beklenti atlanır (beklenti_akisi).
   zam_tespiti.main'in --gun değeri bu yüzden en az ONERILEN_MIN_GUN olmalı:
   atlanan baş, en uzun haber dalgası (~5 gün) ve GERCEKLESME_SURESI pencereye
-  sığmalı. Ölçüm (her olaydan 1 saat önce; 27 olaydan akışta önceden görünen):
-  5 gün 10, 6 gün 13, 8 gün 17, 10 ve 14 gün 20. 5 günde "yansımadı" hiç
-  görünmüyordu.
+  sığmalı. Ölçüm (her olaydan 1 saat önce; 27 olaydan akışta önceden görünen;
+  b8b_gun_taramasi_cikti.txt): 5 gün 11, 6 gün 14, 8 gün 17, 10 ve 14 gün 20.
+  5 günde "yansımadı" hiç görünmüyordu; 14 günde dönemin beş yansımayanının
+  hepsi görünüyordu.
 """
 from __future__ import annotations
 
@@ -105,7 +107,8 @@ MIN_TUTAR, MAX_TUTAR = 0.05, 15.0
 # "Motorinin ardından benzine indirim geliyor": "ardından"dan önceki bölüm olmuş
 # olanı anlatır, beklenti yalnızca sonrasındadır. ("Önce benzin, sonra motorine
 # zam geliyor" ise iki yakıtı da bekler: 28 Ekim'de böyle yazıldı, 1 Kasım'da
-# ikisine de zam geldi.)
+# ikisine de zam geldi.) Yakıt "ardından"dan önce kalırsa ("Motorine zamların
+# ardından indirim geliyor") cümle sayılmaz: kaynak eksik sayılır, güvenli taraf.
 _ARDINDAN = re.compile(r"\bardından\b")
 # Cümle sonu: ünlem, soru, iki nokta, noktalı virgül, dikey çizgi ya da iki
 # rakam arasında olmayan nokta ("2.10 TL" bölünmez).
