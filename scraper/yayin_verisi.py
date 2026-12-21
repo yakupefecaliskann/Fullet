@@ -10,10 +10,13 @@ Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
 
 - `ozet.json`: `surum`, `olusturma` (UTC ISO-8601), `zam_akisi` ve
   `beklentiler` (alanları zam_tespiti.piyasa_olayi_json ve
-  zam_beklentisi.beklenti_json'da), `iller` (il adı → il dosyasının yolu).
-- `il/<il>.json`: `surum`, `olusturma`, `il`, `yakitlar` (yakıt → marka
-  kayıtları; alanları zam_tespiti.il_ozeti'nde). Dosya adı il adının küçük
-  harflisidir (`ISTANBUL` → `il/istanbul.json`); il adları ASCII büyük harftir.
+  zam_beklentisi.beklenti_json'da), `iller` (il kimliği → `ad`: Türkçe
+  yazılışı, `dosya`: il dosyasının yolu).
+- `il/<il>.json`: `surum`, `olusturma`, `il`, `ad`, `yakitlar` (yakıt → marka
+  kayıtları; alanları zam_tespiti.il_ozeti'nde). İl kimliği veritabanındaki
+  ASCII büyük harf addır (`ISTANBUL`), dosya adı onun küçük harflisidir
+  (`il/istanbul.json`).
+- `bildirimler.json`: bildirim akışı; biçimi bildirim modülünde.
 
 Sözleşme: var olan alan kaldırılmaz ya da anlamı değişmez. Uyumsuz bir
 değişiklik yeni bir sürüm klasörü (`v2`) açar, eski sürüm bir süre yayında
@@ -34,6 +37,7 @@ import tempfile
 from typing import Any, Mapping
 
 import zam_tespiti
+from il_adlari import il_adi
 
 SURUM = 1
 # 81 il var (21 Aralık 2026: 81). Bundan azı okumanın yarıda kaldığını
@@ -59,11 +63,11 @@ def dosyalara_bol(ozet: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             **ortak,
             "zam_akisi": ozet["zam_akisi"],
             "beklentiler": ozet["beklentiler"],
-            "iller": {il: il_dosyasi(il) for il in sorted(iller)},
+            "iller": {il: {"ad": il_adi(il), "dosya": il_dosyasi(il)} for il in sorted(iller)},
         },
     }
     for il, yakitlar in iller.items():
-        dosyalar[il_dosyasi(il)] = {**ortak, "il": il, "yakitlar": yakitlar}
+        dosyalar[il_dosyasi(il)] = {**ortak, "il": il, "ad": il_adi(il), "yakitlar": yakitlar}
     return dosyalar
 
 

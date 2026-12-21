@@ -28,10 +28,10 @@ class BolmeTest(unittest.TestCase):
         self.assertEqual((ozet["surum"], ozet["olusturma"]), (1, "2026-12-22T00:30:00Z"))
         self.assertEqual(ozet["zam_akisi"], _ozet()["zam_akisi"])
         self.assertEqual(ozet["beklentiler"], _ozet()["beklentiler"])
-        self.assertEqual(ozet["iller"]["ILAA"], "il/ilaa.json")
-        self.assertEqual(set(ozet["iller"].values()), set(dosyalar) - {"ozet.json"})
+        self.assertEqual(ozet["iller"]["ILAA"], {"ad": "ILAA", "dosya": "il/ilaa.json"})
+        self.assertEqual({x["dosya"] for x in ozet["iller"].values()}, set(dosyalar) - {"ozet.json"})
         self.assertEqual(dosyalar["il/ilaa.json"], {
-            "surum": 1, "olusturma": "2026-12-22T00:30:00Z", "il": "ILAA",
+            "surum": 1, "olusturma": "2026-12-22T00:30:00Z", "il": "ILAA", "ad": "ILAA",
             "yakitlar": {"Motorin": [{"marka": "Opet", "fiyat": 87.8}]},
         })
         self.assertNotIn("iller", dosyalar["il/ilaa.json"])
@@ -41,6 +41,13 @@ class BolmeTest(unittest.TestCase):
         y.dosyalara_bol(_ozet(y.MIN_IL))
         with self.assertRaisesRegex(ValueError, "77 il var"):
             y.dosyalara_bol(_ozet(y.MIN_IL - 1))
+
+    def test_turkce_il_adi_eklenir(self):
+        ozet = _ozet()
+        ozet["iller"]["ISTANBUL"] = ozet["iller"].pop("ILAA")
+        dosyalar = y.dosyalara_bol(ozet)
+        self.assertEqual(dosyalar["ozet.json"]["iller"]["ISTANBUL"], {"ad": "İstanbul", "dosya": "il/istanbul.json"})
+        self.assertEqual(dosyalar["il/istanbul.json"]["ad"], "İstanbul")
 
     def test_il_adi_dosya_adina_guvenle_doner(self):
         self.assertEqual(y.il_dosyasi("ISTANBUL"), "il/istanbul.json")

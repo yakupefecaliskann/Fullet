@@ -139,18 +139,33 @@ yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyal
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
 
-Dosyalar `yayin-verisi` artifact'ı olarak 7 gün tutulur. Pages iş akışı
-(`admin-panel-pages.yml`) en yenisini `https://yakupefecaliskann.github.io/Fullet/veri/v1/`
-altında yayınlar. 78'den az il okunursa yayın yapılmaz: Pages bir önceki
-yayını tutar, otopilot koşusu kırmızıya döner. Anon anahtar yetmez:
-`fiyat_gecmisi` taraması anon rolünün sorgu süre sınırına takılır; bu yüzden
-service anahtarıyla otopilot işinde üretilir ve Pages işine anahtar girmez.
+Dosyalar bugün `yayin-verisi` artifact'ı olarak 7 gün tutulur; Pages'e
+(`https://yakupefecaliskann.github.io/Fullet/veri/v1/`) yayın ayrı adımda
+gelecek. 78'den az il okunursa dosya üretilmez ve otopilot koşusu kırmızıya
+döner. Anon anahtar yetmez: `fiyat_gecmisi` taraması anon rolünün sorgu süre
+sınırına takılır; bu yüzden service anahtarıyla otopilot işinde üretilir.
 
-Yerelde (salt okuma):
+Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
+(kurallar, konu adları ve `bildirimler.json` biçimi modülün başında):
+
+- `v1/bildirimler.json` yayının içindedir: uygulamanın bildirim akışı ve bir
+  sonraki kararın "bunu zaten bildirdim" kaydı.
+- `gonderilecek.json` yayının dışındadır: Firebase'e gidecek mesajlar.
+- Önceki akış yayındaki adresten okunur. 404 ilk kurulumdur: o anki olaylar
+  gönderilmeden yazılır. Başka bir okuma hatasında karar verilmez, adım
+  kırmızıya döner.
+- `FIREBASE_SERVICE_ACCOUNT` secret'ı yoksa kararlar `"gonderim": "kuru"`
+  yazılır, mesaj üretilmez.
+- Gönderim (`bildirim.py gonder`) yalnızca Pages yayını başarılı olduktan
+  sonra yapılır; yayın düşerse sonraki koşu aynı kararı yeniden verir, çift
+  bildirim olmaz. Bugün henüz bağlı değil.
+
+Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
 ```powershell
 cd scraper
 python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
+python bildirim.py karar --klasor ..\yayin --onceki-url https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
 ```
 
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)

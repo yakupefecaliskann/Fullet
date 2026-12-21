@@ -224,10 +224,10 @@ jobs:
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # GitHub Pages'te durağan dosya olarak yayınlanır (scraper/yayin_verisi.py,
       # yalnızca okur). Haber koşusu da üretir: beklentiler haberden gelir.
-      # Pages iş akışı (admin-panel-pages.yml) bu artifact'ı alıp yayınlar;
-      # service anahtarı npm adımlarının koştuğu Pages işine hiç girmez. Anon
-      # anahtar yetmiyor: fiyat_gecmisi taraması anon'un sorgu süre sınırına
-      # takılıyor (22 Aralık 2026 ölçümü, 57014).
+      # Bugün yalnızca artifact olarak tutulur; Pages'e yayın ayrı adımda
+      # gelecek ve service anahtarı npm adımlarının koştuğu işe girmeyecek.
+      # Anon anahtar yetmiyor: fiyat_gecmisi taraması anon'un sorgu süre
+      # sınırına takılıyor (22 Aralık 2026 ölçümü, 57014).
       - name: Build published data
         id: yayin
         if: always() && steps.mode.outputs.dry_run == '0' && contains(fromJSON('["prices", "news", "all"]'), steps.mode.outputs.mode)
@@ -242,6 +242,24 @@ jobs:
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python yayin_verisi.py --gun 14 --klasor ../yayin/v1
+
+      # Bildirim kararı (scraper/bildirim.py; kurallar modülün başında). Bir
+      # önceki kararlar yayındaki bildirimler.json'dan okunur; o adres 404 ise
+      # ilk kurulumdur ve kararlar gönderilmeden yazılır. Firebase anahtarı
+      # yoksa kararlar "kuru" yazılır. Anahtarın kendisi bu adıma girmez,
+      # yalnızca var olup olmadığı. Gönderim Pages yayını başarılı olduktan
+      # sonra ayrı adımda yapılacak; o zamana kadar hiçbir şey gönderilmez.
+      - name: Decide notifications
+        if: always() && steps.yayin.outcome == 'success'
+        working-directory: ./scraper
+        shell: bash
+        env:
+          FCM_VAR: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: |
+          GONDER=()
+          if [ "$FCM_VAR" = "true" ]; then GONDER=(--gonder); fi
+          python bildirim.py karar --klasor ../yayin \
+            --onceki-url "https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json" "${GONDER[@]}"
 
       - name: Upload published data
         if: always() && steps.yayin.outcome == 'success'
