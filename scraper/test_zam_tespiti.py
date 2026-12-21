@@ -101,7 +101,7 @@ class MarkaOlaylariTest(unittest.TestCase):
     def test_bos_girdi(self):
         self.assertEqual(marka_olaylari([], POP), [])
         self.assertEqual(piyasa_olaylari([]), [])
-        self.assertEqual(ozet_olustur([], [], [], T0), {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "iller": {}})
+        self.assertEqual(ozet_olustur([], [], [], T0), {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "beklentiler": [], "iller": {}})
 
     def test_ili_olmayan_istasyon_il_farkina_girmez(self):
         degisimler = [Degisim(d.istasyon_id, d.marka, None if i % 2 else d.il, d.yakit, d.eski, d.yeni, d.zaman)
@@ -560,6 +560,27 @@ class MainTest(unittest.TestCase):
         with open(self.cikti, encoding="utf-8") as dosya:
             self.assertEqual(json.load(dosya)["iller"]["ANKARA"]["Motorin"][0]["fiyat"], 87.8)
         self.assertEqual(os.listdir(self.klasor.name), ["ozet.json"])
+
+    def test_haberler_ayni_pencereyle_okunur_ve_beklentilere_girer(self):
+        simdi = datetime.now(timezone.utc)
+        istemci = _SahteIstemci({
+            "istasyonlar": [{"id": "o1", "marka": "Opet", "il": "ANKARA", "aktif": True, "visibility_status": "visible"}],
+            "fiyatlar": [{"id": 1, **_fiyat("o1", "Motorin", 87.8)}],
+            "haberler": [{"id": i, "baslik": "Motorine zam bekleniyor", "kaynak": kaynak,
+                          "tarih": (simdi - timedelta(hours=2)).isoformat()} for i, kaynak in enumerate("AB")],
+        })
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--gun", "1", "--cikti", self.cikti], istemci=istemci), 0)
+        with open(self.cikti, encoding="utf-8") as dosya:
+            beklentiler = json.load(dosya)["beklentiler"]
+        self.assertEqual([(x["yakit"], x["yon"], x["durum"]) for x in beklentiler], [("Motorin", "zam", "beklenen")])
+        # Haber sorguları da fiyat geçmişiyle aynı başlangıç anından süzülür.
+        tablo_sirasi = [c[1] for c in istemci.cagrilar if c[0] == "table"]
+        haber_sorgusu = tablo_sirasi.count("haberler")
+        filtreler = [c for c in istemci.cagrilar if c[0] == "gte"]
+        self.assertGreaterEqual(haber_sorgusu, 1)
+        self.assertEqual({c[1] for c in filtreler}, {"degisim_tarihi", "tarih"})
+        self.assertEqual(len({c[2] for c in filtreler}), 1)
 
     def test_gun_en_az_bir_olmali(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

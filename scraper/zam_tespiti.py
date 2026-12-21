@@ -9,7 +9,8 @@ fiyat_gecmisi her istasyonun her fiyat değişimini ayrı satır olarak tutar
    markaların birleşimi),
 3. il × marka × yakıt fiyat özetini
 
-çıkarır. Hesap fonksiyonları saftır. `main()` veritabanından yalnızca okur ve
+çıkarır. Özete haber başlıklarından beklenen zam ve indirimler de eklenir;
+onların kuralları zam_beklentisi'ndedir. Hesap fonksiyonları saftır. `main()` veritabanından yalnızca okur ve
 sonucu yerel bir JSON dosyasına yazar; veritabanına hiçbir şey yazmaz.
 
 Eşikler 90 günlük fiyat_gecmisi ölçümüne dayanır (Eylül–Aralık 2026):
@@ -55,7 +56,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from freshness import parse_timestamp
+from freshness import iso_utc, parse_timestamp
+from zam_beklentisi import beklenti_akisi
 
 # Aynı marka × yakıtın değişimleri bu süreden uzun arayla geldiyse ayrı koşudur.
 # Bir koşu markanın bütün istasyonlarını birkaç dakikada yazar; koşular 6 saat
@@ -104,11 +106,6 @@ DUZELTME_ESIGI_TL = 1.0
 GOSTERILEN_DURUMLAR = frozenset({"fresh", "stale"})
 
 SAYFA_BOYUTU = 1000
-
-
-def iso_utc(an: datetime) -> str:
-    """UTC, saniye hassasiyetinde ve `Z` sonekli ISO 8601 metni."""
-    return an.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _yuvarla(deger: float) -> float:
@@ -549,11 +546,13 @@ def ozet_olustur(
     fiyat_satirlari: Sequence[Mapping[str, Any]],
     istasyon_satirlari: Iterable[Mapping[str, Any]],
     simdi: datetime,
+    haber_satirlari: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar.
 
     `fiyat_satirlari` üç kez dolaşılır; bu yüzden tek geçişlik bir yineleyici değil,
-    bir dizi olmalıdır.
+    bir dizi olmalıdır. `haber_satirlari` (baslik, kaynak, tarih) beklenen zam ve
+    indirimleri verir (zam_beklentisi); durumları aynı piyasa olaylarıyla belirlenir.
     """
     istasyonlar = {s["id"]: s for s in istasyon_satirlari}
     degisimler = degisimleri_hazirla(gecmis_satirlari, istasyonlar)
@@ -563,6 +562,7 @@ def ozet_olustur(
     return {
         "olusturma": iso_utc(simdi),
         "zam_akisi": [piyasa_olayi_json(o) for o in reversed(piyasa)],
+        "beklentiler": beklenti_akisi(haber_satirlari, piyasa, simdi),
         "iller": il_ozeti(fiyat_satirlari, istasyonlar, supheli_olmayanlar(olaylar, piyasa)),
     }
 
@@ -619,18 +619,20 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
                           gte=("degisim_tarihi", baslangic))
     fiyatlar = _hepsini_oku(istemci, "fiyatlar", "istasyon_id,yakit_tipi,fiyat,price_status,son_dogrulama")
     istasyonlar = _hepsini_oku(istemci, "istasyonlar", "id,marka,il,aktif,visibility_status")
+    haberler = _hepsini_oku(istemci, "haberler", "baslik,kaynak,tarih", gte=("tarih", baslangic))
     if not fiyatlar or not istasyonlar:
         print(f"[FAIL] Okuma boş geldi (fiyatlar {len(fiyatlar)}, istasyonlar {len(istasyonlar)}); "
               "özet yazılmadı.")
         return 1
     if not gecmis:
         print(f"[WARN] Son {args.gun} günde hiç fiyat değişimi yok; zam akışı boş olacak.")
-    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi)
+    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler)
     gecici = f"{args.cikti}.tmp"
     with open(gecici, "w", encoding="utf-8") as dosya:
         json.dump(ozet, dosya, ensure_ascii=False, separators=(",", ":"))
     os.replace(gecici, args.cikti)
     print(f"[OK] {len(gecmis)} değişim, {len(ozet['zam_akisi'])} piyasa olayı, "
+          f"{len(haberler)} haber, {len(ozet['beklentiler'])} beklenti, "
           f"{len(ozet['iller'])} il → {args.cikti}")
     return 0
 

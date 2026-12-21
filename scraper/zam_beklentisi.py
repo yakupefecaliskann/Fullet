@@ -15,6 +15,23 @@ beklenti sayar:
 Tutar yalnızca en az iki kaynak birbirine yakın tutar verdiyse gösterilir.
 Bir beklenti, aynı yakıt ve yönde bir piyasa olayı (zam_tespiti) süresi içinde
 gerçekleşince "gerceklesti", gerçekleşmezse "yansimadi" olur.
+
+Ne kadar güvenilir (Eylül–Aralık 2026, 2.311 başlık, 27 gerçek olay; ölçüm
+Fullet-plan/kapi/B8/b8b_esik_taramasi_cikti.txt): bu kurallarla 22 beklentinin
+17'si gerçekleşti, 4'ü yansımadı (isabet ~%81). Aynı beklentiler rastgele anlara
+konunca tutma oranı ~%32: haberin gerçek sinyali ~2,5 kat ve tavanı ~%80-88.
+Yansımayanlar başlıktan bilinemezdi (ör. 12-13 Aralık indirimini ÖTV artışı
+iptal etti). Bu yüzden:
+
+- Akışta beklenti "haberlere göre" ve kaynak sayısıyla gösterilir; sonradan
+  sonucu dürüstçe yazılır ("gerçekleşti +2,10" ya da "yansımadı"). Akışın
+  kuralı PRD v2'ninkidir: en az iki bağımsız kaynak.
+- Bildirim akıştan daha sıkıdır: yalnızca BILDIRIM_MIN_KAYNAK kaynaklı ve karşı
+  kaynağı olmayan beklenti uygundur (`bildirime_uygun`). Aynı dönemde 14
+  beklentinin 12'si gerçekleşti (~%86); yansımayan ikisini 16 Aralık ÖTV
+  artışı iptal etti (Fullet-plan/kapi/B8/b8b_son_kural_olcum_cikti.txt).
+- Veri az (22 beklenti): eşikler bu veriye ince ayar yapılmadı, yalnızca
+  belirgin farklar seçildi. Haber biriktikçe yeniden ölçülmeli.
 """
 from __future__ import annotations
 
@@ -23,10 +40,9 @@ import statistics
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Protocol
 
-from freshness import parse_timestamp
-from zam_tespiti import PiyasaOlayi, iso_utc
+from freshness import iso_utc, parse_timestamp
 
 YAKITLAR = (
     ("Kursunsuz 95", re.compile(r"benzin")),
@@ -56,8 +72,12 @@ MIN_TUTAR, MAX_TUTAR = 0.05, 15.0
 _CUMLE = re.compile(r"[^!?:;|]+?(?:[!?:;|]|(?<!\d)\.(?!\d)|$)")
 
 # Aynı yakıt ve yöndeki iddialar bu süreden uzun arayla geldiyse ayrı beklentidir.
-KUME_ARALIGI = timedelta(hours=36)
+# Aynı haber dalgası 2-3 gün sürüyor; 36 saatte bölünen dalgalar ikinci, geç
+# kalmış bir beklenti üretiyor ve isabeti düşürüyordu (ölçüm: %70 → %81).
+KUME_ARALIGI = timedelta(hours=60)
 MIN_KAYNAK = 2
+# Bildirime uygunluk: en az bu kadar kaynak ve hiç karşı kaynak yok.
+BILDIRIM_MIN_KAYNAK = 3
 CELISKI_KATI = 3
 CELISKI_PAYI = timedelta(hours=12)
 TUTAR_UYUMU = 0.30
@@ -65,6 +85,18 @@ TUTAR_UYUMU = 0.30
 # gerçekleşen olay ilk haberden en çok CELISKI_PAYI önce olabilir (geç yazılan
 # "bekleniyor" haberi).
 GERCEKLESME_SURESI = timedelta(hours=72)
+
+
+class Olay(Protocol):
+    """Gerçekleşen piyasa olayı; zam_tespiti.PiyasaOlayi bu biçimdedir."""
+
+    yakit: str
+    yon: str
+    fark: float
+    zaman: datetime
+
+    @property
+    def supheli(self) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -83,6 +115,10 @@ class Beklenti:
     karsi_kaynaklar: tuple[str, ...]
     ilk_haber: datetime
     son_haber: datetime
+
+    @property
+    def bildirime_uygun(self) -> bool:
+        return len(self.kaynaklar) >= BILDIRIM_MIN_KAYNAK and not self.karsi_kaynaklar
 
 
 def _kucult(metin: str) -> str:
@@ -174,9 +210,9 @@ def _ortak_tutar(kume: list[tuple[datetime, str, float | None]]) -> float | None
 
 def durum_belirle(
     beklenti: Beklenti,
-    olaylar: Iterable[PiyasaOlayi],
+    olaylar: Iterable[Olay],
     simdi: datetime,
-) -> tuple[str, PiyasaOlayi | None]:
+) -> tuple[str, Olay | None]:
     """("gerceklesti", olay), ("yansimadi", None) ya da ("beklenen", None)."""
     for olay in olaylar:
         if (olay.yakit == beklenti.yakit and olay.yon == beklenti.yon and not olay.supheli
@@ -188,16 +224,28 @@ def durum_belirle(
     return "beklenen", None
 
 
-def beklenti_json(beklenti: Beklenti, olaylar: Iterable[PiyasaOlayi], simdi: datetime) -> dict[str, Any]:
+def beklenti_json(beklenti: Beklenti, olaylar: Iterable[Olay], simdi: datetime) -> dict[str, Any]:
     durum, olay = durum_belirle(beklenti, olaylar, simdi)
     return {
         "yakit": beklenti.yakit,
         "yon": beklenti.yon,
         "tutar": beklenti.tutar,
         "kaynak_sayisi": len(beklenti.kaynaklar),
+        "karsi_kaynak_sayisi": len(beklenti.karsi_kaynaklar),
+        "bildirime_uygun": beklenti.bildirime_uygun,
         "ilk_haber": iso_utc(beklenti.ilk_haber),
         "son_haber": iso_utc(beklenti.son_haber),
         "durum": durum,
         "gerceklesen_fark": olay.fark if olay else None,
         "gerceklesme": iso_utc(olay.zaman) if olay else None,
     }
+
+
+def beklenti_akisi(
+    haberler: Iterable[Mapping[str, Any]],
+    olaylar: Iterable[Olay],
+    simdi: datetime,
+) -> list[dict[str, Any]]:
+    """Haber satırlarından beklenti akışı, en yeni beklenti başta."""
+    olaylar = list(olaylar)
+    return [beklenti_json(b, olaylar, simdi) for b in reversed(beklentiler(haberler))]

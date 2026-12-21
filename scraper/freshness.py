@@ -88,6 +88,11 @@ def parse_timestamp(value) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def iso_utc(an: datetime) -> str:
+    """UTC, saniye hassasiyetinde ve `Z` sonekli ISO 8601 metni."""
+    return an.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
 def age_hours(value, *, reference: datetime | None = None) -> float | None:
     parsed = parse_timestamp(value)
     if parsed is None:
