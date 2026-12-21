@@ -27,8 +27,9 @@ on:
 permissions:
   contents: read
 
-# Aynı PR'a art arda gelen push'larda eski derleme iptal edilir; main'de her
-# commit kendi derlemesini tamamlar.
+# Aynı PR'a art arda gelen push'larda eski derleme iptal edilir. main'de çalışan
+# derleme iptal edilmez; GitHub bir grupta yalnızca bir bekleyen koşu tuttuğu
+# için art arda üç push'ta ortadaki atlanır, en son commit her zaman derlenir.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -52,9 +53,10 @@ jobs:
           java-version: "17"
 
       - name: Setup Flutter
-        # Üçüncü taraf action commit'e sabit: etiket taşınsa da bu kod değişmez
-        # (main'de önbelleğe yazar, otopilot aynı önbellek kapsamından okur).
-        # Dependabot sabitlemeyi günceller.
+        # Üçüncü taraf action commit'e sabit: etiket taşınsa da bu kod değişmez.
+        # main koşularında önbelleğe yazar; PR koşuları o önbellekten okur.
+        # İçinden çağırdığı actions/cache GitHub'ın kendi action'ıdır, etiketle
+        # gelir. Dependabot sabitlemeyi günceller.
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc  # v2.24.0
         with:
           channel: stable
