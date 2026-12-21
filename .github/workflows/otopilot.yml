@@ -47,8 +47,9 @@ jobs:
     #
     # En kötü hâl (run_all_bots: bir gruptaki botlar paralel, gruplar sıralı,
     # her bot 1 + BOT_MAX_RETRIES deneme, arada 20 sn): istasyon grubu
-    # shell_station_bot 2 x 900 + 20 ≈ 30 dk; fiyat grubu epdk_bot 2 x 600 + 20
-    # ≈ 20 dk; haber 2 x 90 sn. "all" modunda ~54 dk + kurulum. 75 dk yeter.
+    # shell_station_bot 2 x 900 + 20 ≈ 30 dk; fiyat grubu epdk_bot 2 x 800 + 20
+    # ≈ 27 dk; haber 2 x 90 + 20 sn ≈ 3 dk. "all" modunda ~61 dk + kurulum.
+    # 75 dk yeter.
     #
     # Geçmiş: tarayıcılı shell_bot (20 Ara 2026'da silindi) tek başına 2100 sn
     # sürebiliyordu; 25 Ağu 2026'da timeout bu yüzden 55'ten 75'e çıkarıldı.

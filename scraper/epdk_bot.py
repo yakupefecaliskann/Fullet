@@ -58,9 +58,11 @@ YAKITLAR = {
 }
 
 # Plaka kodları; İstanbul'un yerine iki yakası (EPDK belgesi: 341 Anadolu,
-# 342 Avrupa). Toplam 82 bölge.
+# 342 Avrupa). Toplam 82 bölge. İstanbul önce sorulur: Shell'in en büyük bölgesi
+# (1.326 istasyonun 186'sı, Aralık 2026); süre bütçesi dolarsa kesilen, sondaki
+# küçük iller olur.
 BOLGE_KODLARI = tuple(
-    [f"{kod:02d}" for kod in range(1, 82) if kod != 34] + ["341", "342"]
+    ["341", "342"] + [f"{kod:02d}" for kod in range(1, 82) if kod != 34]
 )
 
 # Bir dağıtıcı fiyatı her değiştiğinde bildirir. Aralık 2026'da Shell İstanbul
@@ -89,18 +91,20 @@ AYKIRI_ORAN = 0.10
 
 # Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
 # sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
-# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 600 sn'lik
+# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 800 sn'lik
 # zaman aşımına kadar bekler, ikinci denemeyle koşuya ~20 dk eklerdi ve hiçbir şey
 # yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
 ARDISIK_HATA_SINIRI = 5
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
-# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 600 sn'de
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 800 sn'de
 # öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
 # bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
-# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma ~110 sn. 360 + 129 + 110 =
-# 599 sn. 82 bölge yerelde 273 sn sürdü (20 Aralık 2026).
-SURE_BUTCESI_SN = 360
+# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma ~110 sn (PO ve Aytemiz'in
+# tam koşuları en çok 114 sn). 540 + 129 + 114 = 783 sn. 82 bölge yerelde 273 sn
+# (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
+# olağan sürenin ~1,8 katı.
+SURE_BUTCESI_SN = 540
 
 
 @dataclass(frozen=True)

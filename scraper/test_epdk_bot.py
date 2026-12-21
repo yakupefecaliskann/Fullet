@@ -247,9 +247,21 @@ class KaziTest(unittest.TestCase):
         with unittest.mock.patch("builtins.print"):
             kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
                                                     bugun=BUGUN, saat=lambda: an[0])
-        # 0, 150 ve 300. saniyede başlayanlar sorulur; 450 > 360 olunca durur.
-        self.assertEqual(sorulan, bolgeler[:3])
-        self.assertEqual((len(kayitlar), yanit_veren, toplam), (3, 3, 5))
+        # 0, 150, 300 ve 450. saniyede başlayanlar sorulur; 600 > 540 olunca durur.
+        self.assertEqual(sorulan, bolgeler[:4])
+        self.assertEqual((len(kayitlar), yanit_veren, toplam), (4, 4, 5))
+
+    def test_zaman_asimi_butce_asili_bolge_ve_yazmayi_sigdirir(self):
+        import run_all_bots
+
+        # Bütçe dolmadan hemen önce başlayan bölge asılı bir serviste 4 deneme ×
+        # okuma zaman aşımı + 0/3/6 sn bekleme sürer; tam yazma en çok 114 sn.
+        asili_bolge = 4 * e.ZAMAN_ASIMI[1] + 9
+        yazma = 114
+        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
+                             run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
+        # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.
+        self.assertGreaterEqual(e.SURE_BUTCESI_SN, 1.5 * 300)
 
     def test_bolge_kodlari_istanbulu_iki_yaka_sayar(self):
         self.assertEqual(len(e.BOLGE_KODLARI), 82)
@@ -257,6 +269,8 @@ class KaziTest(unittest.TestCase):
         self.assertIn("341", e.BOLGE_KODLARI)
         self.assertIn("342", e.BOLGE_KODLARI)
         self.assertNotIn("34", e.BOLGE_KODLARI)
+        # İstanbul önce: bütçe dolarsa en büyük bölge kesilmez.
+        self.assertEqual(e.BOLGE_KODLARI[:2], ("341", "342"))
         self.assertIn("<parametreler>06</parametreler>", e.istek_govdesi("06"))
         # EPDK belgesindeki sorgu numarası; modülden okunursa değişikliği yakalamaz.
         self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
