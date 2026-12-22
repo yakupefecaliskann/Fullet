@@ -116,6 +116,8 @@ class ZamAkisiKarti extends StatelessWidget {
                 ],
               ),
             ),
+            Text('Türkiye geneli, bütün yakıtlar', style: yazilar.bodySmall),
+            const SizedBox(height: PanoOlcu.bosluk),
             if (ogeler.isEmpty)
               Text('Son günlerde zam ya da indirim yok.',
                   style: yazilar.bodyMedium),

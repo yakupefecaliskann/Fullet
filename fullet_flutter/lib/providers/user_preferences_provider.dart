@@ -13,7 +13,8 @@ class UserPreferencesProvider extends ChangeNotifier {
   /// çip kaldırıldıktan sonra da boş haritaya açılırdı.
   static const supportedFuels = {'Kursunsuz 95', 'Motorin', 'LPG'};
 
-  static String _supportedFuel(String? stored) =>
+  /// Kayıtlı yakıt artık desteklenmiyorsa ya da yoksa benzin.
+  static String supportedFuel(String? stored) =>
       supportedFuels.contains(stored) ? stored! : 'Kursunsuz 95';
 
   bool _isLoaded = false;
@@ -28,7 +29,7 @@ class UserPreferencesProvider extends ChangeNotifier {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    selectedFuel = _supportedFuel(prefs.getString('defaultFuel'));
+    selectedFuel = supportedFuel(prefs.getString('defaultFuel'));
     favoriteStationIds =
         (prefs.getStringList('favoriteStationIds') ?? const []).toSet();
     recentStationIds = prefs.getStringList('recentStationIds') ?? const [];

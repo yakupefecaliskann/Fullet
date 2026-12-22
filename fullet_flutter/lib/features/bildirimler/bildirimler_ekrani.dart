@@ -13,11 +13,27 @@ import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'bildirim_daveti.dart';
 import 'bildirim_denetleyicisi.dart';
 
-/// Bildirim merkezi: hangi zamların bildirileceği ve son 30 günün duyuruları.
+/// Bildirim merkezi: hangi zamların bildirileceği ve son bildirimler.
 class BildirimlerEkrani extends StatefulWidget {
   const BildirimlerEkrani({super.key, this.saat = DateTime.now});
 
   final DateTime Function() saat;
+
+  static const _rotaAdi = 'bildirimler';
+
+  /// Ekran zaten en üstteyse üst üste ikincisi açılmaz, tazesi yerine geçer.
+  static void ac(NavigatorState gezgin) {
+    var acik = false;
+    gezgin.popUntil((rota) {
+      acik = rota.settings.name == _rotaAdi;
+      return true;
+    });
+    final rota = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: _rotaAdi),
+      builder: (_) => const BildirimlerEkrani(),
+    );
+    unawaited(acik ? gezgin.pushReplacement(rota) : gezgin.push(rota));
+  }
 
   @override
   State<BildirimlerEkrani> createState() => _BildirimlerEkraniState();
@@ -39,9 +55,9 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
     try {
       gelen = await depo.akisiGetir();
     } on YayinOkumaHatasi catch (hata) {
-      appLog('Duyurular okunamadı: $hata');
+      appLog('Bildirimler okunamadı: $hata');
     } on YayinBicimHatasi catch (hata) {
-      appLog('Duyuruların biçimi beklenmedik: $hata');
+      appLog('Bildirimlerin biçimi beklenmedik: $hata');
     }
     if (!mounted) return;
     setState(() {
@@ -73,19 +89,18 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
               if (tercih.esitlenemedi) ...[
                 const SizedBox(height: PanoOlcu.bosluk),
                 Text(
-                  'Seçimin henüz uygulanamadı; internet gelince yeniden '
-                  'deneyeceğiz.',
+                  'Seçimin henüz uygulanamadı. İnternetin açıkken uygulamaya '
+                  'dönünce yeniden deneriz.',
                   style: yazilar.bodySmall?.copyWith(color: context.pano.hata),
                 ),
               ],
               const SizedBox(height: 24),
               Semantics(
                 header: true,
-                child:
-                    Text('Son 30 günün duyuruları', style: yazilar.titleLarge),
+                child: Text('Son bildirimler', style: yazilar.titleLarge),
               ),
               const SizedBox(height: PanoOlcu.bosluk),
-              ..._duyurular(tercih.yakitlar),
+              ..._sonBildirimler(tercih.yakitlar),
             ],
           ),
         ),
@@ -93,7 +108,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
     );
   }
 
-  List<Widget> _duyurular(Set<String> yakitlar) {
+  List<Widget> _sonBildirimler(Set<String> yakitlar) {
     final akis = _akis;
     final yazilar = Theme.of(context).textTheme;
     if (akis == null && !_okunamadi) {
@@ -102,14 +117,14 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
           padding: EdgeInsets.symmetric(vertical: 32),
           child: Center(
             child: CircularProgressIndicator(
-                semanticsLabel: 'Duyurular yükleniyor'),
+                semanticsLabel: 'Bildirimler yükleniyor'),
           ),
         ),
       ];
     }
     final kayitlar = [
       for (final kayit in akis?.bildirimler ?? const <AkisKaydi>[])
-        if (yakitlar.contains(kayit.yakit)) kayit,
+        if (kayit.planlandi && yakitlar.contains(kayit.yakit)) kayit,
     ];
     return [
       if (_okunamadi)
@@ -117,13 +132,14 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
           padding: const EdgeInsets.only(bottom: PanoOlcu.bosluk),
           child: Text(
             akis == null
-                ? 'Duyurular okunamadı. Aşağı çekip yeniden dene.'
-                : 'Yenilenemedi, son okunan duyurular gösteriliyor.',
+                ? 'Bildirimler okunamadı. Aşağı çekip yeniden dene.'
+                : 'Yenilenemedi, son okunan bildirimler gösteriliyor.',
             style: yazilar.bodyMedium,
           ),
         ),
       if (akis != null && kayitlar.isEmpty)
-        Text('Seçtiğin yakıtlarda duyuru yok.', style: yazilar.bodyMedium),
+        Text('Seçtiğin yakıtlarda henüz bildirim yok.',
+            style: yazilar.bodyMedium),
       if (kayitlar.isNotEmpty)
         Card(
           child: Column(
@@ -131,7 +147,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
             children: [
               for (final (i, kayit) in kayitlar.indexed) ...[
                 if (i > 0) const Divider(),
-                _Duyuru(kayit: kayit, simdi: widget.saat()),
+                _Bildirim(kayit: kayit, simdi: widget.saat()),
               ],
             ],
           ),
@@ -152,12 +168,12 @@ class _IzinKapali extends StatelessWidget {
             children: [
               Text(
                 'Telefonun Fullet için bildirim izni kapalı. Açmazsan '
-                'aşağıdaki seçimler bildirim göndermez.',
+                'ne seçersen seç bildirim gelmez.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: () => bildirimIzniIste(context),
+                onPressed: () => bildirimleriAc(context),
                 child: const Text('Bildirimleri aç'),
               ),
             ],
@@ -230,8 +246,8 @@ class _Tercihler extends StatelessWidget {
   }
 }
 
-class _Duyuru extends StatelessWidget {
-  const _Duyuru({required this.kayit, required this.simdi});
+class _Bildirim extends StatelessWidget {
+  const _Bildirim({required this.kayit, required this.simdi});
 
   final AkisKaydi kayit;
   final DateTime simdi;

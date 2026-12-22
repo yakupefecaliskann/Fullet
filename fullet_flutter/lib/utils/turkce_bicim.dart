@@ -35,6 +35,10 @@ String yakitAdi(String yakit) => switch (yakit) {
       _ => yakit,
     };
 
+/// [yakitAdi], cümle içinde: `benzin`, `motorin`, `LPG`.
+String yakitAdiCumlede(String yakit) =>
+    yakit == 'LPG' ? yakit : yakitAdi(yakit).toLowerCase();
+
 /// Yönelme hâliyle, cümle başında: `Benzine zam`, `LPG'ye indirim`.
 String yakitaMetni(String yakit) => switch (yakit) {
       'Kursunsuz 95' => 'Benzine',

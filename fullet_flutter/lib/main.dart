@@ -168,8 +168,11 @@ class _FulletAppState extends State<FulletApp> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => gelenBildirimleriDinle(
         geldi: context.read<FiyatlarDenetleyicisi>().yenile,
-        dokunuldu: () => _gezgin.currentState?.push(
-            MaterialPageRoute<void>(builder: (_) => const BildirimlerEkrani())),
+        dokunuldu: () {
+          if (_gezgin.currentState case final gezgin?) {
+            BildirimlerEkrani.ac(gezgin);
+          }
+        },
       ),
     );
   }

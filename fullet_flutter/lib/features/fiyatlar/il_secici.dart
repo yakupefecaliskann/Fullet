@@ -4,6 +4,8 @@ import '../../theme/pano.dart';
 import '../../utils/iller.dart';
 import '../../utils/text_normalize.dart';
 import '../../utils/turkce_bicim.dart';
+import 'konumdan_bul.dart';
+import 'konumdan_il.dart';
 
 /// İl listesini alt sayfada açar; seçilen ilin kimliğini döner, vazgeçilirse
 /// boş.
@@ -17,9 +19,10 @@ Future<String?> ilSeciciyiAc(BuildContext context, {String? secili}) =>
     );
 
 class IlSecici extends StatefulWidget {
-  const IlSecici({super.key, this.secili});
+  const IlSecici({super.key, this.secili, this.ilBul = konumdanIl});
 
   final String? secili;
+  final Future<String?> Function() ilBul;
 
   @override
   State<IlSecici> createState() => _IlSeciciState();
@@ -29,6 +32,13 @@ class _IlSeciciState extends State<IlSecici> {
   static final _sirali = iller.entries.toList()
     ..sort((a, b) => turkceKarsilastir(a.value, b.value));
   String _aranan = '';
+
+  void _konumdanSec(String il) {
+    // Liste o sırada kapanıyorsa altındaki ekran kapanmasın.
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop(il);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +64,13 @@ class _IlSeciciState extends State<IlSecici> {
               ),
               textInputAction: TextInputAction.search,
               onChanged: (metin) => setState(() => _aranan = metin),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: PanoOlcu.bosluk),
+              child: KonumdanBul(ilBul: widget.ilBul, bulundu: _konumdanSec),
             ),
           ),
           Expanded(

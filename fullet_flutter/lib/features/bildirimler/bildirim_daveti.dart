@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../theme/pano.dart';
 import 'bildirim_denetleyicisi.dart';
 
-/// Fiyatlar'daki kart: bildirim izni yokken bir kez önerir, kapatılabilir.
+/// Fiyatlar'daki kart: bildirimi bir kez önerir, kapatılabilir.
 class BildirimDaveti extends StatelessWidget {
   const BildirimDaveti({super.key});
 
@@ -28,7 +28,7 @@ class BildirimDaveti extends StatelessWidget {
                 spacing: PanoOlcu.bosluk,
                 children: [
                   FilledButton(
-                    onPressed: () => bildirimIzniIste(context),
+                    onPressed: () => bildirimleriAc(context),
                     child: const Text('Bildirimleri aç'),
                   ),
                   TextButton(
@@ -44,11 +44,11 @@ class BildirimDaveti extends StatelessWidget {
       );
 }
 
-/// İzni ister. Android pencereyi artık göstermiyorsa (iki kez reddedilmiş)
+/// Bildirimleri açar, gerekiyorsa izni ister. Android pencereyi artık göstermiyorsa (iki kez reddedilmiş)
 /// telefon ayarlarına yönlendirir.
-Future<void> bildirimIzniIste(BuildContext context) async {
+Future<void> bildirimleriAc(BuildContext context) async {
   final mesajlar = ScaffoldMessenger.of(context);
-  if (await context.read<BildirimDenetleyicisi>().izinIste()) return;
+  if (await context.read<BildirimDenetleyicisi>().bildirimleriAc()) return;
   mesajlar.showSnackBar(const SnackBar(
     content: Text('Bildirim izni kapalı. Telefon ayarlarından açabilirsin.'),
     action:

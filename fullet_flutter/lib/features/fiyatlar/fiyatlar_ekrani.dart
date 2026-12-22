@@ -17,10 +17,6 @@ import 'il_secici.dart';
 import 'yakit_secici.dart';
 import 'zam_akisi.dart';
 
-/// Son doğrulaması bundan eski fiyat değişmiş olabilir; ekranın üstünde
-/// uyarılır (PRD v2 §3.1; scraper/freshness.py FRESH_MAX_HOURS ile aynı).
-const tazeSuresi = Duration(hours: 18);
-
 /// Açılış sekmesi: seçili ilde seçili yakıtın marka fiyatları ve zam akışı.
 class FiyatlarEkrani extends StatefulWidget {
   const FiyatlarEkrani({super.key, this.saat = DateTime.now});
@@ -97,10 +93,7 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
                 IconButton(
                   tooltip: 'Bildirimler',
                   icon: const Icon(Icons.notifications_outlined),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const BildirimlerEkrani()),
-                  ),
+                  onPressed: () => BildirimlerEkrani.ac(Navigator.of(context)),
                 ),
                 IconButton(
                   tooltip: 'Ayarlar',
@@ -133,6 +126,15 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
               const SizedBox(height: 14),
               const BildirimDaveti(),
             ],
+            if (veri.akisYenilenemedi) ...[
+              const SizedBox(height: 14),
+              Text(
+                ozet == null
+                    ? 'Zam akışı şu an okunamadı.'
+                    : 'Zam akışı yenilenemedi, son okunan gösteriliyor.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (ozet != null) ...[
               const SizedBox(height: 14),
               ZamAkisiKarti(ogeler: zamAkisiOgeleri(ozet)),
@@ -146,7 +148,7 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
   Iterable<Widget> _uyarilar(FiyatlarDenetleyicisi veri,
       List<MarkaFiyati> fiyatlar, DateTime simdi) sync* {
     final enYeni = enYeniDogrulama(fiyatlar);
-    final bayat = enYeni != null && simdi.difference(enYeni) > tazeSuresi;
+    final bayat = enYeni != null && !tazeMi(enYeni, simdi);
     final metin = [
       if (bayat)
         'Fiyatlar en son ${onceMetni(enYeni, simdi)} doğrulandı; değişmiş '
@@ -184,8 +186,13 @@ class _IlBasligi extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: Text(ad ?? 'İl seç',
-                      style: Theme.of(context).textTheme.headlineLarge),
+                  // Uzun il adı harften bölünmesin, sığana kadar küçülsün.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(ad ?? 'İl seç',
+                        style: Theme.of(context).textTheme.headlineLarge),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 const Icon(Icons.expand_more),
@@ -263,12 +270,13 @@ class _FiyatYok extends StatelessWidget {
   Widget build(BuildContext context) {
     if (veri.il == null) {
       return _kart(
-          context, 'Hangi ilin fiyatlarını göstereyim?', 'İl seç', ilSec);
+          context, 'Hangi ilin fiyatlarını görmek istersin?', 'İl seç', ilSec);
     }
     if (veri.yenilenemedi && !veri.yenileniyor) {
       return _kart(
           context,
-          'Fiyatlar okunamadı. İnternet bağlantını kontrol edip yeniden dene.',
+          'Fiyatlar şu an okunamadı. İnternetin açıksa biraz sonra yeniden '
+              'dene.',
           'Yeniden dene',
           veri.yenile);
     }

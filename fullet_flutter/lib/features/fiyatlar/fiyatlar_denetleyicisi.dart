@@ -11,8 +11,8 @@ import '../../utils/iller.dart';
 /// Fiyatlar ekranının verisi: seçili il, ilin fiyatları ve zam akışı.
 ///
 /// Önce cihazdaki son kopya gösterilir (soğuk açılışta ağ beklenmez), sonra
-/// yayından yenilenir. Yenileme düşerse eldeki veri kalır ve [yenilenemedi]
-/// bunu söyler; elde veri yoksa ekran hata durumunu gösterir.
+/// yayından yenilenir. Yenileme düşerse eldeki veri kalır, [yenilenemedi]
+/// ve [akisYenilenemedi] bunu söyler; elde veri yoksa ekran hata durumunu gösterir.
 class FiyatlarDenetleyicisi extends ChangeNotifier {
   FiyatlarDenetleyicisi({
     required YayinDeposu depo,
@@ -44,6 +44,7 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
   Future<void>? _suren;
   DateTime? _sonYenileme;
   bool _yenilenemedi = false;
+  bool _akisYenilenemedi = false;
   bool _kapandi = false;
 
   String? get il => _il;
@@ -54,8 +55,11 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
 
   bool get yenileniyor => _suren != null;
 
-  /// Son yenilemede dosyalardan en az biri okunamadı.
+  /// Son yenilemede seçili ilin fiyatları okunamadı.
   bool get yenilenemedi => _yenilenemedi;
+
+  /// Son yenilemede zam akışı ([ozet]) okunamadı.
+  bool get akisYenilenemedi => _akisYenilenemedi;
 
   /// Seçili ilin Türkçe yazılışı.
   String? get ilAdi => iller[_il];
@@ -86,9 +90,11 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
     await Future<void>.value();
     _bildir();
     try {
-      final sonuclar = await Future.wait([_ozetiYenile(), _iliYenile()]);
-      _yenilenemedi = sonuclar.contains(false);
-      if (!_yenilenemedi) _sonYenileme = _saat();
+      final [akis, il] = await Future.wait([_ozetiYenile(), _iliYenile()]);
+      _akisYenilenemedi = !akis;
+      _yenilenemedi = !il;
+      // Düşen okuma bir sonraki denetimde yinelensin.
+      _sonYenileme = akis && il ? _saat() : null;
     } finally {
       // Beklenmeyen bir hata sonraki yenilemeleri kilitlemesin.
       _suren = null;

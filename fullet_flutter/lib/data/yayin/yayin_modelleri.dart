@@ -293,6 +293,7 @@ class AkisKaydi {
     required this.metin,
     required this.olayZamani,
     required this.karar,
+    required this.planlandi,
     this.tutar,
   });
 
@@ -306,6 +307,7 @@ class AkisKaydi {
         metin: _metin(j, 'metin'),
         olayZamani: _tarih(j, 'olay_zamani'),
         karar: _tarih(j, 'karar'),
+        planlandi: _metin(j, 'gonderim') == 'planlandi',
       );
 
   /// Bildirim verisindeki `kimlik` ile aynı: dokunulan bildirim kaydı bulur.
@@ -324,6 +326,10 @@ class AkisKaydi {
 
   /// Kararın verildiği an (tespit → bildirim gecikmesi bunun farkı).
   final DateTime karar;
+
+  /// Telefonlara gönderilmek üzere seçildi. Diğerleri yalnızca kayıttır
+  /// (ilk kurulum, deneme koşusu, geç kalan).
+  final bool planlandi;
 }
 
 /// `bildirimler.json`. Dosya yoksa (henüz yayın yok ya da o koşuda karar

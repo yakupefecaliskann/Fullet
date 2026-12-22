@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,10 +10,11 @@ import '../../theme/pano.dart';
 import '../bildirimler/bildirim_denetleyicisi.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import '../fiyatlar/il_secici.dart';
+import '../fiyatlar/konumdan_bul.dart';
+import '../fiyatlar/konumdan_il.dart';
 import '../fiyatlar/yakit_secici.dart';
 import '../kabuk/ana_kabuk.dart';
 import 'ilk_acilis.dart';
-import 'konumdan_il.dart';
 
 /// Yalnızca ilk açılışta: il, yakıt ve bildirim tek ekranda. Hiçbiri zorunlu
 /// değil; il seçilmezse Fiyatlar sorar (PRD v2 §3.5).
@@ -26,7 +29,6 @@ class AcilisEkrani extends StatefulWidget {
 
 class _AcilisEkraniState extends State<AcilisEkrani> {
   bool _bildirim = true;
-  bool _ilAraniyor = false;
   bool _bitiyor = false;
 
   Future<void> _ilSec() async {
@@ -35,33 +37,16 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
     if (il != null) await fiyatlar.ilSec(il);
   }
 
-  Future<void> _konumdanBul() async {
-    final fiyatlar = context.read<FiyatlarDenetleyicisi>();
-    final mesajlar = ScaffoldMessenger.of(context);
-    setState(() => _ilAraniyor = true);
-    final il = await widget.ilBul();
-    if (!mounted) return;
-    setState(() => _ilAraniyor = false);
-    if (il == null) {
-      mesajlar.showSnackBar(const SnackBar(
-          content: Text('Konumun bulunamadı. İlini listeden seçebilirsin.')));
-      return;
-    }
-    await fiyatlar.ilSec(il);
-  }
-
   Future<void> _basla() async {
     setState(() => _bitiyor = true);
     final gezgin = Navigator.of(context);
     final yakit = context.read<UserPreferencesProvider>().selectedFuel;
     final bildirimler = context.read<BildirimDenetleyicisi>();
     await bildirimler.yakitlariSec({yakit});
-    await bildirimler.gerceklesenSec(_bildirim);
-    await bildirimler.beklenenSec(_bildirim);
     final tercihler = await SharedPreferences.getInstance();
     await tercihler.setBool(ilkAcilisAnahtari, true);
     if (_bildirim) {
-      await bildirimler.izinIste();
+      await bildirimler.bildirimleriAc();
     } else {
       // Kullanıcı az önce hayır dedi; Fiyatlar aynı soruyu yinelemesin.
       await bildirimler.davetiKapat();
@@ -75,7 +60,7 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
   @override
   Widget build(BuildContext context) {
     final yazilar = Theme.of(context).textTheme;
-    final il = context.watch<FiyatlarDenetleyicisi>().ilAdi;
+    final fiyatlar = context.watch<FiyatlarDenetleyicisi>();
     final yakitlar = context.watch<UserPreferencesProvider>();
     return Scaffold(
       body: SafeArea(
@@ -108,19 +93,17 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
                     onPressed: _ilSec,
                     child: Row(
                       children: [
-                        Expanded(child: Text(il ?? 'Listeden seç')),
+                        Expanded(child: Text(fiyatlar.ilAdi ?? 'Listeden seç')),
                         const Icon(Icons.expand_more),
                       ],
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _ilAraniyor ? null : _konumdanBul,
-                      icon: const Icon(Icons.my_location),
-                      label: Text(
-                          _ilAraniyor ? 'Konumun aranıyor' : 'Konumumdan bul'),
-                    ),
+                  KonumdanBul(
+                    // İl listeden seçilirse süren konum araması düşer; sonucu
+                    // seçimi ezmez.
+                    key: ValueKey(fiyatlar.il),
+                    ilBul: widget.ilBul,
+                    bulundu: (il) => unawaited(fiyatlar.ilSec(il)),
                   ),
                   const SizedBox(height: PanoOlcu.kenar),
                   _Baslik('Yakıtın'),
@@ -134,7 +117,7 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
                     title: const Text('Zam gelince haber ver'),
                     subtitle: const Text(
                         'İndirimleri ve beklenen zamları da bildiririz. '
-                        'Telefon ayrıca izin sorar.'),
+                        'Telefon izin isteyebilir.'),
                     value: _bildirim,
                     onChanged: (acik) => setState(() => _bildirim = acik),
                   ),

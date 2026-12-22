@@ -5,8 +5,15 @@ import '../../theme/pano.dart';
 import '../../utils/brand_utils.dart';
 import '../../utils/turkce_bicim.dart';
 
-/// Seçili ilde seçili yakıtın marka fiyatları (alfabetik) ve bu yakıtta
-/// fiyatı olmayan markalar.
+/// Son doğrulaması bundan eski fiyat değişmiş olabilir (PRD v2 §3.1;
+/// scraper/freshness.py FRESH_MAX_HOURS ile aynı).
+const tazeSuresi = Duration(hours: 18);
+
+bool tazeMi(DateTime? dogrulama, DateTime simdi) =>
+    dogrulama != null && simdi.difference(dogrulama) <= tazeSuresi;
+
+/// Seçili ilde seçili yakıtın marka fiyatları (alfabetik) ve fiyatını
+/// bulamadığımız markalar.
 class IlFiyatListesi extends StatelessWidget {
   const IlFiyatListesi({
     super.key,
@@ -25,7 +32,7 @@ class IlFiyatListesi extends StatelessWidget {
     final olmayanlar = [
       for (final marka in brandOptions)
         if (!olanlar.contains(marka.label)) marka.label,
-    ];
+    ]..sort(turkceKarsilastir);
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,8 +47,8 @@ class IlFiyatListesi extends StatelessWidget {
               padding: const EdgeInsets.all(PanoOlcu.kenar),
               child: Text(
                 fiyatlar.isEmpty
-                    ? 'Bu ilde ${yakitAdi(yakit)} fiyatı yok.'
-                    : 'Bu ilde ${yakitAdi(yakit)} fiyatı olmayan markalar: '
+                    ? 'Bu ilde ${yakitAdiCumlede(yakit)} fiyatı bulamadık.'
+                    : '${yakitAdi(yakit)} fiyatını bulamadığımız markalar: '
                         '${veIleSirala(olmayanlar)}.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -74,11 +81,11 @@ class _MarkaSatiri extends StatelessWidget {
       ),
     );
     final ayrintilar = [
-      Text(
+      _Dogrulama(
         dogrulama == null
             ? 'Ne zaman doğrulandığı bilinmiyor'
             : '${onceMetni(dogrulama, simdi)} doğrulandı',
-        style: yazilar.bodySmall,
+        taze: tazeMi(dogrulama, simdi),
       ),
       if (enDusuk != null && enYuksek != null)
         Text(
@@ -111,6 +118,30 @@ class _MarkaSatiri extends StatelessWidget {
                 ],
               ),
       ),
+    );
+  }
+}
+
+class _Dogrulama extends StatelessWidget {
+  const _Dogrulama(this.metin, {required this.taze});
+
+  final String metin;
+  final bool taze;
+
+  @override
+  Widget build(BuildContext context) {
+    final yazi = Theme.of(context).textTheme.bodySmall;
+    if (taze) return Text(metin, style: yazi);
+    final renk = context.pano.murekkep;
+    return Row(
+      children: [
+        Icon(Icons.warning_amber_rounded,
+            size: MediaQuery.textScalerOf(context).scale(14),
+            color: renk,
+            semanticLabel: 'Fiyat değişmiş olabilir'),
+        const SizedBox(width: 3),
+        Flexible(child: Text(metin, style: yazi?.copyWith(color: renk))),
+      ],
     );
   }
 }
