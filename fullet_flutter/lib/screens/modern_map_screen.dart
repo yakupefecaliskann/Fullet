@@ -10,6 +10,7 @@ import '../features/harita/harita_dugmeleri.dart';
 import '../features/harita/harita_filtreleri.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
+import '../features/harita/surus_modu.dart';
 import '../models/news_item.dart';
 import '../models/station.dart';
 import '../models/map_focus_mode.dart';
@@ -53,9 +54,6 @@ class ModernMapScreen extends StatefulWidget {
 enum _LocationState { checking, precise, fallback, serviceOff, denied }
 
 class _ModernMapScreenState extends State<ModernMapScreen> {
-  static const double _drivingFetchRadiusMeters = 30000;
-  static const double _drivingFetchMoveMeters = 1200;
-  static const Duration _drivingFetchInterval = Duration(seconds: 45);
   GoogleMapController? _mapController;
   LatLng _currentLocation =
       const LatLng(41.0082, 28.9784); // Default to Istanbul immediately
@@ -84,17 +82,12 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
 
   Timer? _fetchDebouncer;
   Timer? _markerDebouncer;
-  StreamSubscription<Position>? _drivingPositionSubscription;
   int _stationFetchSerial = 0;
   int _markerBuildSerial = 0;
   int? _renderedZoomBucket;
   LatLng? _lastFetchCenter;
   double? _lastFetchRadiusMeters;
-  bool _drivingModeEnabled = false;
-  bool _isStartingDrivingMode = false;
-  String? _drivingError;
-  LatLng? _lastDrivingFetchLocation;
-  DateTime? _lastDrivingFetchAt;
+  late final SurusModuDenetleyicisi _surusModu;
 
   /// Etkin tema (TemaTercihi: telefon ya da elle seçim). Eski ekranlar
   /// renklerini bundan alır; uygulamanın temasıyla her zaman aynı.
@@ -145,7 +138,28 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         _openGarage();
       });
     }
+    _surusModu = SurusModuDenetleyicisi(
+      konumIzniniSagla: _ensureLocationPermission,
+      turkiyeKonumu: _locationFromPosition,
+      konumDegisti: _surusKonumuGeldi,
+      bolgeyiCek: _fetchStationsForRegion,
+      haritaDenetleyicisi: () => _mapController,
+      yakinlastirma: () => _currentZoom,
+    )..addListener(_surusModuDegisti);
     WidgetsBinding.instance.addPostFrameCallback((_) => _initData());
+  }
+
+  /// Sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.
+  void _surusModuDegisti() {
+    if (mounted) setState(() {});
+  }
+
+  void _surusKonumuGeldi(LatLng location) {
+    setState(() {
+      _currentLocation = location;
+      _locationState = _LocationState.precise;
+    });
+    _updateCalculationsAndMarkers(forceMarkerRefresh: true);
   }
 
   Future<void> _initData() async {
@@ -515,149 +529,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     );
   }
 
-  Future<void> _toggleDrivingMode() async {
-    if (_drivingModeEnabled) {
-      _stopDrivingMode();
-      return;
-    }
-    await _startDrivingMode();
-  }
-
-  Future<void> _startDrivingMode() async {
-    if (_isStartingDrivingMode) return;
-    setState(() {
-      _isStartingDrivingMode = true;
-      _drivingError = null;
-    });
-
-    final permissionGranted = await _ensureLocationPermission();
-    if (!mounted) return;
-    if (!permissionGranted) {
-      setState(() {
-        _isStartingDrivingMode = false;
-        _drivingError = 'Konum izni olmadan sürüş takibi açılamaz.';
-      });
-      return;
-    }
-
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      ).timeout(const Duration(seconds: 6));
-      final location = _locationFromPosition(position);
-      if (!mounted) return;
-      if (location == null) {
-        setState(() {
-          _isStartingDrivingMode = false;
-          _drivingError = 'Geçerli Türkiye konumu alınamadı.';
-        });
-        return;
-      }
-
-      setState(() {
-        _currentLocation = location;
-        _locationState = _LocationState.precise;
-        _drivingModeEnabled = true;
-        _isStartingDrivingMode = false;
-        _lastDrivingFetchLocation = location;
-        _lastDrivingFetchAt = DateTime.now();
-      });
-      _updateCalculationsAndMarkers(forceMarkerRefresh: true);
-      unawaited(_fetchStationsForRegion(
-        location,
-        maxDistMeters: _drivingFetchRadiusMeters,
-        maxResults: 300,
-      ));
-      _followDrivingCamera(location);
-      _listenToDrivingPosition();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isStartingDrivingMode = false;
-        _drivingError = 'Canlı konum başlatılamadı.';
-      });
-    }
-  }
-
-  void _listenToDrivingPosition() {
-    _drivingPositionSubscription?.cancel();
-    const locationSettings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 100,
-    );
-    _drivingPositionSubscription = Geolocator.getPositionStream(
-      locationSettings: locationSettings,
-    ).listen(
-      _handleDrivingPosition,
-      onError: (_) {
-        if (!mounted) return;
-        setState(() {
-          _drivingError = 'Canlı konum geçici olarak alınamıyor.';
-        });
-      },
-    );
-  }
-
-  void _handleDrivingPosition(Position position) {
-    final location = _locationFromPosition(position);
-    if (location == null || !mounted) return;
-    setState(() {
-      _currentLocation = location;
-      _locationState = _LocationState.precise;
-      _drivingError = null;
-    });
-    _updateCalculationsAndMarkers(forceMarkerRefresh: true);
-    _followDrivingCamera(location);
-    _refreshDrivingRegionIfNeeded(location);
-  }
-
-  void _followDrivingCamera(LatLng location) {
-    final zoom = _currentZoom < 14 ? 14.0 : _currentZoom;
-    _mapController?.animateCamera(
-      CameraUpdate.newCameraPosition(
-        CameraPosition(target: location, zoom: zoom),
-      ),
-    );
-  }
-
-  void _refreshDrivingRegionIfNeeded(LatLng location) {
-    final lastLocation = _lastDrivingFetchLocation;
-    final lastFetchAt = _lastDrivingFetchAt;
-    final now = DateTime.now();
-    if (lastLocation != null && lastFetchAt != null) {
-      final movedKm = getDistanceKm(
-        lastLocation.latitude,
-        lastLocation.longitude,
-        location.latitude,
-        location.longitude,
-      );
-      final movedMeters = (movedKm ?? 0) * 1000;
-      final tooSoon = now.difference(lastFetchAt) < _drivingFetchInterval;
-      if (movedMeters < _drivingFetchMoveMeters || tooSoon) return;
-    }
-
-    _lastDrivingFetchLocation = location;
-    _lastDrivingFetchAt = now;
-    unawaited(_fetchStationsForRegion(
-      location,
-      maxDistMeters: _drivingFetchRadiusMeters,
-      maxResults: 300,
-    ));
-  }
-
-  void _stopDrivingMode() {
-    _drivingPositionSubscription?.cancel();
-    _drivingPositionSubscription = null;
-    if (!mounted) return;
-    setState(() {
-      _drivingModeEnabled = false;
-      _isStartingDrivingMode = false;
-      _drivingError = null;
-      _lastDrivingFetchLocation = null;
-      _lastDrivingFetchAt = null;
-    });
-  }
-
   Future<void> _openDirectionsToStation(Station station) async {
     unawaited(AnalyticsService.logDirectionsRequested(
       stationId: station.id,
@@ -840,7 +711,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     _authSubscription?.cancel();
     _fetchDebouncer?.cancel();
     _markerDebouncer?.cancel();
-    _drivingPositionSubscription?.cancel();
+    _surusModu.dispose();
     // H2: Diğer tüm kaynaklar burada temizleniyordu, yalnızca bu atlanmıştı.
     _markersNotifier.dispose();
     _mapController?.dispose();
@@ -875,7 +746,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
 
   String? get _statusMessage {
     if (_stationLoadError != null) return _stationLoadError;
-    if (_drivingError != null) return _drivingError;
+    if (_surusModu.hata != null) return _surusModu.hata;
     switch (_locationState) {
       case _LocationState.serviceOff:
         return 'Konum servisi kapalı — haritayı kaydırarak istasyon ara.';
@@ -892,7 +763,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   Widget _buildStatusBanner() {
     final message = _statusMessage;
     if (message == null) return const SizedBox.shrink();
-    final isError = _stationLoadError != null || _drivingError != null;
+    final isError = _stationLoadError != null || _surusModu.hata != null;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 22),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -934,8 +805,8 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
           if (isError) ...[
             const SizedBox(width: 10),
             GestureDetector(
-              onTap: _drivingError != null
-                  ? _startDrivingMode
+              onTap: _surusModu.hata != null
+                  ? _surusModu.baslat
                   : _retryStationFetch,
               child: const Text(
                 'Tekrar dene',
@@ -952,127 +823,24 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     );
   }
 
-  Widget _buildDrivingBanner(UserPreferencesProvider prefs) {
-    if (!_drivingModeEnabled) return const SizedBox.shrink();
-    final station = _drivingTargetStation(prefs.selectedFuel);
-    final distance = _distanceToStation(station);
-    final priceText = station?.priceTextFor(prefs.selectedFuel);
-    final stationLine = station == null
-        ? (_isFetchingStations
-            ? 'Yakındaki istasyonlar güncelleniyor'
-            : 'Seçili yakıt için yakın istasyon aranıyor')
-        : '${station.brand} • ${distance?.toStringAsFixed(1) ?? '-'} km • ${priceText ?? '-'} TL';
-
-    return GestureDetector(
-      onTap:
-          station == null ? null : () => _selectStation(station, animate: true),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 18),
-        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111827).withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFF10B981), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.20),
-              offset: const Offset(0, 8),
-              blurRadius: 18,
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: const BoxDecoration(
-                color: Color(0xFF10B981),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.navigation_rounded,
-                color: Colors.white,
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Sürüş takibi açık',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    stationLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFFD1FAE5),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (station != null) ...[
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => _openDirectionsToStation(station),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Git',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: _stopDrivingMode,
-              child: const SizedBox(
-                width: 30,
-                height: 34,
-                child: Icon(
-                  Icons.close_rounded,
-                  color: Color(0xFFD1D5DB),
-                  size: 20,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _selectFuel(String fuelKey) {
     context.read<UserPreferencesProvider>().setSelectedFuel(fuelKey);
     unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
     setState(() => _visibleStation = null);
     _updateCalculationsAndMarkers(forceMarkerRefresh: true);
+  }
+
+  Widget _buildDrivingBanner(UserPreferencesProvider prefs) {
+    final station = _drivingTargetStation(prefs.selectedFuel);
+    return SurusSeridi(
+      targetStation: station,
+      distanceKm: _distanceToStation(station),
+      selectedFuel: prefs.selectedFuel,
+      isFetchingStations: _isFetchingStations,
+      onStationTap: (station) => _selectStation(station, animate: true),
+      onDirections: _openDirectionsToStation,
+      onClose: _surusModu.durdur,
+    );
   }
 
   void _retryStationFetch() {
@@ -1470,7 +1238,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                   const SizedBox(height: 8),
                   _buildStatusBanner(),
                 ],
-                if (_drivingModeEnabled) ...[
+                if (_surusModu.acik) ...[
                   const SizedBox(height: 8),
                   _buildDrivingBanner(prefs),
                 ],
@@ -1546,11 +1314,10 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 // Sürüş takibi
                 HaritaDugmesi(
                   isDark: _currentIsDark,
-                  icon:
-                      _isStartingDrivingMode ? null : Icons.navigation_rounded,
-                  loading: _isStartingDrivingMode,
-                  onTap: _toggleDrivingMode,
-                  active: _drivingModeEnabled,
+                  icon: _surusModu.basliyor ? null : Icons.navigation_rounded,
+                  loading: _surusModu.basliyor,
+                  onTap: _surusModu.acKapat,
+                  active: _surusModu.acik,
                   activeColor: FulColors.logical,
                 ),
               ],
