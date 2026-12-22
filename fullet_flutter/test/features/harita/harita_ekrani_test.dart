@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/harita_ekrani.dart';
+import 'package:fullet_flutter/features/harita/harita_filtreleri.dart';
+import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
 import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
+import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -206,5 +209,24 @@ void main() {
 
     expect(_sorgular, [_izmir]);
     expect(harita.hareket, 0);
+  });
+
+  testWidgets('konum aranırken istasyona giden orada kalır', (tester) async {
+    final son = Completer<Position?>();
+    await _kur(tester,
+        sonKonum: son.future, geri: GeriTusu(), gorunur: ValueNotifier(true));
+    await tester.pump();
+    final harita = _SahteHarita();
+    _harita(tester).onMapCreated!(harita);
+    await tester.tap(find.byType(HaritaAramaAlani));
+    await tester.pump();
+    tester
+        .widget<IstasyonAramaSayfasi>(find.byType(IstasyonAramaSayfasi))
+        .onStationSelected(Station.fromJson(_istasyon));
+    expect(harita.hareket, 1);
+    son.complete(_konum(_ankara));
+    await _isaretcileriBekle(tester);
+
+    expect(harita.hareket, 1);
   });
 }
