@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../features/harita/harita_dugmeleri.dart';
+import '../features/harita/harita_durumlari.dart';
 import '../features/harita/harita_filtreleri.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
@@ -760,69 +761,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     }
   }
 
-  Widget _buildStatusBanner() {
-    final message = _statusMessage;
-    if (message == null) return const SizedBox.shrink();
-    final isError = _stationLoadError != null || _surusModu.hata != null;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 22),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isError ? const Color(0xFFFECACA) : const Color(0xFFE5E7EB),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            offset: const Offset(0, 4),
-            blurRadius: 12,
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isError ? Icons.cloud_off_rounded : Icons.location_off_rounded,
-            size: 16,
-            color: isError ? const Color(0xFFDC2626) : const Color(0xFF6B7280),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              message,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF374151),
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          if (isError) ...[
-            const SizedBox(width: 10),
-            GestureDetector(
-              onTap: _surusModu.hata != null
-                  ? _surusModu.baslat
-                  : _retryStationFetch,
-              child: const Text(
-                'Tekrar dene',
-                style: TextStyle(
-                  color: Color(0xFFFF5A5F),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   void _selectFuel(String fuelKey) {
     context.read<UserPreferencesProvider>().setSelectedFuel(fuelKey);
     unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
@@ -840,6 +778,32 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
       onStationTap: (station) => _selectStation(station, animate: true),
       onDirections: _openDirectionsToStation,
       onClose: _surusModu.durdur,
+    );
+  }
+
+  Widget _buildStatusBanner() {
+    final message = _statusMessage;
+    if (message == null) return const SizedBox.shrink();
+    return HaritaDurumSeridi(
+      message: message,
+      isError: _stationLoadError != null || _surusModu.hata != null,
+      onRetry: _surusModu.hata != null ? _surusModu.baslat : _retryStationFetch,
+    );
+  }
+
+  Widget _buildEmptyState(UserPreferencesProvider prefs) {
+    return Positioned(
+      top: MediaQuery.of(context).size.height * 0.34,
+      left: 26,
+      right: 26,
+      child: BosHaritaKarti(
+        hasError: _stationLoadError != null,
+        selectedBrands: _selectedBrands,
+        availableBrandKeys: _availableBrandKeys,
+        selectedFuel: prefs.selectedFuel,
+        onRetry: _retryStationFetch,
+        onClearFilters: _clearBrandFilters,
+      ),
     );
   }
 
@@ -979,122 +943,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         CameraPosition(
           target: LatLng(latitude - 0.004, longitude),
           zoom: 14.2,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(UserPreferencesProvider prefs) {
-    final hasBrandFilter = _selectedBrands.isNotEmpty;
-    final hasError = _stationLoadError != null;
-    final selectedBrandText = brandFilterSummary(_selectedBrands);
-    final fuelText =
-        prefs.selectedFuel == 'Kursunsuz 95' ? 'Benzin' : prefs.selectedFuel;
-
-    // Seçili markaların TAMAMI karanlıksa "haritayı kaydır" demek yalan olur:
-    // kaydırmak hiçbir şey bulamaz. Kısmen karanlıksa kaydırma hâlâ anlamlı,
-    // o yüzden ayrımı `every` ile yapıyoruz, `any` ile değil.
-    final darkBrands =
-        unavailableBrandsAmong(_selectedBrands, _availableBrandKeys);
-    final allSelectedBrandsDark =
-        hasBrandFilter && darkBrands.length == _selectedBrands.length;
-
-    final title = hasError
-        ? 'Veri alınamadı'
-        : allSelectedBrandsDark
-            ? '$selectedBrandText şu anda güncellenemiyor'
-            : hasBrandFilter
-                ? 'Bu bölgede $selectedBrandText yok'
-                : 'Bu bölgede fiyat bulunamadı';
-    final description = hasError
-        ? 'Bağlantıyı kontrol edip tekrar deneyebilirsin.'
-        : allSelectedBrandsDark
-            ? '$selectedBrandText fiyat kaynağı şu anda yayında değil, bu yüzden hiçbir bölgede gösterilemiyor. Haritayı kaydırmak sonucu değiştirmez — filtreyi temizleyip diğer markaları görebilirsin.'
-            : hasBrandFilter
-                ? '$selectedBrandText için $fuelText fiyatı bu harita alanında görünmüyor. Haritayı kaydırarak farklı bölgede ara veya filtreyi temizle.'
-                : '$fuelText için doğrulanmış fiyat verisi görünmüyor.';
-    final actionLabel = hasError
-        ? 'Tekrar dene'
-        : hasBrandFilter
-            ? 'Filtreyi temizle'
-            : null;
-
-    return Positioned(
-      top: MediaQuery.of(context).size.height * 0.34,
-      left: 26,
-      right: 26,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                offset: const Offset(0, 8),
-                blurRadius: 18,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                hasError
-                    ? Icons.cloud_off_rounded
-                    : Icons.local_gas_station_outlined,
-                color: hasError
-                    ? const Color(0xFFDC2626)
-                    : const Color(0xFF6B7280),
-                size: 28,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF111827),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF6B7280),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  height: 1.35,
-                ),
-              ),
-              if (actionLabel != null) ...[
-                const SizedBox(height: 12),
-                GestureDetector(
-                  onTap: hasError ? _retryStationFetch : _clearBrandFilters,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF5A5F),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      actionLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
         ),
       ),
     );
@@ -1244,21 +1092,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 ],
                 if (_isFetchingStations) ...[
                   const SizedBox(height: 6),
-                  Center(
-                    child: Container(
-                      width: 120,
-                      height: 3,
-                      clipBehavior: Clip.hardEdge,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const LinearProgressIndicator(
-                        backgroundColor: Colors.transparent,
-                        color: FulColors.primary,
-                      ),
-                    ),
-                  ),
+                  const IstasyonYuklemeCizgisi(),
                 ],
               ],
             ),
