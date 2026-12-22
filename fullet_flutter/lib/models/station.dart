@@ -70,12 +70,11 @@ class Station {
   /// ediyordu. Değerler istasyon başına bir kez hesaplanıp saklanıyor
   /// (`Station` nesneleri değişmez, alanlar `final`).
   String? _searchHaystack;
-  String get searchHaystack => _searchHaystack ??=
-      normalizeTurkish('$brand $displayName $city $district');
+  String get searchHaystack =>
+      _searchHaystack ??= normalizeTurkish('$brand $name $city $district');
 
-  String? _normalizedDisplayName;
-  String get normalizedDisplayName =>
-      _normalizedDisplayName ??= normalizeTurkish(displayName);
+  String? _normalizedName;
+  String get normalizedName => _normalizedName ??= normalizeTurkish(name);
 
   String? _normalizedBrand;
   String get normalizedBrand => _normalizedBrand ??= normalizeTurkish(brand);
@@ -99,15 +98,8 @@ class Station {
   bool get isVisibleInApp =>
       visibilityStatus == 'visible' || visibilityStatus == 'low_priority';
 
-  /// İstasyonun marka dışındaki adı; yoksa boş.
+  /// İstasyonun marka dışındaki adı; yoksa `null`.
   String? get ownName => name.isEmpty || name == brand ? null : name;
-
-  String get displayName {
-    if (name.isEmpty || name == brand) {
-      return district.isEmpty ? brand : '$brand - $district';
-    }
-    return name;
-  }
 
   FuelPrice? priceFor(String selectedFuel) {
     for (final price in prices) {

@@ -363,7 +363,7 @@ class _DolumFormuState extends State<DolumFormu> {
         onSubmitted: (_) => sonraki.odak.requestFocus(),
         // Klavye açıkken alttaki alan da görünsün: önerimiz orada çıkar.
         scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 200),
-        inputFormatters: [_rakamVeAyrac],
+        inputFormatters: [_rakamVeAyrac, _ikiOndalik],
         style: PanoYazi.rakam(20,
             // Öneri kullanıcının yazdığından soluk ve ince durur.
             agirlik: oneri == null ? FontWeight.w700 : FontWeight.w500,
@@ -439,6 +439,11 @@ class _DolumFormuState extends State<DolumFormu> {
 
   static final _rakamVeAyrac =
       FilteringTextInputFormatter.allow(RegExp('[0-9.,]'));
+
+  /// Virgülden sonra üçüncü hane yazılmaz: kayıt iki haneye yuvarlanır,
+  /// fazlası uyarısız kaybolurdu.
+  static final _ikiOndalik = TextInputFormatter.withFunction(
+      (eski, yeni) => yeni.text.contains(RegExp(r',\d{3}')) ? eski : yeni);
 }
 
 /// Sayı girişi: yazısı ve odağı.

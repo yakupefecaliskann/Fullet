@@ -172,7 +172,7 @@ void main() {
       expect(identical(station.normalizedBrand, station.normalizedBrand), isTrue);
       expect(
           identical(
-              station.normalizedDisplayName, station.normalizedDisplayName),
+              station.normalizedName, station.normalizedName),
           isTrue);
 
       // Icerik dogru olmali: dort alan da aranabilir kalmali.

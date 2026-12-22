@@ -14,7 +14,7 @@ import '../harita/harita_konumu.dart';
 Future<String?> konumdanIl() async {
   try {
     if (await konumIzniEngeli() != null) return null;
-    // İl için kaba konum yeter; son bilinen konum varsa GPS beklenmez.
+    // İl için son bilinen konum yeter; varsa GPS beklenmez.
     final yer = await sonBilinenYer() ?? (await konumuBul())?.location;
     if (yer == null) return null;
     final istasyonlar = await SupabaseService.fetchStations(

@@ -98,12 +98,10 @@ List<StationSearchResult> rankStationSearchResults({
   results.sort((a, b) {
     if (normalizedQuery.isNotEmpty) {
       // M2: karşılaştırıcı her çağrıldığında yeniden normalize etmiyor.
-      final aStarts =
-          a.station.normalizedDisplayName.startsWith(normalizedQuery) ||
-              a.station.normalizedBrand.startsWith(normalizedQuery);
-      final bStarts =
-          b.station.normalizedDisplayName.startsWith(normalizedQuery) ||
-              b.station.normalizedBrand.startsWith(normalizedQuery);
+      final aStarts = a.station.normalizedName.startsWith(normalizedQuery) ||
+          a.station.normalizedBrand.startsWith(normalizedQuery);
+      final bStarts = b.station.normalizedName.startsWith(normalizedQuery) ||
+          b.station.normalizedBrand.startsWith(normalizedQuery);
       if (aStarts != bStarts) return aStarts ? -1 : 1;
     }
     final pinCompare =

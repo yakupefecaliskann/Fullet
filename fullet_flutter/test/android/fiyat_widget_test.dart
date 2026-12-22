@@ -27,6 +27,13 @@ void main() {
     expect(_kotlin('IlFiyati'), matches(RegExp('SURUM = $yayinSurumu\\b')));
   });
 
+  test('widget yenileme görevi manifest\'te kayıtlı', () {
+    expect(
+        File('$_uygulama/AndroidManifest.xml').readAsStringSync(),
+        matches(RegExp(r'<service\s+android:name="\.WidgetYenileme"[^>]*'
+            r'android:permission="android\.permission\.BIND_JOB_SERVICE"')));
+  });
+
   test('il, yakıt ve tazelik kuralı', () {
     final widget = _kotlin('FiyatWidget');
     expect(widget, contains('"flutter.${FiyatlarDenetleyicisi.ilAnahtari}"'));

@@ -31,8 +31,8 @@ class AnaKabuk extends StatefulWidget {
   /// (PRD v2 karar 2).
   static const anaSekme = KabukSekmesi.fiyatlar;
 
-  /// [harita] yalnızca testte değişir: [HaritaEkrani] orada kurulamıyor
-  /// (Firebase, Supabase, Google Maps).
+  /// [harita] yalnızca testte değişir: [HaritaEkrani] konum izni ister ve ağa
+  /// çıkar.
   const AnaKabuk({super.key, this.harita = const HaritaEkrani()});
 
   final Widget harita;

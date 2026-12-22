@@ -11,8 +11,8 @@ import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/olaylar.dart';
 import '../../destek/saglayicilar.dart';
 
-/// HaritaEkrani testte kurulamadığı için harita sekmesine konan widget;
-/// kaç kez kurulduğunu sayar.
+/// Harita sekmesine HaritaEkrani yerine konan widget; kaç kez kurulduğunu
+/// sayar.
 class _SahteHarita extends StatefulWidget {
   const _SahteHarita({required this.kuruldu});
 

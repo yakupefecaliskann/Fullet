@@ -383,6 +383,17 @@ void main() {
         TextSelection(baseOffset: 0, extentOffset: oneri.length));
   });
 
+  testWidgets('virgülden sonra üçüncü hane yazılmaz', (tester) async {
+    await _formuAc(tester);
+    for (final alan in [_litre, _tutar]) {
+      await _yaz(tester, alan, '3.500,00');
+      await _yaz(tester, alan, '3.500,003');
+      expect(_metin(tester, alan), '3.500,00');
+      await _yaz(tester, alan, '3.600,5');
+      expect(_metin(tester, alan), '3.600,5');
+    }
+  });
+
   testWidgets('klavye açıkken litre yazılırken önerilen tutar görünür',
       (tester) async {
     tester.view.devicePixelRatio = 1;
