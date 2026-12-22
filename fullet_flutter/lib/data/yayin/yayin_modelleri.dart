@@ -11,6 +11,8 @@
 // Üretici ile bu modellerin uyumu ortak örnekle denetlenir:
 // test/data/yayin/sozlesme/ (üreten ve karşılaştıran scraper/test_yayin_sozlesmesi.py).
 
+import '../../utils/app_log.dart';
+
 /// Bu modellerin okuduğu yayın sürümü (klasör `v1`).
 const yayinSurumu = 1;
 
@@ -85,8 +87,8 @@ class PiyasaOlayi {
         yon: Yon.oku(j['yon']),
         fark: _sayi(j, 'fark'),
         zaman: _tarih(j, 'zaman'),
-        markalar: _nesne(j, 'markalar')
-            .map((marka, fark) => MapEntry(marka, _sayiDegeri(fark, marka))),
+        markalar: _nesne(j, 'markalar').map((marka, fark) =>
+            MapEntry(marka, _sayiDegeri(fark, 'markalar.$marka'))),
         teyitli: _mantik(j, 'teyitli'),
         supheli: _mantik(j, 'supheli'),
         supheliNeden: _metinYaDaBos(j, 'supheli_neden'),
@@ -260,13 +262,14 @@ class IlFiyatlari {
 
   factory IlFiyatlari.fromJson(Map<String, Object?> j) {
     _surumuDenetle(j);
+    final yakitlar = _nesne(j, 'yakitlar');
     return IlFiyatlari(
       olusturma: _tarih(j, 'olusturma'),
       il: _metin(j, 'il'),
       ad: _metin(j, 'ad'),
       yakitlar: {
-        for (final yakit in _nesne(j, 'yakitlar').keys)
-          yakit: _kayitlar(_nesne(j, 'yakitlar'), yakit, MarkaFiyati.fromJson),
+        for (final yakit in yakitlar.keys)
+          yakit: _kayitlar(yakitlar, yakit, MarkaFiyati.fromJson),
       },
     );
   }
@@ -402,8 +405,8 @@ List<T> _kayitlar<T>(
     final kayit = _nesneDegeri(oge, '$alan[$i]');
     try {
       sonuc.add(coz(kayit));
-    } on BilinmeyenDeger {
-      continue;
+    } on BilinmeyenDeger catch (hata) {
+      appLog('Yayın kaydı atlandı: $alan[$i]: ${hata.mesaj}');
     } on YayinBicimHatasi catch (hata) {
       throw YayinBicimHatasi('$alan[$i]: ${hata.mesaj}');
     }

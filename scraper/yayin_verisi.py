@@ -20,7 +20,8 @@ Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
 
 Sözleşme: var olan alan kaldırılmaz ya da anlamı değişmez. Uyumsuz bir
 değişiklik yeni bir sürüm klasörü (`v2`) açar, eski sürüm bir süre yayında
-kalır. Alan eklemek sürüm değiştirmez.
+kalır. Alan eklemek sürüm değiştirmez. yon, durum ya da tur alanına yeni bir
+değer eklemek de değiştirmez, ama eski uygulamalar o kaydı göstermez.
 
 Okuma yarım kalırsa (beklenenden az il) hiçbir şey yazılmaz ve çıkış kodu 1
 olur: Pages bir önceki yayını tutar, uygulama eski ama tutarlı veriyi görür.

@@ -66,6 +66,7 @@ class YayinDeposu {
   YayinOzeti? onbellektekiOzet() =>
       _onbellekten(ozetDosyasi, YayinOzeti.fromJson);
 
+  /// Yalnızca en son getirilen il önbellektedir (bkz. [iliGetir]).
   IlFiyatlari? onbellektekiIl(String il) =>
       _onbellekten(ilDosyasi(il), IlFiyatlari.fromJson);
 
@@ -140,8 +141,9 @@ class YayinDeposu {
     } on http.ClientException catch (hata) {
       throw YayinOkumaHatasi(dosya, hata.message);
     } on IOException catch (hata) {
-      // http paketi TLS hatasını ClientException'a çevirmez (ör. telefonun
-      // saati yanlışsa sertifika geçersiz görünür).
+      // http paketi TLS hatasını (ör. telefonun saati yanlışsa sertifika
+      // geçersiz görünür) ve gövde okunurken kopan bağlantıyı
+      // ClientException'a çevirmez.
       throw YayinOkumaHatasi(dosya, '$hata');
     }
     if (yanit.statusCode != 200) {

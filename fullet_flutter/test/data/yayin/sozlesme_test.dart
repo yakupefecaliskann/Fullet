@@ -12,6 +12,14 @@ Map<String, Object?> _oku(String ad) =>
     jsonDecode(File('test/data/yayin/sozlesme/$ad').readAsStringSync())
         as Map<String, Object?>;
 
+/// Kayıtlardaki alanlar tam olarak [okunan] ve [yokSayilan] olmalı. İsteğe
+/// bağlı bir alanın adı değişirse model onu sessizce boş okur; bu denetim düşer.
+void _alanlar(Object? kayitlar, Set<String> okunan,
+    {Set<String> yokSayilan = const {}}) {
+  expect({for (final k in kayitlar! as List) ...(k as Map).keys},
+      {...okunan, ...yokSayilan});
+}
+
 void main() {
   test('ozet.json', () {
     final json = _oku('ozet.json');
@@ -19,6 +27,15 @@ void main() {
     expect(ozet.zamAkisi, hasLength((json['zam_akisi']! as List).length));
     expect(ozet.beklentiler, hasLength((json['beklentiler']! as List).length));
     expect(ozet.iller, hasLength(81));
+    _alanlar(json['zam_akisi'], {
+      'yakit', 'yon', 'fark', 'zaman', 'markalar', //
+      'teyitli', 'supheli', 'supheli_neden',
+    });
+    _alanlar(json['beklentiler'], {
+      'yakit', 'yon', 'tutar', 'kaynak_sayisi', 'karsi_kaynak_sayisi', //
+      'bildirime_uygun', 'ilk_haber', 'son_haber', 'durum',
+      'gerceklesen_fark', 'gerceklesme',
+    });
 
     final [motorin] = ozet.gosterilecekOlaylar.toList();
     expect((motorin.yakit, motorin.yon, motorin.fark, motorin.teyitli),
@@ -28,7 +45,18 @@ void main() {
   });
 
   test('il/istanbul.json', () {
-    final il = IlFiyatlari.fromJson(_oku('istanbul.json'));
+    final json = _oku('istanbul.json');
+    final il = IlFiyatlari.fromJson(json);
+    final motorin = (json['yakitlar']! as Map)['Motorin'] as List;
+    _alanlar(
+      motorin,
+      {
+        'marka', 'fiyat', 'istasyon', 'son_dogrulama', 'son_degisim', //
+        'en_dusuk', 'en_yuksek',
+      },
+      // Tazelik son_dogrulama'dan hesaplanır (MarkaFiyati.sonDogrulama).
+      yokSayilan: {'durum'},
+    );
     expect((il.il, il.ad), ('ISTANBUL', 'İstanbul'));
     final [aytemiz, opet, po] = il.yakitlar['Motorin']!;
     expect((aytemiz.fiyat, aytemiz.sonDogrulama), (87.0, null));
@@ -41,6 +69,14 @@ void main() {
     final json = _oku('bildirimler.json');
     final akis = BildirimAkisi.fromJson(json);
     expect(akis.bildirimler, hasLength((json['bildirimler']! as List).length));
+    _alanlar(
+      json['bildirimler'],
+      {
+        'kimlik', 'tur', 'yakit', 'yon', 'tutar', 'baslik', 'metin', //
+        'olay_zamani', 'karar',
+      },
+      yokSayilan: {'konu_sayisi', 'gonderim'},
+    );
     expect(akis.bildirimler.map((k) => k.tur),
         [AkisTuru.beklenen, AkisTuru.gerceklesti]);
   });
