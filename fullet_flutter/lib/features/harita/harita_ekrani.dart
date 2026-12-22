@@ -58,6 +58,10 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   Timer? _markerDebouncer;
   int _stationFetchSerial = 0;
   int _markerBuildSerial = 0;
+
+  /// Ekrana dokunuş sayısı. Konum aranırken artarsa kullanıcı haritayı kendisi
+  /// yönetiyordur, kamera konumuna geri çekilmez.
+  int _dokunus = 0;
   int? _renderedZoomBucket;
   LatLng? _lastFetchCenter;
   double? _lastFetchRadiusMeters;
@@ -149,10 +153,15 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       return _getLocation();
     }
     _haritayiTasi(_currentLocation, 14);
+    final dokunus = _dokunus;
     final bulunan = await konumuBul();
     if (bulunan == null || !mounted) return;
     _locationState = bulunan.state;
-    _haritayiTasi(bulunan.location, 14);
+    if (dokunus == _dokunus) {
+      _haritayiTasi(bulunan.location, 14);
+    } else {
+      setState(() => _currentLocation = bulunan.location);
+    }
   }
 
   Future<bool> _ensureLocationPermission() async {
@@ -506,188 +515,192 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     return Scaffold(
-      body: Stack(
-        children: [
-          // ValueListenableBuilder ile sarmalayarak sadece marker değiştiğinde
-          // haritayı render etmesini, bütün arayüzü tekrar çizmemesini sağlıyoruz
-          ValueListenableBuilder<Set<Marker>>(
-            valueListenable: _markersNotifier,
-            builder: (context, markers, child) {
-              return GoogleMap(
-                key: const ValueKey('main_google_map'),
-                mapType: MapType.normal,
-                initialCameraPosition:
-                    CameraPosition(target: _currentLocation, zoom: 12),
-                myLocationEnabled: _locationState.biliniyor,
-                myLocationButtonEnabled: false,
-                zoomControlsEnabled: false,
-                compassEnabled: false,
-                mapToolbarEnabled: false,
-                buildingsEnabled: false,
-                trafficEnabled: false,
-                markers: markers,
-                // L2: `setMapStyle` deprecate edildi. Stil artık widget
-                // parametresi; tema değişince (telefon ya da elle) ekran
-                // Theme'e bağlı olduğu için yeniden inşa edilir, stil de değişir.
-                style: PanoTema.haritaStili(context.pano),
-                onMapCreated: (controller) {
-                  _mapController = controller;
-                },
-                onCameraMove: (position) {
-                  final previousBucket = isaretciKovasi(_currentZoom);
-                  _currentZoom = position.zoom;
-                  if (isaretciKovasi(position.zoom) != previousBucket) {
-                    _scheduleMarkerRefresh(
-                      force: true,
-                      delay: const Duration(milliseconds: 80),
-                    );
-                  }
-                },
-                onTap: (_) {
-                  if (_visibleStation != null) _paneliKapat();
-                },
-                onCameraIdle: () async {
-                  if (_mapController == null) return;
-                  _scheduleMarkerRefresh(force: true);
+      body: Listener(
+        onPointerDown: (_) => _dokunus++,
+        child: Stack(
+          children: [
+            // ValueListenableBuilder ile sarmalayarak sadece marker değiştiğinde
+            // haritayı render etmesini, bütün arayüzü tekrar çizmemesini sağlıyoruz
+            ValueListenableBuilder<Set<Marker>>(
+              valueListenable: _markersNotifier,
+              builder: (context, markers, child) {
+                return GoogleMap(
+                  key: const ValueKey('main_google_map'),
+                  mapType: MapType.normal,
+                  initialCameraPosition:
+                      CameraPosition(target: _currentLocation, zoom: 12),
+                  myLocationEnabled: _locationState.biliniyor,
+                  myLocationButtonEnabled: false,
+                  zoomControlsEnabled: false,
+                  compassEnabled: false,
+                  mapToolbarEnabled: false,
+                  buildingsEnabled: false,
+                  trafficEnabled: false,
+                  markers: markers,
+                  // L2: `setMapStyle` deprecate edildi. Stil artık widget
+                  // parametresi; tema değişince (telefon ya da elle) ekran
+                  // Theme'e bağlı olduğu için yeniden inşa edilir, stil de değişir.
+                  style: PanoTema.haritaStili(context.pano),
+                  onMapCreated: (controller) {
+                    _mapController = controller;
+                  },
+                  onCameraMove: (position) {
+                    final previousBucket = isaretciKovasi(_currentZoom);
+                    _currentZoom = position.zoom;
+                    if (isaretciKovasi(position.zoom) != previousBucket) {
+                      _scheduleMarkerRefresh(
+                        force: true,
+                        delay: const Duration(milliseconds: 80),
+                      );
+                    }
+                  },
+                  onTap: (_) {
+                    if (_visibleStation != null) _paneliKapat();
+                  },
+                  onCameraIdle: () async {
+                    if (_mapController == null) return;
+                    _scheduleMarkerRefresh(force: true);
 
-                  final bounds = await _mapController!.getVisibleRegion();
-                  final center = LatLng(
-                      (bounds.northeast.latitude + bounds.southwest.latitude) /
-                          2,
-                      (bounds.northeast.longitude +
-                              bounds.southwest.longitude) /
-                          2);
-                  final radiusKm = getDistanceKm(
-                        center.latitude,
-                        center.longitude,
-                        bounds.northeast.latitude,
-                        bounds.northeast.longitude,
-                      ) ??
-                      20;
-                  final maxDistMeters =
-                      (radiusKm * 1400).clamp(3000, 100000).toDouble();
-                  final maxResults = cekilecekEnFazlaIstasyon(_currentZoom);
-                  if (!bolgeYenidenCekilmeli(
-                    center,
-                    maxDistMeters,
-                    lastFetchCenter: _lastFetchCenter,
-                    lastFetchRadiusMeters: _lastFetchRadiusMeters,
-                  )) {
-                    return;
-                  }
-
-                  _fetchDebouncer?.cancel();
-                  _fetchDebouncer =
-                      Timer(const Duration(milliseconds: 450), () {
-                    _fetchStationsForRegion(
+                    final bounds = await _mapController!.getVisibleRegion();
+                    final center = LatLng(
+                        (bounds.northeast.latitude +
+                                bounds.southwest.latitude) /
+                            2,
+                        (bounds.northeast.longitude +
+                                bounds.southwest.longitude) /
+                            2);
+                    final radiusKm = getDistanceKm(
+                          center.latitude,
+                          center.longitude,
+                          bounds.northeast.latitude,
+                          bounds.northeast.longitude,
+                        ) ??
+                        20;
+                    final maxDistMeters =
+                        (radiusKm * 1400).clamp(3000, 100000).toDouble();
+                    final maxResults = cekilecekEnFazlaIstasyon(_currentZoom);
+                    if (!bolgeYenidenCekilmeli(
                       center,
-                      maxDistMeters: maxDistMeters,
-                      maxResults: maxResults,
-                      brandKeys: _selectedBrands,
-                    );
-                  });
-                },
-              );
-            },
-          ),
+                      maxDistMeters,
+                      lastFetchCenter: _lastFetchCenter,
+                      lastFetchRadiusMeters: _lastFetchRadiusMeters,
+                    )) {
+                      return;
+                    }
 
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 10,
-            left: 0,
-            right: 0,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
-                  child: Column(
-                    children: [
-                      HaritaAramaAlani(ac: _showStationSearch),
-                      const SizedBox(height: PanoOlcu.bosluk),
-                      YakitSecici(
-                        secili: prefs.selectedFuel,
-                        secildi: _selectFuel,
-                      ),
-                    ],
+                    _fetchDebouncer?.cancel();
+                    _fetchDebouncer =
+                        Timer(const Duration(milliseconds: 450), () {
+                      _fetchStationsForRegion(
+                        center,
+                        maxDistMeters: maxDistMeters,
+                        maxResults: maxResults,
+                        brandKeys: _selectedBrands,
+                      );
+                    });
+                  },
+                );
+              },
+            ),
+
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 10,
+              left: 0,
+              right: 0,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
+                    child: Column(
+                      children: [
+                        HaritaAramaAlani(ac: _showStationSearch),
+                        const SizedBox(height: PanoOlcu.bosluk),
+                        YakitSecici(
+                          secili: prefs.selectedFuel,
+                          secildi: _selectFuel,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                MarkaFiltreCubugu(
-                  selectedBrands: _selectedBrands,
-                  availableBrandKeys: _availableBrandKeys,
-                  onClear: _clearBrandFilters,
-                  onToggle: _toggleBrandFilter,
-                ),
-                if (_statusMessage != null) ...[
-                  const SizedBox(height: 8),
-                  _buildStatusBanner(),
+                  MarkaFiltreCubugu(
+                    selectedBrands: _selectedBrands,
+                    availableBrandKeys: _availableBrandKeys,
+                    onClear: _clearBrandFilters,
+                    onToggle: _toggleBrandFilter,
+                  ),
+                  if (_statusMessage != null) ...[
+                    const SizedBox(height: 8),
+                    _buildStatusBanner(),
+                  ],
+                  if (_surusModu.acik) ...[
+                    const SizedBox(height: 8),
+                    _buildDrivingBanner(prefs),
+                  ],
+                  if (_isFetchingStations) ...[
+                    const SizedBox(height: 6),
+                    const IstasyonYuklemeCizgisi(),
+                  ],
                 ],
-                if (_surusModu.acik) ...[
-                  const SizedBox(height: 8),
-                  _buildDrivingBanner(prefs),
-                ],
-                if (_isFetchingStations) ...[
-                  const SizedBox(height: 6),
-                  const IstasyonYuklemeCizgisi(),
-                ],
-              ],
-            ),
-          ),
-
-          Positioned(
-            right: PanoOlcu.kenar,
-            bottom: PanoOlcu.kenar + bottomInset,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HaritaDugmesi(
-                  ikon: Icons.my_location,
-                  ipucu: 'Konumuma git',
-                  basildi: _konumumaGit,
-                ),
-                const SizedBox(height: PanoOlcu.bosluk),
-                HaritaDugmesi(
-                  ikon: Icons.navigation_outlined,
-                  ipucu: _surusModu.acik
-                      ? 'Sürüş takibini kapat'
-                      : 'Sürüş takibini aç',
-                  basildi: _surusModu.acKapat,
-                  acik: _surusModu.acik,
-                  bekliyor: _surusModu.basliyor,
-                ),
-              ],
-            ),
-          ),
-
-          if (haritaIstasyonlari(
-                _stations,
-                fuelType: prefs.selectedFuel,
-                selectedBrands: _selectedBrands,
-              ).isEmpty &&
-              !_isLoading)
-            _buildEmptyState(prefs),
-
-          if (_isLoading) const Center(child: CircularProgressIndicator()),
-
-          if (_visibleStation case final station?)
-            IstasyonPaneliYeri(
-              child: IstasyonPaneli(
-                istasyon: station,
-                secilenYakit: prefs.selectedFuel,
-                uzaklikKm: _locationState.biliniyor
-                    ? getDistanceKm(
-                        _currentLocation.latitude,
-                        _currentLocation.longitude,
-                        station.latitude,
-                        station.longitude)
-                    : null,
-                favori: prefs.isFavoriteStation(station.id),
-                favoriDegisti: () => _favoriDegistir(station),
-                yolTarifi: () => _yolTarifi(station),
-                kapat: _paneliKapat,
               ),
             ),
-        ],
+
+            Positioned(
+              right: PanoOlcu.kenar,
+              bottom: PanoOlcu.kenar + bottomInset,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  HaritaDugmesi(
+                    ikon: Icons.my_location,
+                    ipucu: 'Konumuma git',
+                    basildi: _konumumaGit,
+                  ),
+                  const SizedBox(height: PanoOlcu.bosluk),
+                  HaritaDugmesi(
+                    ikon: Icons.navigation_outlined,
+                    ipucu: _surusModu.acik
+                        ? 'Sürüş takibini kapat'
+                        : 'Sürüş takibini aç',
+                    basildi: _surusModu.acKapat,
+                    acik: _surusModu.acik,
+                    bekliyor: _surusModu.basliyor,
+                  ),
+                ],
+              ),
+            ),
+
+            if (haritaIstasyonlari(
+                  _stations,
+                  fuelType: prefs.selectedFuel,
+                  selectedBrands: _selectedBrands,
+                ).isEmpty &&
+                !_isLoading)
+              _buildEmptyState(prefs),
+
+            if (_isLoading) const Center(child: CircularProgressIndicator()),
+
+            if (_visibleStation case final station?)
+              IstasyonPaneliYeri(
+                child: IstasyonPaneli(
+                  istasyon: station,
+                  secilenYakit: prefs.selectedFuel,
+                  uzaklikKm: _locationState.biliniyor
+                      ? getDistanceKm(
+                          _currentLocation.latitude,
+                          _currentLocation.longitude,
+                          station.latitude,
+                          station.longitude)
+                      : null,
+                  favori: prefs.isFavoriteStation(station.id),
+                  favoriDegisti: () => _favoriDegistir(station),
+                  yolTarifi: () => _yolTarifi(station),
+                  kapat: _paneliKapat,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

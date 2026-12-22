@@ -159,8 +159,9 @@ class _Mesaj extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        // Klavye açıkken büyük yazıda sığmayabilir.
+        child: SingleChildScrollView(
+            child: Column(
           children: [
             Text(metin,
                 textAlign: TextAlign.center,
@@ -169,6 +170,6 @@ class _Mesaj extends StatelessWidget {
               TextButton(
                   onPressed: yenidenDene, child: const Text('Yeniden dene')),
           ],
-        ),
+        )),
       );
 }

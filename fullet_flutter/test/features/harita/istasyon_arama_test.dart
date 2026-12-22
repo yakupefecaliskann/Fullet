@@ -107,6 +107,19 @@ void main() {
     expect(find.text('Aytemiz - Kadıköy'), findsOneWidget);
   });
 
+  testWidgets('320 dp, 2× yazı, klavye açık: hata mesajı sığar',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    addTearDown(tester.view.reset);
+    await _kur(tester, yazi: 2, dusecek: 1);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Yeniden dene'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yeniden dene').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('arama iki harften sonra ölçülür', (tester) async {
     var arama = 0;
     await _kur(tester, arandi: () => arama++);
