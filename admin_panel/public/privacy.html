@@ -126,7 +126,9 @@
             yazdığınız dolumlar (tarih, litre, tutar, marka, kilometre) telefonda
             saklanır; Fullet'e gönderilmez. Defter'i dışa aktarırsanız dosya sizin
             seçtiğiniz yere kaydedilir. Android yedeklemesi açıksa bu veriler
-            Google hesabınızdaki cihaz yedeğine girebilir.
+            ve aşağıdaki kurulum kimliği Google hesabınızdaki cihaz yedeğine
+            girebilir; yeniden kurduğunuzda ya da telefon değiştirdiğinizde geri
+            gelebilir.
           </li>
           <li>
             <strong>Kullanım ve etkileşim verisi (Firebase Analytics):</strong>
@@ -134,8 +136,10 @@
             kullanıldığını ölçeriz. Örnek olaylar: uygulama açılışı, istasyon
             görüntüleme, yakıt tipi değişimi, yön tarifi talebi, favori ekleme,
             arama yapılması ve bildirime dokunulması. Aradığınız metin iletilmez
-            (1.0.7 ve öncesi iletir). Reklam kimliği kullanılmaz. Bu veriler Google
-            Firebase'e iletilir.
+            ve reklam kimliği kullanılmaz. Bu veriler Google Firebase'e iletilir.
+            1.0.7 ve öncesinde aranan metin ile garaja eklenen aracın markası ve
+            modeli de iletilir; bu sürümlerde Google'ın analiz kodu reklam
+            kimliğine erişim iznine sahiptir.
           </li>
           <li>
             <strong>Çökme ve tanılama verisi (Firebase Crashlytics):</strong>
@@ -159,7 +163,7 @@
           </li>
           <li>
             <strong>Anonim sağlık ölçümü:</strong> Uygulama sürümü, platform ve
-            anonim kurulum kimliği, uygulamanın çalışıp çalışmadığını ve aktif cihaz
+            anonim kurulum kimliği (Ayarlar'da görebilirsiniz), uygulamanın çalışıp çalışmadığını ve aktif cihaz
             sayısını ölçmek için Supabase'e gönderilebilir. Bu kimlik ad, telefon
             veya e-posta içermez.
           </li>
@@ -176,16 +180,24 @@
         <p>
           Fullet kişisel verileri reklam veya pazarlama amacıyla satmaz ya da
           paylaşmaz. Analytics, Crashlytics ve Cloud Messaging verileri, hizmet
-          sağlayıcı sıfatıyla Google Firebase altyapısında işlenir. Yol tarifi
-          istendiğinde Google Maps açılır. 1.0.7 ve öncesinde Google ile giriş
+          sağlayıcı sıfatıyla Google Firebase altyapısında işlenir. 1.0.7 ve öncesinde Google ile giriş
           Google'ın kimlik doğrulama hizmetini kullanır, haber bağlantıları dış
           tarayıcıda açılır.
+        </p>
+        <p>
+          Harita ekranı Google Maps'i kullanır; yol tarifi istendiğinde Google Maps
+          uygulaması açılır. Haritayı kullanırken
+          <a href="https://maps.google.com/help/terms_maps/">Google Haritalar Ek
+          Hizmet Şartları</a> ve
+          <a href="https://policies.google.com/privacy">Google Gizlilik Politikası</a>
+          geçerlidir.
         </p>
 
         <h2>Saklama ve Silme</h2>
         <p>
           Cihazda saklanan tercihler için, cihaz ayarlarından uygulama verilerini
-          temizleyerek veya uygulamayı kaldırarak silme yapabilirsiniz.
+          temizleyerek veya uygulamayı kaldırarak silme yapabilirsiniz. Android
+          yedeklemeniz açıksa Google hesabınızdaki yedek ayrıca silinmelidir.
           Bildirimleri kapattığınızda konu abonelikleri kaldırılır; bildirim kimliği,
           uygulama kaldırılana ya da verileri silinene kadar telefonda kalabilir.
           1.0.7 ve öncesinde Google ile

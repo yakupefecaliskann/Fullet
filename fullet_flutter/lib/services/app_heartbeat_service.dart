@@ -25,9 +25,8 @@ class AppHeartbeatService {
     if (_isSending) return;
     _isSending = true;
     try {
-      final installId = await _installId();
       await SupabaseService.client.rpc('record_app_heartbeat', params: {
-        'p_install_id': installId,
+        'p_install_id': await installId(),
         'p_app_version': AppVersion.current,
         'p_platform': defaultTargetPlatform.name,
       });
@@ -38,7 +37,9 @@ class AppHeartbeatService {
     }
   }
 
-  static Future<String> _installId() async {
+  /// Bu kurulumun anonim kimliği. Ayarlar'da görünür: kullanıcı kayıtlarının
+  /// silinmesini isterken bunu yazar.
+  static Future<String> installId() async {
     final prefs = await SharedPreferences.getInstance();
     final existing = prefs.getString(_installIdKey);
     if (existing != null && existing.isNotEmpty) {

@@ -104,7 +104,8 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     await _fetchStationsForRegion(_currentLocation);
     if (!mounted) return;
     setState(() => _isLoading = false);
-    unawaited(SupabaseService.fetchAllActiveStationsSafe());
+    // Arama açılınca beklenmesin; hata olursa arama yeniden ister.
+    SupabaseService.fetchAllActiveStations().ignore();
   }
 
   /// Marka çiplerinin "verisi yok" etiketini besler. Başarısız olursa
@@ -139,14 +140,19 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
         CameraPosition(target: yer, zoom: yakinlik))));
   }
 
-  /// Konum bilinmiyorsa izni yeniden ister ve arar.
+  /// Bilinen konuma hemen gider, sonra tazesini arar: sekme açık kaldıkça
+  /// eldeki konum saatler öncesinden olabilir. Konum bilinmiyorsa izni yeniden
+  /// ister.
   Future<void> _konumumaGit() async {
-    if (_locationState.biliniyor) {
-      _haritayiTasi(_currentLocation, 14);
-      return;
+    if (!_locationState.biliniyor) {
+      setState(() => _locationState = KonumDurumu.checking);
+      return _getLocation();
     }
-    setState(() => _locationState = KonumDurumu.checking);
-    await _getLocation();
+    _haritayiTasi(_currentLocation, 14);
+    final bulunan = await konumuBul();
+    if (bulunan == null || !mounted) return;
+    _locationState = bulunan.state;
+    _haritayiTasi(bulunan.location, 14);
   }
 
   Future<bool> _ensureLocationPermission() async {
@@ -444,7 +450,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => IstasyonAramaSayfasi(
-        stationsFuture: SupabaseService.fetchAllActiveStationsSafe(),
+        istasyonlariGetir: SupabaseService.fetchAllActiveStations,
         location: _locationState.biliniyor ? _currentLocation : null,
         selectedFuel: prefs.selectedFuel,
         selectedBrands: _selectedBrands,

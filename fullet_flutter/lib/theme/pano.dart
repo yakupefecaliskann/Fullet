@@ -315,9 +315,8 @@ abstract final class PanoTema {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: kose),
       ),
-      // Tutamaç temada açık değil: 1.0.x'in alt sayfaları kendi tutamacını
-      // çiziyor, tema ikincisini ekleyip içeriği 48 dp itiyordu. Yeni sayfa
-      // `showDragHandle: true` verirse rengi buradan gelir (yüzeyde 6,7:1).
+      // Tutamaç temada açık değil; `showDragHandle: true` veren sayfada rengi
+      // buradan gelir (yüzeyde 6,7:1).
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,

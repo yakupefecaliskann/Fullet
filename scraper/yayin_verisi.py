@@ -16,6 +16,9 @@ Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
   kayıtları; alanları zam_tespiti.il_ozeti'nde). İl kimliği veritabanındaki
   ASCII büyük harf addır (`ISTANBUL`), dosya adı onun küçük harflisidir
   (`il/istanbul.json`).
+  `son_degisim` boşsa fiyat son `--gun` günde değişmemiştir, öncesi bilinmez.
+  Uygulama bu süreye dayanır (yayin_modelleri.dart, `degisimPenceresi`): `--gun`
+  azalırsa eski uygulamalar geçmiş güne yanlış fiyat önerir.
 - `bildirimler.json`: bildirim akışı; biçimi bildirim modülünde.
 
 Sözleşme: var olan alan kaldırılmaz ya da anlamı değişmez. Uyumsuz bir

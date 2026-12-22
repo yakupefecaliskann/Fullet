@@ -54,8 +54,8 @@ void main() {
     expect(find.text('75,04 TL'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsNWidgets(2),
         reason: 'doğrulanmamış motorin ve hiç olmayan LPG');
-    expect(
-        find.textContaining('Kaynak: Opet il fiyat listesi'), findsOneWidget);
+    expect(find.textContaining('Markanın bu il için bildirdiği fiyat'),
+        findsOneWidget);
     expect(find.textContaining('doğrulanamadı'), findsNothing);
     await tester.tap(find.byTooltip('Favorilere ekle'));
     await tester.tap(find.text('Yol tarifi'));
@@ -76,7 +76,7 @@ void main() {
   testWidgets('istasyonun kendi fiyatı ile il fiyatı ayrı anlatılır',
       (tester) async {
     await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh'}, kapsam: 'station'));
-    expect(find.textContaining('bu istasyonun kendi fiyatı'), findsOneWidget);
+    expect(find.textContaining('Bu istasyonun kendi fiyatı'), findsOneWidget);
   });
 
   testWidgets('seçili yakıtı olmayan istasyon', (tester) async {

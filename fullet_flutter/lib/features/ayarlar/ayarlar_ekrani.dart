@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/tema_tercihi.dart';
+import '../../services/app_heartbeat_service.dart';
 import '../../theme/pano.dart';
 import '../../utils/app_version.dart';
 
@@ -63,12 +65,14 @@ class AyarlarEkrani extends StatelessWidget {
                     applicationVersion: AppVersion.current,
                   ),
                 ),
+                const Divider(height: 1),
+                const _KurulumKimligi(),
               ],
             ),
           ),
           const SizedBox(height: PanoOlcu.kenar),
           Text(
-            'Fiyatlar markaların yayımladığı il fiyatlarından derlenir. '
+            'Fiyatlar markaların iller için bildirdiği fiyatlardan derlenir. '
             'Fullet hiçbir akaryakıt şirketine bağlı değildir.',
             style: yazilar.bodySmall,
           ),
@@ -78,6 +82,25 @@ class AyarlarEkrani extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Hesap olmadığı için veri silme talebi bu kimlikle eşlenir.
+class _KurulumKimligi extends StatelessWidget {
+  const _KurulumKimligi();
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        title: const Text('Kurulum kimliği'),
+        subtitle: const Text('Veri silme talebi için kopyala'),
+        trailing: const Icon(Icons.copy, size: 18),
+        onTap: () async {
+          final mesajlar = ScaffoldMessenger.of(context);
+          final kimlik = await AppHeartbeatService.installId();
+          await Clipboard.setData(ClipboardData(text: kimlik));
+          mesajlar.showSnackBar(
+              const SnackBar(content: Text('Kurulum kimliği kopyalandı.')));
+        },
+      );
 }
 
 class _Baglanti extends StatelessWidget {

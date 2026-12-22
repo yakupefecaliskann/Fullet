@@ -130,9 +130,9 @@ class IstasyonPaneli extends StatelessWidget {
       return 'Bu istasyon için ${yakitAdi(secilenYakit)} fiyatı yok.';
     }
     final kaynak = fiyat.isRegionalScope
-        ? 'Kaynak: ${istasyon.brand} il fiyat listesi. Pompada birkaç kuruş '
-            'farklı olabilir.'
-        : 'Kaynak: ${istasyon.brand}, bu istasyonun kendi fiyatı.';
+        ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
+            'olabilir.'
+        : 'Bu istasyonun kendi fiyatı.';
     return fiyat.isStale
         ? 'Bu fiyat bir süredir doğrulanamadı, değişmiş olabilir. $kaynak'
         : kaynak;

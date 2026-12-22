@@ -83,7 +83,7 @@ Tuketim? yaklasikTuketim(Iterable<Dolum> dolumlar, String yakit) {
   return yuzKm >= 1 && yuzKm <= 100 ? (litre: yuzKm, dolum: dolum) : null;
 }
 
-/// [aday]ın km'si, aynı yakıttaki komşu dolumların sırasını bozuyor mu?
+/// Verilen dolumun km'si, aynı yakıttaki komşu dolumların sırasını bozuyor mu?
 bool kmSirayiBozuyor(Iterable<Dolum> dolumlar,
     {required String? kimlik,
     required String yakit,

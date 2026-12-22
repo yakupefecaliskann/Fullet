@@ -34,8 +34,7 @@ dependencies:
   # kırılıyor. 5.5+ bu kullanımı temizledi — alt sınırı burada sabitliyoruz.
   win32: ^5.5.4
   # Defter'in CSV kaydetme ve seçme penceresi (izin istemeden, SAF).
-  # file_picker'ın Android yarısı: bütün paket burada çözülmüyor (13.x win32 6,
-  # 8.1-11.x web 1.x istiyor; package_info_plus 8 ve firebase_auth 4 tutuyor).
+  # file_picker'ın yalnızca Android yarısı; öbür platformlar gerekmiyor.
   android_file_picker: ^2.4.1
 
 dev_dependencies:
@@ -46,7 +45,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/
     - assets/brand/
     - assets/lisanslar/
     - .env

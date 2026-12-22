@@ -19,7 +19,6 @@ Station _station({
     'boylam': 32.8,
     'aktif': true,
     'visibility_status': visibility,
-    'veri_kaynagi': 'find.shell.com/tr/fuel',
     'fiyatlar': prices,
   });
 }

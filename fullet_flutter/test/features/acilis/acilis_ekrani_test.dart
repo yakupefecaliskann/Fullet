@@ -54,10 +54,8 @@ Station _istasyon(String il, double? enlem) => Station(
       district: '',
       latitude: enlem,
       longitude: 29,
-      dataSource: '',
       isActive: true,
       visibilityStatus: 'visible',
-      dataUpdatedAt: null,
       prices: const [],
     );
 

@@ -24,6 +24,11 @@ void _alanlar(Object? kayitlar, Set<String> okunan,
 }
 
 void main() {
+  test('değişim penceresi üreticininkiyle aynı', () {
+    expect(File('../.github/workflows/otopilot.yml').readAsStringSync(),
+        contains('yayin_verisi.py --gun ${degisimPenceresi.inDays} '));
+  });
+
   test('ozet.json', () {
     final json = _oku('ozet.json');
     final ozet = YayinOzeti.fromJson(json);
@@ -84,9 +89,8 @@ void main() {
       json['bildirimler'],
       {
         'kimlik', 'tur', 'yakit', 'yon', 'tutar', 'baslik', 'metin', //
-        'olay_zamani', 'karar', 'gonderim',
+        'olay_zamani', 'karar', 'gonderim', 'konu_sayisi',
       },
-      yokSayilan: {'konu_sayisi'},
     );
     expect(akis.bildirimler.map((k) => k.tur),
         [AkisTuru.beklenen, AkisTuru.gerceklesti]);

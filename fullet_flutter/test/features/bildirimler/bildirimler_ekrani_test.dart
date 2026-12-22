@@ -79,14 +79,18 @@ void main() {
   });
 
   testWidgets('telefonlara gönderilmeyen kayıt gösterilmez', (tester) async {
-    final akis = ornekAkis();
-    for (final kayit in akis['bildirimler']! as List) {
-      (kayit as Map)['gonderim'] = 'kuru';
+    for (final (alan, deger) in [('gonderim', 'kuru'), ('konu_sayisi', 0)]) {
+      final akis = ornekAkis();
+      for (final kayit in akis['bildirimler']! as List) {
+        (kayit as Map)[alan] = deger;
+      }
+      await tester.pumpWidget(const SizedBox());
+      await _kur(tester, sunucu: SahteSunucu({'bildirimler.json': akis}));
+      expect(find.text('Motorine 1,20 TL zam geldi'), findsNothing);
+      expect(
+          find.text('Seçtiğin yakıtlarda henüz bildirim yok.'), findsOneWidget,
+          reason: '$alan: $deger');
     }
-    await _kur(tester, sunucu: SahteSunucu({'bildirimler.json': akis}));
-    expect(find.text('Motorine 1,20 TL zam geldi'), findsNothing);
-    expect(
-        find.text('Seçtiğin yakıtlarda henüz bildirim yok.'), findsOneWidget);
   });
 
   testWidgets('hiç yanıtlamamış kullanıcıda anahtarlar kapalı', (tester) async {

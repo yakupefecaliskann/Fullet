@@ -5,9 +5,7 @@ import 'app_log.dart';
 
 /// Uygulama sürümü için TEK kaynak.
 ///
-/// Sürüm numarası üç ayrı yerde elle yazılıydı
-/// (`app_heartbeat_service.dart`, `modern_map_screen.dart` × 2) ve hepsi
-/// `'1.0.2'` sabitiydi; `pubspec.yaml` ise `1.0.2+5`. Kohort/retention
+/// Sürüm numarası eskiden üç ayrı yerde elle yazılıydı. Kohort/retention
 /// analizi `app_heartbeats.app_version` üzerinden yapıldığı için sürüm
 /// yükseltilip bu sabitlerden biri unutulduğunda veri sessizce YANLIŞ
 /// kohorta yazılırdı — ve yanlışlık ancak haftalar sonra fark edilirdi.

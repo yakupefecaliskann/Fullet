@@ -1,9 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 /// İstasyon panelini harita gövdesinin altına yerleştirir. Panel en fazla
-/// gövde yüksekliği eksi durum çubuğu kadar uzar; üst kenarı ve tutamacı
-/// küçük ekranda ya da büyük yazıda da ekranda kalır, sığmayan içerik panelin
-/// içinde kayar. Doğrudan bir `Stack`'in çocuğu olmalı.
+/// gövde yüksekliği eksi durum çubuğu kadar uzar; başlığı küçük ekranda ya da
+/// büyük yazıda da ekranda kalır, sığmayan içerik panelin içinde kayar. Doğrudan bir `Stack`'in çocuğu olmalı.
 class IstasyonPaneliYeri extends StatelessWidget {
   final Widget child;
 

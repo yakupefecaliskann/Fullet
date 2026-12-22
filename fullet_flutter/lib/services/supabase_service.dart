@@ -12,7 +12,6 @@ class SupabaseService {
   static DateTime? _allStationsCacheTime;
   static Future<List<Station>>? _allStationsInFlight;
   static String? lastStationFetchError;
-  static String? lastAllStationsFetchError;
   static const _allStationsCacheDuration = Duration(minutes: 5);
 
   static const _stationSelect = '''
@@ -25,9 +24,7 @@ class SupabaseService {
     boylam,
     aktif,
     visibility_status,
-    veri_kaynagi,
-    guncellenme_tarihi,
-    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami, son_guncelleme)
+    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami)
   ''';
 
   static Future<List<Station>> fetchStations({
@@ -356,21 +353,17 @@ class SupabaseService {
     final stations = _parseStations(rows);
     _allStationsCache = stations;
     _allStationsCacheTime = now;
-    lastAllStationsFetchError = null;
     return stations;
   }
 
-  static Future<List<Station>> fetchAllActiveStations() {
-    return _fetchAllStationsCached();
-  }
-
-  static Future<List<Station>> fetchAllActiveStationsSafe() async {
+  /// Aramanın listesi. İndirilemezse hata atar: boş liste "istasyon yok"
+  /// demek olurdu.
+  static Future<List<Station>> fetchAllActiveStations() async {
     try {
       return await _fetchAllStationsCached();
     } catch (e) {
       appLog('All active stations fetch failed: $e');
-      lastAllStationsFetchError = 'İstasyon araması şu an yüklenemedi.';
-      return const [];
+      rethrow;
     }
   }
 

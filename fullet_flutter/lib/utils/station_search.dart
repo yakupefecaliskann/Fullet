@@ -6,8 +6,7 @@ import 'text_normalize.dart';
 /// Arama sonuç listesinde gösterilen en fazla kayıt sayısı.
 const int kStationSearchResultLimit = 50;
 
-/// Arama sonucu tek satırı. Eskiden `modern_map_screen.dart` içinde private bir
-/// sınıftı; M1 düzeltmesinin regresyon testi yazılabilsin diye buraya taşındı.
+/// Arama sonucunun tek satırı.
 class StationSearchResult {
   final Station station;
   final double? distanceKm;
@@ -75,7 +74,8 @@ List<StationSearchResult> rankStationSearchResults({
   if (normalizedQuery.isEmpty) {
     filtered = filtered
         .where((s) =>
-            favoriteStationIds.contains(s.id) || recentStationIds.contains(s.id))
+            favoriteStationIds.contains(s.id) ||
+            recentStationIds.contains(s.id))
         .toList();
   }
 

@@ -12,14 +12,11 @@ void main() {
       'enlem': '40.99',
       'boylam': '29.03',
       'visibility_status': 'low_priority',
-      'veri_kaynagi': 'api.opet.com.tr/api/fuelprices/allprices',
-      'guncellenme_tarihi': '2026-05-07T07:30:00Z',
       'fiyatlar': [
         {
           'yakit_tipi': 'Kursunsuz 95',
           'fiyat': '63,50 TL',
           'price_status': 'fresh',
-          'son_guncelleme': '2026-05-07T07:31:00Z',
         },
         {'yakit_tipi': 'Motorin', 'fiyat': '71.20', 'price_status': 'stale'},
         {'yakit_tipi': 'LPG', 'fiyat': '-'},
@@ -34,7 +31,6 @@ void main() {
     expect(station.priceValueFor('Motorin'), 71.20);
     expect(station.priceStatusFor('Motorin'), 'stale');
     expect(station.priceValueFor('LPG'), isNull);
-    expect(station.dataSource, 'api.opet.com.tr/api/fuelprices/allprices');
   });
 
   test('unknown prices are displayed as unavailable', () {

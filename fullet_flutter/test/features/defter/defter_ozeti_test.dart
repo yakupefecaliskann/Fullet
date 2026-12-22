@@ -80,6 +80,11 @@ void main() {
           isNull);
     });
 
+    test('art arda aynı km artışı kesmez', () {
+      final dolumlar = _dolumlar([(1000, 40), (1200, 10), (1200, 10)]);
+      expect(yaklasikTuketim(dolumlar, 'Motorin')?.litre, 10);
+    });
+
     test('yakıtlar karışmaz', () {
       final d = [
         ..._dolumlar([(1000, 50), (1500, 30), (2000, 40)]),

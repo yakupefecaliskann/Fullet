@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/bildirimler/bildirim_konulari.dart';
+import '../utils/app_log.dart';
 import 'analytics_service.dart';
 
 /// Bildirim küçük ikonu (android/app/src/main/res/drawable/ic_stat_fullet.xml).
@@ -30,17 +31,27 @@ class NotificationService {
       description: _zamKanaliAciklamasi,
       importance: Importance.high,
     ));
-    // 1.0.x'in kurduğu yakıt (1) ve garaj (2) hatırlatıcıları güncellemeden
-    // sonra da çalardı; kanalları da telefonun ayarlarında kalırdı.
-    for (final kimlik in const [1, 2]) {
-      await _plugin.cancel(kimlik);
-    }
-    for (final kanal in const [
-      'fuel_reminder',
-      'garage_reminder',
-      'price_alert',
-    ]) {
-      await android?.deleteNotificationChannel(kanal);
+    await _eskiHatirlaticilariSil(android);
+  }
+
+  /// 1.0.x'in kurduğu yakıt (1) ve garaj (2) hatırlatıcıları güncellemeden
+  /// sonra da çalardı; kanalları da telefonun ayarlarında kalırdı. Temizlik
+  /// düşerse uygulama yine açılır, sonraki açılışta yeniden denenir.
+  static Future<void> _eskiHatirlaticilariSil(
+      AndroidFlutterLocalNotificationsPlugin? android) async {
+    try {
+      for (final kimlik in const [1, 2]) {
+        await _plugin.cancel(kimlik);
+      }
+      for (final kanal in const [
+        'fuel_reminder',
+        'garage_reminder',
+        'price_alert',
+      ]) {
+        await android?.deleteNotificationChannel(kanal);
+      }
+    } catch (e) {
+      appLog('Eski hatırlatıcılar silinemedi: $e');
     }
   }
 

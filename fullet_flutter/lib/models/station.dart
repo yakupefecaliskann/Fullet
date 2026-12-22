@@ -1,13 +1,7 @@
 import 'fuel_price.dart';
 import '../utils/price_formatter.dart';
 import '../utils/text_normalize.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// L1: Bu sınıf eskiden `google_maps_cluster_manager_2` paketinin `ClusterItem`
-/// mixin'ini kullanıyordu. Paketin `ClusterManager` sınıfı kod tabanında hiç
-/// kullanılmıyor — kümeleme elle yazılmış (`istasyonKumeleri`). Mixin yalnızca
-/// aşağıdaki `location` getter'ı için duruyordu; getter zaten burada tanımlı
-/// olduğu için mixin ve paket kaldırıldı.
 class Station {
   final String id;
   final String brand;
@@ -16,10 +10,8 @@ class Station {
   final String district;
   final double? latitude;
   final double? longitude;
-  final String dataSource;
   final bool isActive;
   final String visibilityStatus;
-  final DateTime? dataUpdatedAt;
   final List<FuelPrice> prices;
 
   Station({
@@ -30,10 +22,8 @@ class Station {
     required this.district,
     required this.latitude,
     required this.longitude,
-    required this.dataSource,
     required this.isActive,
     required this.visibilityStatus,
-    required this.dataUpdatedAt,
     required this.prices,
   });
 
@@ -53,11 +43,8 @@ class Station {
       district: json['ilce']?.toString() ?? '',
       latitude: double.tryParse(json['enlem']?.toString() ?? ''),
       longitude: double.tryParse(json['boylam']?.toString() ?? ''),
-      dataSource: json['veri_kaynagi']?.toString() ?? '',
       isActive: isActive,
       visibilityStatus: visibilityStatus,
-      dataUpdatedAt:
-          DateTime.tryParse(json['guncellenme_tarihi']?.toString() ?? ''),
       prices: rawPrices is List
           ? rawPrices
               .whereType<Map<String, dynamic>>()
@@ -75,8 +62,6 @@ class Station {
   }
 
   bool get hasLocation => latitude != null && longitude != null;
-
-  LatLng get location => LatLng(latitude ?? 0, longitude ?? 0);
 
   /// M2: Arama her tuş vuruşunda ~6.000 istasyonun 4 alanını birleştirip
   /// `normalizeTurkish()` çağırıyordu; o fonksiyon 7 ardışık `replaceAll`
@@ -146,5 +131,4 @@ class Station {
 
   bool hasDisplayablePriceFor(String selectedFuel) =>
       displayPriceFor(selectedFuel) != null;
-
 }

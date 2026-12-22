@@ -236,16 +236,22 @@ Kalan alt maddeler:
 
 ## 3. Data Safety Formu (kodla doğrulanmış)
 
-> **1.1.0 ile değişenler** (tablo 1.0.7'yi anlatır; form 1.1.0 sürümüyle aynı
-> gün güncellenir):
+> **1.1.0 ile değişenler** (tablo 1.0.7'yi anlatır). Form, dağıtımdaki bütün
+> sürümlerin toplamını anlatmalıdır; bu yüzden eklenenler 1.1.0 gönderilirken,
+> kalkanlar ancak 1.0.7 dağıtımdan kalkınca (1.1.0 %100 olunca) işlenir.
+>
+> 1.1.0 gönderilirken:
+>
+> - **Device or other IDs:** Firebase Cloud Messaging bildirim kimliği eklenir
+>   (App functionality, isteğe bağlı; bildirim açılmadan üretilmez).
+> - **Location:** aynı; ayrıca ili önermek için kullanılır (isteğe bağlı).
+>
+> 1.1.0 %100 olunca:
 >
 > - **Personal info (Name, Email) kalkar:** Google girişi yok. Hesap oluşturma
 >   sorusu "hesap oluşturulmuyor" olur; eski hesaplar için silme sayfası kalır.
 > - **App activity:** Search history kalkar (aranan metin analitiğe gitmez).
 >   App interactions kalır.
-> - **Device or other IDs:** Firebase Cloud Messaging bildirim kimliği eklenir
->   (App functionality, isteğe bağlı; bildirim açılmadan üretilmez).
-> - **Location:** aynı; ayrıca ili önermek için kullanılır (isteğe bağlı).
 > - **Reklam kimliği: Hayır.** `AD_ID` ve `ACCESS_ADSERVICES_*` izinlerini Firebase
 >   Analytics ekliyordu; 1.1.0 manifesti kaldırır (`test/android/izinler_test.dart`).
 

@@ -5,21 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class MarkerIconFactory {
-  /// H1: Bu önbellek eskiden sınırsızdı ve hiçbir yerde temizlenmiyordu —
-  /// gerçek bir bellek sızıntısıydı.
-  ///
-  /// Anahtar fiyat metnini ve durum bayraklarını içeriyor
-  /// (`isCheapest`/`isMostLogical`/`isSelected`), yani **oturum boyunca sürekli
-  /// yeni değerler alıyor**: fiyatlar güncellenir, kullanıcı hareket ettikçe taç
-  /// istasyon değiştirir, her dokunuş 1.32x ölçekli yeni bir PNG üretir. En kötü
-  /// senaryo sürüş modu: her konum güncellemesi tam marker yeniden inşası
-  /// tetikliyor, uzun bir yolculukta önbellek monoton büyüyordu. Her giriş
-  /// çözülmüş bir `BitmapDescriptor` (124×60, seçiliyken 164×79 PNG).
-  ///
-  /// Tavan, ekranda aynı anda çizilen marker sayısına göre seçildi:
-  /// `_DeclutterConfig` en fazla 110 marker'a izin veriyor, yani 300 giriş
-  /// yaklaşık üç ekran dolusu ikonu sıcak tutar — pan/zoom sırasında isabet
-  /// oranı korunur, bellek ise sabit kalır.
+  /// Anahtar fiyatı, markayı ve seçili olup olmadığını içerir: harita gezildikçe
+  /// sürekli yeni ikon üretilir, sınırsız önbellek uzun bir sürüşte büyüdükçe
+  /// büyürdü. 300 giriş birkaç ekran dolusu işaretçiyi (bkz. `SeyreltmeAyari`)
+  /// hazır tutar.
   static const int _maxCacheEntries = 300;
 
   /// `LinkedHashMap` ekleme sırasını korur; erişimde girişi silip yeniden
@@ -80,11 +69,8 @@ class MarkerIconFactory {
       hasPrice: hasPrice,
       priceStatus: priceStatus,
     );
-    // Madde 21: `low_priority` = 7 gündür doğrulanmamış kayıt. Silinmez ve
-    // gizlenmez (fiyatı hâlâ doğru olabilir) ama görsel olarak geri çekilir;
-    // "en ucuz"/"en mantıklı" yarışından da çıkarılmıştır
-    // (SmartStationService). Mekanizma bugüne kadar kuruluydu ama hiçbir
-    // yere bağlı değildi — uygulama `low_priority`'yi normal gösteriyordu.
+    // `low_priority` = 7 gündür doğrulanmamış kayıt: fiyatı hâlâ doğru
+    // olabilir, gizlenmez ama soluk çizilir.
     if (isLowPriority) {
       palette = palette.dimmed();
     }
@@ -272,12 +258,18 @@ class MarkerIconFactory {
         RRect.fromRectAndRadius(bubbleRect, Radius.circular(radius)),
       );
     final tipPath = Path()
-      ..moveTo(width / 2 - (compact ? 10 : 13) * scale, bubbleTop + bubbleHeight - 3 * scale)
+      ..moveTo(width / 2 - (compact ? 10 : 13) * scale,
+          bubbleTop + bubbleHeight - 3 * scale)
       ..lineTo(width / 2, bubbleTop + bubbleHeight + tipHeight)
-      ..lineTo(width / 2 + (compact ? 10 : 13) * scale, bubbleTop + bubbleHeight - 3 * scale)
+      ..lineTo(width / 2 + (compact ? 10 : 13) * scale,
+          bubbleTop + bubbleHeight - 3 * scale)
       ..close();
 
-    canvas.drawShadow(bubblePath, Colors.black.withValues(alpha: isSelected ? 0.26 : 0.18), isSelected ? 10 : 6, true);
+    canvas.drawShadow(
+        bubblePath,
+        Colors.black.withValues(alpha: isSelected ? 0.26 : 0.18),
+        isSelected ? 10 : 6,
+        true);
     canvas.drawShadow(tipPath, Colors.black.withValues(alpha: 0.22), 4, true);
 
     final fillPaint = Paint()
@@ -308,7 +300,8 @@ class MarkerIconFactory {
         ..strokeWidth = 2.5
         ..isAntiAlias = true;
       canvas.drawRRect(
-        RRect.fromRectAndRadius(bubbleRect.inflate(2.5), Radius.circular(radius + 1.5)),
+        RRect.fromRectAndRadius(
+            bubbleRect.inflate(2.5), Radius.circular(radius + 1.5)),
         ringPaint,
       );
     }

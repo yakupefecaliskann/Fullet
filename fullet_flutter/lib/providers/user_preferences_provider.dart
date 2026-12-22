@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,12 +15,6 @@ class UserPreferencesProvider extends ChangeNotifier {
   static String supportedFuel(String? stored) =>
       supportedFuels.contains(stored) ? stored! : 'Kursunsuz 95';
 
-  bool _isLoaded = false;
-  bool get isLoaded => _isLoaded;
-
-  final Completer<void> _readyCompleter = Completer<void>();
-  Future<void> get ready => _readyCompleter.future;
-
   UserPreferencesProvider() {
     _loadPreferences();
   }
@@ -33,8 +25,6 @@ class UserPreferencesProvider extends ChangeNotifier {
     favoriteStationIds =
         (prefs.getStringList('favoriteStationIds') ?? const []).toSet();
     recentStationIds = prefs.getStringList('recentStationIds') ?? const [];
-    _isLoaded = true;
-    if (!_readyCompleter.isCompleted) _readyCompleter.complete();
     notifyListeners();
   }
 

@@ -11,7 +11,7 @@ import 'istasyon_arama_sonucu.dart';
 /// Haritadaki arama: bütün etkin istasyonlarda ad, marka ve yere göre arar.
 /// Henüz yazılmadıysa favoriler ve son bakılanlar listelenir.
 class IstasyonAramaSayfasi extends StatefulWidget {
-  final Future<List<Station>> stationsFuture;
+  final Future<List<Station>> Function() istasyonlariGetir;
 
   /// Kullanıcının konumu; bilinmiyorsa `null`, uzaklık gösterilmez.
   final LatLng? location;
@@ -24,7 +24,7 @@ class IstasyonAramaSayfasi extends StatefulWidget {
 
   const IstasyonAramaSayfasi({
     super.key,
-    required this.stationsFuture,
+    required this.istasyonlariGetir,
     required this.location,
     required this.selectedFuel,
     required this.selectedBrands,
@@ -42,6 +42,7 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
   final TextEditingController _controller = TextEditingController();
   String _query = '';
   Timer? _debounce;
+  late Future<List<Station>> _istasyonlar = widget.istasyonlariGetir();
 
   @override
   void dispose() {
@@ -93,11 +94,18 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
               const SizedBox(height: PanoOlcu.bosluk),
               Expanded(
                 child: FutureBuilder<List<Station>>(
-                  future: widget.stationsFuture,
-                  builder: (context, snapshot) =>
-                      snapshot.connectionState == ConnectionState.done
-                          ? _sonuclar(snapshot.data ?? const [])
-                          : const Center(child: CircularProgressIndicator()),
+                  future: _istasyonlar,
+                  builder: (context, snapshot) => switch (snapshot) {
+                    AsyncSnapshot(connectionState: != ConnectionState.done) =>
+                      const Center(child: CircularProgressIndicator()),
+                    AsyncSnapshot(:final data?) => _sonuclar(data),
+                    _ => _Mesaj(
+                        'İstasyonlar yüklenemedi. İnternetini kontrol et.',
+                        yenidenDene: () => setState(() {
+                          _istasyonlar = widget.istasyonlariGetir();
+                        }),
+                      ),
+                  },
                 ),
               ),
             ],
@@ -144,14 +152,23 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
 }
 
 class _Mesaj extends StatelessWidget {
-  const _Mesaj(this.metin);
+  const _Mesaj(this.metin, {this.yenidenDene});
 
   final String metin;
+  final VoidCallback? yenidenDene;
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Text(metin,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(metin,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge),
+            if (yenidenDene != null)
+              TextButton(
+                  onPressed: yenidenDene, child: const Text('Yeniden dene')),
+          ],
+        ),
       );
 }

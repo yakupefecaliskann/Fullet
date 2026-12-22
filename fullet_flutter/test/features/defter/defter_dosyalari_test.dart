@@ -50,5 +50,10 @@ void main() {
     expect(await dosyalar.sec(), isNull);
     yanitla([secilen(DefterDosyalari.enBuyukBoyut + 1)]);
     await expectLater(dosyalar.sec(), throwsFormatException);
+    // Boyutunu söylemeyen kaynak da bütünüyle belleğe okunmaz.
+    yanitla([
+      {'uri': 'content://bulut/defter.csv', 'name': 'defter.csv'}
+    ]);
+    await expectLater(dosyalar.sec(), throwsFormatException);
   });
 }

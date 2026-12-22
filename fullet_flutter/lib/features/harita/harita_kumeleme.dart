@@ -7,8 +7,8 @@ import '../../utils/distance_calculator.dart';
 // okunmaz hem de işaretçi ikonu üretmek pahalı. Bu dosyadaki saf hesaplar
 // yakınlaştırma düzeyine göre haritayı ızgara hücrelerine bölüp her hücreden
 // en önemli istasyonu seçer (seyreltme) ya da hücreyi tek bir küme olarak
-// gösterir (kümeleme). Ekranın durumuna bağlı değiller; ihtiyaç duydukları
-// konum ve odak kipi parametreyle gelir.
+// gösterir (kümeleme). Ekranın durumuna bağlı değiller; konum parametreyle
+// gelir.
 
 /// Bir yakınlaştırma düzeyinde ızgara hücresinin boyu (derece) ve haritada en
 /// fazla kaç işaretçi gösterileceği.

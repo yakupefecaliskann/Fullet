@@ -195,6 +195,10 @@ class YayinOzeti {
       zamAkisi.where((o) => !o.supheli);
 }
 
+/// Üreticinin geriye baktığı süre (otopilot.yml, `yayin_verisi.py --gun`).
+/// `son_degisim` boşsa fiyat bu sürede değişmemiştir; öncesi bilinmez.
+const degisimPenceresi = Duration(days: 14);
+
 /// Bir markanın ildeki son değişimi.
 class SonDegisim {
   const SonDegisim({required this.fark, required this.tarih});
@@ -307,7 +311,8 @@ class AkisKaydi {
         metin: _metin(j, 'metin'),
         olayZamani: _tarih(j, 'olay_zamani'),
         karar: _tarih(j, 'karar'),
-        planlandi: _metin(j, 'gonderim') == 'planlandi',
+        planlandi: _metin(j, 'gonderim') == 'planlandi' &&
+            _tamsayi(j, 'konu_sayisi') > 0,
       );
 
   /// Bildirim verisindeki `kimlik` ile aynı: dokunulan bildirim kaydı bulur.
@@ -328,7 +333,7 @@ class AkisKaydi {
   final DateTime karar;
 
   /// Telefonlara gönderilmek üzere seçildi. Diğerleri yalnızca kayıttır
-  /// (ilk kurulum, deneme koşusu, geç kalan).
+  /// (ilk kurulum, deneme koşusu, geç kalan, hiçbir ilde karşılığı olmayan).
   final bool planlandi;
 }
 

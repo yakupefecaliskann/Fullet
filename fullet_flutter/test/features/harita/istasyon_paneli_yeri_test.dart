@@ -21,7 +21,6 @@ Station _istasyon() {
     'ilce': 'Çankaya',
     'enlem': 39.92,
     'boylam': 32.85,
-    'veri_kaynagi': 'opet',
     'aktif': true,
     'visibility_status': 'visible',
     'fiyatlar': [
@@ -111,7 +110,8 @@ void main() {
 
     await tester.drag(_kayan, const Offset(0, -2000));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Kaynak: Opet').hitTestable(), findsOneWidget);
+    expect(find.textContaining('Markanın bu il için').hitTestable(),
+        findsOneWidget);
 
     await tester.tap(find.byTooltip('Kapat'));
     expect(kapandi, 1);

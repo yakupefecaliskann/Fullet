@@ -61,4 +61,12 @@ void main() {
     expect(oneri(il, marka: 'Opet', tarih: DateTime.utc(2026, 12, 20)), isNull);
     expect(oneri(il, tarih: DateTime.utc(2026, 12, 20)), 60);
   });
+
+  test('değişimi bilinmeyen eski güne bugünün fiyatı önerilmez', () {
+    // Yayın 22 Aralık'ta oluştu, son 14 günü kapsıyor.
+    final il = _il({'Opet': 63});
+    expect(oneri(il, tarih: DateTime.utc(2026, 12, 8)), 63);
+    expect(oneri(il, tarih: DateTime.utc(2026, 12, 7)), isNull);
+    expect(oneri(il, tarih: DateTime.utc(2025, 6)), isNull);
+  });
 }
