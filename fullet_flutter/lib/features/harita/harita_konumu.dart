@@ -2,8 +2,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 /// Haritanın konumu nereden aldığı. Durum şeridi ve "konumum" katmanı buna
-/// göre davranır: `fallback` yaklaşık konumdur ama haritada gösterilir;
-/// `serviceOff` ve `denied` Türkiye geneline düşer ve kullanıcıya söylenir.
+/// göre davranır. `fallback` iki şey olabilir: düşük doğruluklu ya da son
+/// bilinen konum, veya hiçbir kademe sonuç vermeyince Türkiye geneli
+/// ([konumuBul] kademe 4). İkisinde de şerit çıkmaz ve "konumum" katmanı
+/// açık kalır; Türkiye geneline düşüldüğü kullanıcıya söylenmez (1.0.x
+/// davranışı). `serviceOff` ve `denied` de Türkiye geneline düşer ama
+/// kullanıcıya söylenir.
 enum KonumDurumu { checking, precise, fallback, serviceOff, denied }
 
 /// Kademeli aramanın sonucu: kameranın gideceği yer, konumun durumu ve
