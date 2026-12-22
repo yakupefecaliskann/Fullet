@@ -44,8 +44,7 @@ class _Duzenek {
       ilMerkezi: il ?? () async => null,
       izinEngeli: () async => engel,
       sonBilinen: () async => son,
-      konumAra: ara ??
-          () async => const BulunanKonum(_ankaraKesin, KonumDurumu.precise, 13),
+      konumAra: ara ?? () async => _kesin,
     );
     if (haritaHazir) konum.haritaHazir(harita);
   }
@@ -55,39 +54,57 @@ class _Duzenek {
   late final HaritaKonumDenetleyicisi konum;
 }
 
-void main() {
-  test('son bilinen konuma gider; il sorulmaz', () async {
-    final d = _Duzenek(son: _ankara, il: () async => fail('il soruldu'));
+const _kesin = BulunanKonum(_ankaraKesin, KonumDurumu.precise, 13);
 
-    expect(await d.konum.bilinenYereGit(), isTrue);
-    expect((d.konum.yer, d.konum.durum), (_ankara, KonumDurumu.fallback));
-    expect(d.konum.kameraMerkezi, _ankara);
-    expect(d.harita.hareketler, [_kay(_ankara, 12)]);
+void main() {
+  test('önce son bilinen konuma, sonra kesin konuma gider; il sorulmaz',
+      () async {
+    final d = _Duzenek(son: _ankara, il: () async => fail('il soruldu'));
+    late (LatLng, LatLng, KonumDurumu) arada;
+
+    await d.konum.konumaGit(
+        bilinenYerde: () =>
+            arada = (d.konum.kameraMerkezi, d.konum.yer, d.konum.durum));
+
+    expect(arada, (_ankara, _ankara, KonumDurumu.fallback));
+    expect((d.konum.yer, d.konum.durum), (_ankaraKesin, KonumDurumu.precise));
+    expect(d.konum.kameraMerkezi, _ankaraKesin);
+    expect(d.harita.hareketler, [_kay(_ankara, 12), _kay(_ankaraKesin, 13)]);
   });
 
-  test('izin yoksa seçili ile gider, konum bilinmiyor kalır', () async {
+  test('izin yoksa seçili ile gider, konum aranmaz', () async {
     final d = _Duzenek(
-        engel: KonumDurumu.denied, son: _ankara, il: () async => _izmir);
+        engel: KonumDurumu.denied,
+        son: _ankara,
+        il: () async => _izmir,
+        ara: () async => fail('konum arandı'));
 
-    expect(await d.konum.bilinenYereGit(), isFalse);
+    await d.konum.konumaGit();
     expect((d.konum.yer, d.konum.durum), (_izmir, KonumDurumu.denied));
     expect(d.harita.hareketler, [_kay(_izmir, 11)]);
   });
 
-  test('ne konum ne il varsa İstanbul\'da kalır', () async {
-    final d = _Duzenek();
+  test('ne konum ne il varsa İstanbul\'da kalır ve konumun olmadığı söylenir',
+      () async {
+    final d = _Duzenek(ara: () async => null);
 
-    await d.konum.bilinenYereGit();
+    await d.konum.konumaGit();
+    expect(d.konum.durum, KonumDurumu.bulunamadi);
     expect(d.konum.kameraMerkezi, _istanbul);
     expect(d.harita.hareketler, isEmpty);
+  });
+
+  test('kesin konum bulunamazsa bilinen konum kalır', () async {
+    final d = _Duzenek(son: _ankara, ara: () async => null);
+    await d.konum.konumaGit();
+    expect((d.konum.yer, d.konum.durum), (_ankara, KonumDurumu.fallback));
   });
 
   test('harita hazır değilken istenen kamera hazır olunca bir kez uygulanır',
       () async {
     final d = _Duzenek(son: _ankara, haritaHazir: false);
 
-    await d.konum.bilinenYereGit();
-    await d.konum.kesinKonumaGit();
+    await d.konum.konumaGit();
     expect(d.harita.hareketler, isEmpty);
 
     d.konum.haritaHazir(d.harita);
@@ -95,11 +112,13 @@ void main() {
     expect(d.harita.hareketler, [_kay(_ankaraKesin, 13, 'taşı')]);
   });
 
-  test('il aranırken haritayı kaydıranın kamerası geri çekilmez', () async {
+  test('il aranırken haritayı kaydıranı kesin konum da geri çekmez', () async {
     final il = Completer<LatLng?>();
-    final d = _Duzenek(engel: KonumDurumu.denied, il: () => il.future);
+    final d = _Duzenek(il: () => il.future);
+    late LatLng istasyonMerkezi;
 
-    final gidis = d.konum.bilinenYereGit();
+    final gidis = d.konum
+        .konumaGit(bilinenYerde: () => istasyonMerkezi = d.konum.kameraMerkezi);
     await pumpEventQueue();
     d.konum
       ..kullaniciYonetiyor()
@@ -109,46 +128,48 @@ void main() {
 
     expect(d.harita.hareketler, isEmpty);
     // İstasyonlar kullanıcının baktığı yer için çekilir.
-    expect(d.konum.kameraMerkezi, _ankara);
+    expect(istasyonMerkezi, _ankara);
+    expect((d.konum.yer, d.konum.durum), (_ankaraKesin, KonumDurumu.precise));
   });
 
-  test('kesin konum aranırken dokunana konumu işlenir, kamera kımıldamaz',
-      () async {
+  test('sürüş başladıktan sonra dönen eski arama yok sayılır', () async {
     final arama = Completer<BulunanKonum?>();
     final d = _Duzenek(ara: () => arama.future);
-
-    final gidis = d.konum.kesinKonumaGit();
-    d.konum.kullaniciYonetiyor();
-    arama.complete(const BulunanKonum(_ankaraKesin, KonumDurumu.precise, 13));
+    final gidis = d.konum.konumaGit();
+    await pumpEventQueue();
+    d.konum.surusKonumuGeldi(_ankara);
+    arama.complete(const BulunanKonum(_izmir, KonumDurumu.fallback, 12));
     await gidis;
 
-    expect((d.konum.yer, d.konum.durum), (_ankaraKesin, KonumDurumu.precise));
+    expect((d.konum.yer, d.konum.durum), (_ankara, KonumDurumu.precise));
     expect(d.harita.hareketler, isEmpty);
   });
 
-  test('kesin konum bulunamazsa bilinen konum silinmez, bilinmiyorsa söylenir',
-      () async {
-    final bilinen = _Duzenek(son: _ankara, ara: () async => null);
-    await bilinen.konum.bilinenYereGit();
-    await bilinen.konum.kesinKonumaGit();
-    expect(bilinen.konum.durum, KonumDurumu.fallback);
+  test('il merkezi sürüş konumunun yerine geçmez', () async {
+    final il = Completer<LatLng?>();
+    final d = _Duzenek(il: () => il.future, ara: () async => null);
+    final gidis = d.konum.konumaGit();
+    await pumpEventQueue();
+    d.konum.surusKonumuGeldi(_ankara);
+    il.complete(_izmir);
+    await gidis;
 
-    final bilinmeyen = _Duzenek(ara: () async => null);
-    await bilinmeyen.konum.kesinKonumaGit();
-    expect(bilinmeyen.konum.durum, KonumDurumu.bulunamadi);
+    expect(d.konum.yer, _ankara);
+    expect(d.harita.hareketler, isEmpty);
   });
 
   test('"Konumuma git" bilinen konuma hemen gider, sonra tazesine', () async {
-    final arama = Completer<BulunanKonum?>();
+    var arama = Completer<BulunanKonum?>()..complete(null);
     final d = _Duzenek(son: _ankara, ara: () => arama.future);
-    await d.konum.bilinenYereGit();
+    await d.konum.konumaGit();
     d.harita.hareketler.clear();
     // Eski dokunuşlar yeni isteği engellemez.
     d.konum.kullaniciYonetiyor();
 
+    arama = Completer();
     final gidis = d.konum.konumumaGit();
     expect(d.harita.hareketler, [_kay(_ankara, 14)]);
-    arama.complete(const BulunanKonum(_ankaraKesin, KonumDurumu.precise, 13));
+    arama.complete(_kesin);
     await gidis;
     expect(d.harita.hareketler.last, _kay(_ankaraKesin, 14));
   });
@@ -167,12 +188,13 @@ void main() {
 
   test('ekran kapandıktan sonra gelen konum yok sayılır', () async {
     final arama = Completer<BulunanKonum?>();
-    final d = _Duzenek(ara: () => arama.future);
-    final gidis = d.konum.kesinKonumaGit();
+    final d = _Duzenek(son: _ankara, ara: () => arama.future);
+    final gidis = d.konum.konumaGit();
+    await pumpEventQueue();
+    d.harita.hareketler.clear();
     d.konum.dispose();
-    arama.complete(const BulunanKonum(_ankaraKesin, KonumDurumu.precise, 13));
+    arama.complete(_kesin);
     await gidis;
-
     expect(d.harita.hareketler, isEmpty);
   });
 }

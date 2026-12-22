@@ -83,7 +83,10 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       yakinlastirma: () => _currentZoom,
     )..addListener(_denetleyiciDegisti);
     context.read<GeriTusu>().once = _geriTusu;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initData());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadBrandAvailability());
+      unawaited(_konum.konumaGit(bilinenYerde: _ilkIstasyonlariGetir));
+    });
   }
 
   /// Konum ve sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.
@@ -109,13 +112,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     return il == null ? null : SupabaseService.ilMerkezi(il);
   }
 
-  Future<void> _initData() async {
-    unawaited(_loadBrandAvailability());
-    // Kesin konum saniyeler sürebilir; istasyonlar onu beklemez. Kamera kesin
-    // konuma kayınca oranın istasyonları da gelir (onCameraIdle).
-    final izinli = await _konum.bilinenYereGit();
-    if (!mounted) return;
-    if (izinli) unawaited(_konum.kesinKonumaGit());
+  /// Kamera sonra kesin konuma kayarsa oranın istasyonlarını onCameraIdle
+  /// getirir.
+  Future<void> _ilkIstasyonlariGetir() async {
     await _fetchStationsForRegion(_konum.kameraMerkezi);
     if (!mounted) return;
     // Arama açılınca beklenmesin; hata olursa arama yeniden ister.
