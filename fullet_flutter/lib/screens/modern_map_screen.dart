@@ -719,10 +719,16 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   @override
   Widget build(BuildContext context) {
     final prefs = context.watch<UserPreferencesProvider>();
-    // Edge-to-edge (API 35+ zorunlu, API 36'da opt-out yok): harita tam ekran
-    // çizilirken alta sabitlenen kontroller sistem navigasyon çubuğunun altında
-    // kalmasın diye offset'leri inset kadar yukarı kaydırıyoruz. Üst çubuk
-    // zaten `MediaQuery.padding.top` kullanıyor.
+    // Alta sabitlenen kontroller altlarındaki çubuğun arkasında kalmasın diye
+    // ofsetler bu değer kadar yukarı kayar; üst çubuk `padding.top` kullanır.
+    // Ekran AnaKabuk'un içinde: Scaffold, `bottomNavigationBar` varken gövdeyi
+    // çubuğun üst kenarında bitirir ve gövdeye verdiği MediaQuery'den alt
+    // dolguyu düşürür (padding.bottom 0, viewPadding.bottom = viewPadding −
+    // padding; scaffold.dart `_addIfNonNull`, `MediaQueryData.removePadding`).
+    // Sistem çubuğunun payını NavigationBar kendi SafeArea'sıyla alır. Yani
+    // burada değer 0 olur ve ofsetler gezinme çubuğundan ölçülür. Klavye
+    // açıkken padding 0 olduğu için viewPadding korunur, 1.0.x'teki gibi.
+    // Kabuksuz (edge-to-edge, API 35+) değer sistem çubuğunun yüksekliğidir.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     return Scaffold(
