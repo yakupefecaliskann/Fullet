@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../features/harita/harita_dugmeleri.dart';
 import '../features/harita/harita_durumlari.dart';
+import '../features/harita/harita_isaretcileri.dart';
 import '../features/harita/harita_istasyonlari.dart';
 import '../features/harita/harita_filtreleri.dart';
 import '../features/harita/harita_kumeleme.dart';
@@ -29,8 +30,6 @@ import '../widgets/price_alert_dialog.dart';
 import '../services/price_alert_service.dart';
 import '../services/savings_service.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import '../utils/price_formatter.dart';
-import '../utils/marker_icon_factory.dart';
 import '../utils/distance_calculator.dart';
 import '../utils/brand_utils.dart';
 import '../widgets/top_search_bar.dart';
@@ -524,10 +523,18 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
       );
       for (final cluster in clusters) {
         // zoom < 11: tüm cluster'lar (tek istasyonlu dahil) cluster marker olarak göster
-        markerFutures.add(_clusterMarkerFor(
+        markerFutures.add(kumeIsaretcisi(
           cluster: cluster,
-          selectedFuel: selectedFuel,
-          zoom: zoom,
+          onTap: () {
+            _mapController?.animateCamera(
+              CameraUpdate.newCameraPosition(
+                CameraPosition(
+                  target: cluster.center,
+                  zoom: (zoom + 1.4).clamp(8.5, 15.5).toDouble(),
+                ),
+              ),
+            );
+          },
         ));
       }
     } else {
@@ -542,12 +549,17 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
       );
       final useCompactMarkers = zoom < 13;
       for (final station in visibleStations) {
-        markerFutures.add(_stationMarkerFor(
+        markerFutures.add(istasyonIsaretcisi(
           station: station,
           selectedFuel: selectedFuel,
           smartResult: smartResult,
           nearestStationId: nearestStationId,
           compact: useCompactMarkers,
+          focusMode: _focusMode,
+          selectedStationId: _visibleStation?.id,
+          onTap: () {
+            _selectStation(station);
+          },
         ));
       }
     }
@@ -556,85 +568,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     if (!mounted || buildId != _markerBuildSerial) return;
     _renderedZoomBucket = isaretciKovasi(zoom);
     _markersNotifier.value = markerList.toSet();
-  }
-
-  Future<Marker> _stationMarkerFor({
-    required Station station,
-    required String selectedFuel,
-    required SmartStationResult? smartResult,
-    required String? nearestStationId,
-    required bool compact,
-  }) async {
-    final latitude = station.latitude;
-    final longitude = station.longitude;
-    final priceNum = station.priceValueFor(selectedFuel);
-    final priceStr = station.priceTextFor(selectedFuel);
-    final priceStatus = station.priceStatusFor(selectedFuel);
-    final hasPrice = priceNum != null;
-    final stationId = station.id.isNotEmpty
-        ? station.id
-        : '${station.brand}-$latitude-$longitude';
-    // S2-2: taç, marker'ın gösterdiği fiyatın ta kendisiyle tutarlı olmalı —
-    // eskiden burada `trustedPriceValueFor` vardı ve marker bayat fiyatı
-    // gösterirken taç başka istasyona gidiyordu.
-    final isCheapest = priceNum != null &&
-        (_focusMode == MapFocusMode.cheapest ||
-            _focusMode == MapFocusMode.smart) &&
-        stationId == smartResult?.cheapestStationId;
-    final isMostLogical = priceNum != null &&
-        ((_focusMode == MapFocusMode.smart &&
-                stationId == smartResult?.mostLogicalStationId) ||
-            (_focusMode == MapFocusMode.nearest &&
-                stationId == nearestStationId));
-    final isSelected =
-        station.id.isNotEmpty && station.id == _visibleStation?.id;
-    final icon = await MarkerIconFactory.stationPrice(
-      brand: station.brand,
-      priceText: formatMarkerPrice(priceStr),
-      hasPrice: hasPrice,
-      priceStatus: priceStatus,
-      isCheapest: isCheapest,
-      isMostLogical: isMostLogical,
-      compact: compact,
-      isSelected: isSelected,
-      isLowPriority: station.isLowPriority,
-    );
-
-    return Marker(
-      markerId: MarkerId(stationId),
-      position: LatLng(latitude!, longitude!),
-      icon: icon,
-      alpha: hasPrice ? 1.0 : 0.5,
-      onTap: () {
-        _selectStation(station);
-      },
-    );
-  }
-
-  Future<Marker> _clusterMarkerFor({
-    required IstasyonKumesi cluster,
-    required String selectedFuel,
-    required double zoom,
-  }) async {
-    final icon = await MarkerIconFactory.cluster(
-      count: cluster.stations.length,
-    );
-
-    return Marker(
-      markerId: MarkerId('cluster:${cluster.id}'),
-      position: cluster.center,
-      icon: icon,
-      onTap: () {
-        _mapController?.animateCamera(
-          CameraUpdate.newCameraPosition(
-            CameraPosition(
-              target: cluster.center,
-              zoom: (zoom + 1.4).clamp(8.5, 15.5).toDouble(),
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override
