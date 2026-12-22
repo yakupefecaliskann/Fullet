@@ -52,6 +52,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Uygulama kapalıyken gelen Firebase bildirimi (lib/features/bildirimler):
+             tek renkli siluet ikon ve zam kanalı. Belirteç, kullanıcı bildirim
+             izni verip abone olana kadar üretilmez. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_fullet" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="zam_bildirimleri" />
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
         <meta-data 
             android:name="com.google.android.geo.API_KEY" 
             android:value="${MAPS_API_KEY}" />

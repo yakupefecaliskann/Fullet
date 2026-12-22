@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/yayin/yayin_modelleri.dart';
+import 'package:fullet_flutter/features/bildirimler/bildirim_konulari.dart';
+import 'package:fullet_flutter/providers/user_preferences_provider.dart';
+import 'package:fullet_flutter/utils/iller.dart';
 
 /// Üreticinin (scraper) gerçekten yazdığı dosyalar; içerikleri
 /// scraper/test_yayin_sozlesmesi.py ile üretilir ve orada denetlenir. Bu test
@@ -26,7 +29,7 @@ void main() {
     final ozet = YayinOzeti.fromJson(json);
     expect(ozet.zamAkisi, hasLength((json['zam_akisi']! as List).length));
     expect(ozet.beklentiler, hasLength((json['beklentiler']! as List).length));
-    expect(ozet.iller, hasLength(81));
+    expect(ozet.iller, iller);
     _alanlar(json['zam_akisi'], {
       'yakit', 'yon', 'fark', 'zaman', 'markalar', //
       'teyitli', 'supheli', 'supheli_neden',
@@ -63,6 +66,14 @@ void main() {
     expect((opet.enDusuk, opet.enYuksek), (87.81, 87.95));
     expect((po.fiyat, po.sonDegisim!.fark), (87.9, 2.1));
     expect(il.yakitlar['LPG']!.single.marka, 'Petrol Ofisi');
+  });
+
+  test('bildirim konuları ve kanal gönderenle aynı', () {
+    final json = _oku('konular.json');
+    expect(json['kanal'], zamKanali);
+    const yakitlar = UserPreferencesProvider.supportedFuels;
+    expect(json['il'], {for (final y in yakitlar) y: ilKonusu('ISTANBUL', y)});
+    expect(json['beklenti'], {for (final y in yakitlar) y: beklentiKonusu(y)});
   });
 
   test('bildirimler.json', () {

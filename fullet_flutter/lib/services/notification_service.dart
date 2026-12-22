@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
 
+import '../features/bildirimler/bildirim_konulari.dart';
 import 'analytics_service.dart';
 
 const _fuelReminderEnabledKey = 'fuel_reminder_enabled';
@@ -38,6 +39,58 @@ class NotificationService {
       const InitializationSettings(android: android),
       onDidReceiveNotificationResponse: _onNotificationTap,
     );
+    // Firebase bildirimi bu kanala düşer; kanal yoksa Android onu sessiz
+    // "Çeşitli" kanalında gösterir.
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(const AndroidNotificationChannel(
+          zamKanali,
+          _zamKanaliAdi,
+          description: _zamKanaliAciklamasi,
+          importance: Importance.high,
+        ));
+  }
+
+  static const _zamKanaliAdi = 'Zam ve indirim';
+  static const _zamKanaliAciklamasi =
+      'Seçtiğin il ve yakıtlardaki fiyat değişimleri';
+
+  /// Zam bildirimine dokunulunca çağrılır (bkz. gelen_bildirimler.dart).
+  static void Function()? zamBildirimineDokunuldu;
+
+  static const _zamYuku = 'zam_bildirimi';
+
+  /// Uygulama açıkken gelen Firebase bildirimini Android göstermez; aynı
+  /// kanalda ve etikette burada gösterilir.
+  static Future<void> zamBildirimiGoster({
+    required String baslik,
+    required String metin,
+    String? etiket,
+  }) =>
+      _plugin.show(
+        0,
+        baslik,
+        metin,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            zamKanali,
+            _zamKanaliAdi,
+            channelDescription: _zamKanaliAciklamasi,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: bildirimIkonu,
+            tag: etiket,
+          ),
+        ),
+        payload: _zamYuku,
+      );
+
+  /// Uygulama, kapalıyken dokunulan bir zam bildirimiyle mi açıldı?
+  static Future<bool> zamBildirimiyleAcildi() async {
+    final acilis = await _plugin.getNotificationAppLaunchDetails();
+    return (acilis?.didNotificationLaunchApp ?? false) &&
+        acilis?.notificationResponse?.payload == _zamYuku;
   }
 
   static void _onNotificationTap(NotificationResponse response) {
@@ -47,6 +100,7 @@ class NotificationService {
       );
       return;
     }
+    if (response.payload == _zamYuku) zamBildirimineDokunuldu?.call();
     AnalyticsService.logNotificationOpened(
       notificationId: response.id ?? 0,
       payload: response.payload ?? '',

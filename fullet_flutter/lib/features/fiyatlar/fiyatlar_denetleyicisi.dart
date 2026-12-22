@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/yayin/yayin_deposu.dart';
 import '../../data/yayin/yayin_modelleri.dart';
 import '../../utils/app_log.dart';
+import '../../utils/iller.dart';
 
 /// Fiyatlar ekranının verisi: seçili il, ilin fiyatları ve zam akışı.
 ///
@@ -57,7 +58,7 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
   bool get yenilenemedi => _yenilenemedi;
 
   /// Seçili ilin Türkçe yazılışı.
-  String? get ilAdi => _fiyatlar?.ad ?? _ozet?.iller[_il];
+  String? get ilAdi => iller[_il];
 
   /// Uygulama açılınca ve öne gelince: son yenileme eskiyse yeniler.
   Future<void> gerekirseYenile() async {

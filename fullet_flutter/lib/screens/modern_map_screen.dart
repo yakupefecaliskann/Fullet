@@ -35,7 +35,6 @@ import '../theme/ful_theme.dart';
 import '../services/notification_service.dart';
 import '../services/auth_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_version.dart';
 
 class ModernMapScreen extends StatefulWidget {
@@ -161,7 +160,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
 
   Future<void> _initData() async {
     await _getLocation();
-    unawaited(_requestNotificationsOnce());
     unawaited(NotificationService.ensureFuelReminderScheduled());
     unawaited(_loadNews());
     unawaited(_loadBrandAvailability());
@@ -227,19 +225,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     if (remoteFavorites.isNotEmpty && mounted) {
       await prefs.mergeRemoteFavorites(remoteFavorites);
     }
-  }
-
-  Future<void> _requestNotificationsOnce() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('notifications_initialized') == true) return;
-    // Bayrağı hemen set et — izin verilse de verilmese de bir daha sorma
-    await prefs.setBool('notifications_initialized', true);
-    try {
-      final granted = await NotificationService.requestPermission();
-      if (!granted) return;
-      await NotificationService.ensureFuelReminderScheduled();
-      await NotificationService.scheduleGarageReminder();
-    } catch (_) {}
   }
 
   Future<void> _loadNews() async {

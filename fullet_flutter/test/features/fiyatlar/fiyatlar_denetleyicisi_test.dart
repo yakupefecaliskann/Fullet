@@ -39,11 +39,10 @@ void main() {
     final d = await _kur(SahteSunucu(_yayin()).istemci);
     final gorulen = <(bool, bool)>[];
     d.addListener(() => gorulen.add((d.yenileniyor, d.fiyatlar != null)));
-    expect((d.ozet, d.fiyatlar, d.ilAdi), (null, null, null));
+    expect((d.ozet, d.fiyatlar, d.ilAdi), (null, null, 'İstanbul'));
 
     await d.gerekirseYenile();
     expect(gorulen, [(true, false), (false, true)]);
-    expect(d.ilAdi, 'İstanbul');
     expect(d.ozet, isNotNull);
     expect(d.yenilenemedi, isFalse);
   });

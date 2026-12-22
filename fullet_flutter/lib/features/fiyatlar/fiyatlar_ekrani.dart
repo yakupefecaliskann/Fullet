@@ -7,6 +7,9 @@ import '../../data/yayin/yayin_modelleri.dart';
 import '../../providers/user_preferences_provider.dart';
 import '../../theme/pano.dart';
 import '../../utils/turkce_bicim.dart';
+import '../bildirimler/bildirim_daveti.dart';
+import '../bildirimler/bildirim_denetleyicisi.dart';
+import '../bildirimler/bildirimler_ekrani.dart';
 import 'fiyatlar_denetleyicisi.dart';
 import 'il_fiyat_listesi.dart';
 import 'il_secici.dart';
@@ -65,10 +68,9 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
     super.dispose();
   }
 
-  Future<void> _ilSec(YayinOzeti ozet) async {
+  Future<void> _ilSec() async {
     final denetleyici = _denetleyici;
-    final il =
-        await ilSeciciyiAc(context, iller: ozet.iller, secili: denetleyici.il);
+    final il = await ilSeciciyiAc(context, secili: denetleyici.il);
     if (il != null) await denetleyici.ilSec(il);
   }
 
@@ -88,9 +90,18 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(PanoOlcu.kenar),
           children: [
-            _IlBasligi(
-              ad: veri.ilAdi,
-              ac: ozet == null ? null : () => _ilSec(ozet),
+            Row(
+              children: [
+                Expanded(child: _IlBasligi(ad: veri.ilAdi, ac: _ilSec)),
+                IconButton(
+                  tooltip: 'Bildirimler',
+                  icon: const Icon(Icons.notifications_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const BildirimlerEkrani()),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             YakitSecici(
@@ -108,10 +119,11 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
               const SizedBox(height: PanoOlcu.bosluk),
               const _IlFiyatiNotu(),
             ] else
-              _FiyatYok(
-                veri: veri,
-                ilSec: ozet == null ? null : () => _ilSec(ozet),
-              ),
+              _FiyatYok(veri: veri, ilSec: _ilSec),
+            if (context.watch<BildirimDenetleyicisi>().davetGoster) ...[
+              const SizedBox(height: 14),
+              const BildirimDaveti(),
+            ],
             if (ozet != null) ...[
               const SizedBox(height: 14),
               ZamAkisiKarti(ogeler: zamAkisiOgeleri(ozet)),
@@ -148,13 +160,13 @@ class _IlBasligi extends StatelessWidget {
   const _IlBasligi({required this.ad, required this.ac});
 
   final String? ad;
-  final VoidCallback? ac;
+  final VoidCallback ac;
 
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
         header: true,
-        hint: ac == null ? null : 'İli değiştir',
+        hint: 'İli değiştir',
         child: InkWell(
           onTap: ac,
           borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk),
@@ -167,7 +179,7 @@ class _IlBasligi extends StatelessWidget {
                       style: Theme.of(context).textTheme.headlineLarge),
                 ),
                 const SizedBox(width: 4),
-                if (ac != null) const Icon(Icons.expand_more),
+                const Icon(Icons.expand_more),
               ],
             ),
           ),
@@ -236,12 +248,11 @@ class _FiyatYok extends StatelessWidget {
   const _FiyatYok({required this.veri, required this.ilSec});
 
   final FiyatlarDenetleyicisi veri;
-  final VoidCallback? ilSec;
+  final VoidCallback ilSec;
 
   @override
   Widget build(BuildContext context) {
-    final ilSec = this.ilSec;
-    if (veri.il == null && ilSec != null) {
+    if (veri.il == null) {
       return _kart(
           context, 'Hangi ilin fiyatlarını göstereyim?', 'İl seç', ilSec);
     }

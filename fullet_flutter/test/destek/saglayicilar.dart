@@ -1,0 +1,56 @@
+import 'package:flutter/widgets.dart';
+import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
+import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart';
+import 'package:fullet_flutter/features/bildirimler/konu_aboneligi.dart';
+import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:fullet_flutter/providers/user_preferences_provider.dart';
+import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/yayin/sahte_sunucu.dart';
+import '../features/bildirimler/sahte_abonelik.dart';
+
+/// Telefonun bildirim izni; [sorulunca] izin penceresinin sonucu.
+class SahteIzin {
+  SahteIzin({this.verildi = true, this.sorulunca = true});
+
+  bool verildi;
+  final bool sorulunca;
+}
+
+/// Uygulamanın main.dart'ta kurduğu sağlayıcılar, sahte ağ ve bellekteki
+/// tercihlerle.
+Future<Widget> saglayicilarla(
+  Widget child, {
+  required http.Client istemci,
+  Map<String, Object> tercihler = const {},
+  DateTime Function() saat = DateTime.now,
+  KonuAboneligi? abonelik,
+  SahteIzin? izin,
+}) async {
+  SharedPreferences.setMockInitialValues(tercihler);
+  final prefs = await SharedPreferences.getInstance();
+  final depo = YayinDeposu(istemci: istemci, tercihler: prefs, kok: ornekKok);
+  final telefon = izin ?? SahteIzin();
+  return MultiProvider(
+    providers: [
+      Provider.value(value: depo),
+      ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
+      ChangeNotifierProvider(
+        create: (_) =>
+            FiyatlarDenetleyicisi(depo: depo, tercihler: prefs, saat: saat),
+      ),
+      ChangeNotifierProvider(
+        create: (context) => BildirimDenetleyicisi(
+          tercihler: prefs,
+          fiyatlar: context.read<FiyatlarDenetleyicisi>(),
+          abonelik: abonelik ?? SahteAbonelik(),
+          izinVarMi: () async => telefon.verildi,
+          izinSor: () async => telefon.verildi = telefon.sorulunca,
+        )..yenile(),
+      ),
+    ],
+    child: child,
+  );
+}

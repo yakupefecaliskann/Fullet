@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
-import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'package:fullet_flutter/features/kabuk/ana_kabuk.dart';
-import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:fullet_flutter/theme/pano.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
+import '../../destek/saglayicilar.dart';
 
 /// ModernMapScreen testte kurulamadığı için harita sekmesine konan widget;
 /// kaç kez kurulduğunu sayar.
@@ -47,22 +43,9 @@ Finder _cubukta(String etiket) => find.descendant(
     of: find.byType(NavigationBar), matching: find.text(etiket));
 
 Future<void> _pompala(WidgetTester tester, Widget kabuk) async {
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  await tester.pumpWidget(MultiProvider(
-    providers: [
-      ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
-      ChangeNotifierProvider(
-        create: (_) => FiyatlarDenetleyicisi(
-          depo: YayinDeposu(
-              istemci: SahteSunucu({'ozet.json': ornekOzet()}).istemci,
-              tercihler: prefs,
-              kok: ornekKok),
-          tercihler: prefs,
-        ),
-      ),
-    ],
-    child: MaterialApp(theme: PanoTema.acik(), home: kabuk),
+  await tester.pumpWidget(await saglayicilarla(
+    MaterialApp(theme: PanoTema.acik(), home: kabuk),
+    istemci: SahteSunucu({'ozet.json': ornekOzet()}).istemci,
   ));
   await tester.pumpAndSettle();
 }

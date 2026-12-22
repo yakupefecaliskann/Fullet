@@ -1,28 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/pano.dart';
+import '../../utils/iller.dart';
 import '../../utils/text_normalize.dart';
 import '../../utils/turkce_bicim.dart';
 
 /// İl listesini alt sayfada açar; seçilen ilin kimliğini döner, vazgeçilirse
-/// boş. [iller]: il kimliği → Türkçe yazılışı.
-Future<String?> ilSeciciyiAc(
-  BuildContext context, {
-  required Map<String, String> iller,
-  String? secili,
-}) =>
+/// boş.
+Future<String?> ilSeciciyiAc(BuildContext context, {String? secili}) =>
     showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => IlSecici(iller: iller, secili: secili),
+      builder: (_) => IlSecici(secili: secili),
     );
 
 class IlSecici extends StatefulWidget {
-  const IlSecici({super.key, required this.iller, this.secili});
+  const IlSecici({super.key, this.secili});
 
-  final Map<String, String> iller;
   final String? secili;
 
   @override
@@ -30,17 +26,20 @@ class IlSecici extends StatefulWidget {
 }
 
 class _IlSeciciState extends State<IlSecici> {
-  late final _sirali = widget.iller.entries.toList()
+  static final _sirali = iller.entries.toList()
     ..sort((a, b) => turkceKarsilastir(a.value, b.value));
   String _aranan = '';
 
   @override
   Widget build(BuildContext context) {
     final aranan = normalizeTurkish(_aranan);
+    // Seçili il en üstte: 81 satırın içinde aranmasın.
     final bulunan = [
       for (final il in _sirali)
-        if (normalizeTurkish(il.value).contains(aranan)) il,
-    ];
+        if (il.key == widget.secili) il,
+      for (final il in _sirali)
+        if (il.key != widget.secili) il,
+    ].where((il) => normalizeTurkish(il.value).contains(aranan)).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(

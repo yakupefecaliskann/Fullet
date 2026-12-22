@@ -2,18 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
-import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:fullet_flutter/features/bildirimler/bildirimler_ekrani.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_ekrani.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
+import '../../destek/saglayicilar.dart';
 
 final _simdi = DateTime.utc(2026, 12, 22, 5, 25);
 
@@ -31,32 +30,23 @@ Future<void> _kur(
   DateTime? simdi,
   ThemeData? tema,
   double yazi = 1,
+  SahteIzin? izin,
+  bool yerles = true,
 }) async {
-  SharedPreferences.setMockInitialValues(
-      {'defaultFuel': yakit, if (il != null) 'seciliIl': il});
-  final prefs = await SharedPreferences.getInstance();
-  await tester.pumpWidget(MultiProvider(
-    providers: [
-      ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
-      ChangeNotifierProvider(
-        create: (_) => FiyatlarDenetleyicisi(
-          depo: YayinDeposu(
-              istemci: istemci ?? SahteSunucu(_yayin()).istemci,
-              tercihler: prefs,
-              kok: ornekKok),
-          tercihler: prefs,
-          saat: () => simdi ?? _simdi,
-        ),
-      ),
-    ],
-    child: MaterialApp(
+  DateTime saat() => simdi ?? _simdi;
+  await tester.pumpWidget(await saglayicilarla(
+    MaterialApp(
       theme: tema ?? PanoTema.acik(),
       builder: (context, child) => MediaQuery.withClampedTextScaling(
           minScaleFactor: yazi, maxScaleFactor: yazi, child: child!),
-      home: Scaffold(body: FiyatlarEkrani(saat: () => simdi ?? _simdi)),
+      home: Scaffold(body: FiyatlarEkrani(saat: saat)),
     ),
+    istemci: istemci ?? SahteSunucu(_yayin()).istemci,
+    tercihler: {'defaultFuel': yakit, if (il != null) 'seciliIl': il},
+    saat: saat,
+    izin: izin,
   ));
-  await tester.pumpAndSettle();
+  await (yerles ? tester.pumpAndSettle() : tester.pump());
 }
 
 /// Text.rich dahil, metni [parca] içeren yazı.
@@ -163,29 +153,42 @@ void main() {
 
   testWidgets('okuma sürerken gösterge', (tester) async {
     final bekle = Completer<http.Response>();
-    SharedPreferences.setMockInitialValues({'seciliIl': 'ISTANBUL'});
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
-        ChangeNotifierProvider(
-          create: (_) => FiyatlarDenetleyicisi(
-            depo: YayinDeposu(
-                istemci: MockClient((_) => bekle.future),
-                tercihler: prefs,
-                kok: ornekKok),
-            tercihler: prefs,
-          ),
-        ),
-      ],
-      child: MaterialApp(
-          theme: PanoTema.acik(), home: const Scaffold(body: FiyatlarEkrani())),
-    ));
-    await tester.pump();
+    await _kur(tester, istemci: MockClient((_) => bekle.future), yerles: false);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     bekle.complete(http.Response('', 503));
     await tester.pumpAndSettle();
     expect(_iceren('Fiyatlar okunamadı'), findsOneWidget);
+  });
+
+  testWidgets('izin yokken bildirim daveti; kapatılınca gider', (tester) async {
+    await _kur(tester, izin: SahteIzin(verildi: false));
+    expect(find.text('Zam gelince haber verelim mi?'), findsOneWidget);
+    await tester.tap(find.text('Şimdi değil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zam gelince haber verelim mi?'), findsNothing);
+  });
+
+  testWidgets('davetten izin verilince davet gider', (tester) async {
+    await _kur(tester, izin: SahteIzin(verildi: false));
+    await tester.tap(find.text('Bildirimleri aç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zam gelince haber verelim mi?'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('Android izin penceresini göstermiyorsa ayarlara yönlendirir',
+      (tester) async {
+    await _kur(tester, izin: SahteIzin(verildi: false, sorulunca: false));
+    await tester.tap(find.text('Bildirimleri aç'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBarAction, 'Ayarlar'), findsOneWidget);
+  });
+
+  testWidgets('zil bildirim merkezini açar', (tester) async {
+    await _kur(tester);
+    await tester.tap(find.byTooltip('Bildirimler'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BildirimlerEkrani), findsOneWidget);
   });
 
   for (final (ad, tema) in [
@@ -196,7 +199,8 @@ void main() {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await _kur(tester, tema: tema(), yazi: 2);
+      await _kur(tester,
+          tema: tema(), yazi: 2, izin: SahteIzin(verildi: false));
       expect(tester.takeException(), isNull);
       await tester.fling(find.byType(ListView), const Offset(0, -3000), 3000);
       await tester.pumpAndSettle();

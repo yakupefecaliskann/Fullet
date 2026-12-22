@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,6 +16,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
 import 'data/yayin/yayin_deposu.dart';
+import 'features/bildirimler/bildirim_denetleyicisi.dart';
+import 'features/bildirimler/bildirimler_ekrani.dart';
+import 'features/bildirimler/gelen_bildirimler.dart';
+import 'features/bildirimler/konu_aboneligi.dart';
 import 'features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'features/kabuk/ana_kabuk.dart';
 import 'providers/tema_tercihi.dart';
@@ -110,16 +116,25 @@ Future<void> main() async {
   await NotificationService.initialize();
   final temaTercihi = await TemaTercihi.yukle();
   final tercihler = await SharedPreferences.getInstance();
+  final depo = YayinDeposu(istemci: http.Client(), tercihler: tercihler);
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
         ChangeNotifierProvider.value(value: temaTercihi),
+        Provider.value(value: depo),
         ChangeNotifierProvider(
-          create: (_) => FiyatlarDenetleyicisi(
-            depo: YayinDeposu(istemci: http.Client(), tercihler: tercihler),
+          create: (_) =>
+              FiyatlarDenetleyicisi(depo: depo, tercihler: tercihler),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => BildirimDenetleyicisi(
             tercihler: tercihler,
+            fiyatlar: context.read<FiyatlarDenetleyicisi>(),
+            abonelik: const FirebaseKonuAboneligi(),
+            izinVarMi: NotificationService.areNotificationsEnabled,
+            izinSor: NotificationService.requestPermission,
           ),
         ),
       ],
@@ -147,11 +162,39 @@ class FulletApp extends StatefulWidget {
 
 class _FulletAppState extends State<FulletApp> {
   late final Future<Widget> _initialScreen = _getInitialScreen();
+  final _gezgin = GlobalKey<NavigatorState>();
+  late final AppLifecycleListener _yasam;
+
+  @override
+  void initState() {
+    super.initState();
+    final bildirimler = context.read<BildirimDenetleyicisi>();
+    unawaited(bildirimler.yenile());
+    _yasam =
+        AppLifecycleListener(onShow: () => unawaited(bildirimler.yenile()));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => gelenBildirimleriDinle(
+        geldi: context.read<FiyatlarDenetleyicisi>().yenile,
+        dokunuldu: () => _gezgin.currentState?.push(
+            MaterialPageRoute<void>(builder: (_) => const BildirimlerEkrani())),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _yasam.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Fullet',
+      navigatorKey: _gezgin,
+      locale: const Locale('tr'),
+      supportedLocales: const [Locale('tr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: PanoTema.acik(),
       darkTheme: PanoTema.koyu(),

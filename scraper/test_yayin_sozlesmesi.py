@@ -30,7 +30,7 @@ def _an(saat_once: float) -> str:
 
 
 def ornekleri_uret() -> dict[str, dict]:
-    """{dosya adı: içerik}: özet, bir il ve bildirim akışı."""
+    """{dosya adı: içerik}: özet, bir il, bildirim akışı ve bildirim konularının adları."""
     istasyonlar, fiyatlar, gecmis = [], [], []
     for il in sorted(IL_ADLARI):
         for marka, eski, yeni in (("Opet", 85.71, 87.81), ("Petrol Ofisi", 85.80, 87.90)):
@@ -70,7 +70,11 @@ def ornekleri_uret() -> dict[str, dict]:
     onceki = {"surum": bildirim.SURUM, "guncelleme": _an(6), "bildirimler": []}
     akis, _ = bildirim.karar_ver(ozet, ozet["iller"], onceki, SIMDI, gonder=True)
     return {"ozet.json": dosyalar["ozet.json"], "istanbul.json": dosyalar["il/istanbul.json"],
-            "bildirimler.json": akis}
+            "bildirimler.json": akis, "konular.json": {
+                "kanal": bildirim.KANAL,
+                "il": {yakit: bildirim.il_konusu("ISTANBUL", yakit) for yakit in bildirim.YAKITLAR},
+                "beklenti": {yakit: bildirim.beklenti_konusu(yakit) for yakit in bildirim.YAKITLAR},
+            }}
 
 
 def _metin(icerik: dict) -> str:
