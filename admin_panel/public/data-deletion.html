@@ -84,29 +84,34 @@
     <main>
       <article>
         <h1>Fullet Veri Silme Talebi</h1>
-        <p class="meta">Son güncelleme: 24 Kasım 2026</p>
+        <p class="meta">Son güncelleme: 22 Aralık 2026</p>
 
         <p>
           Fullet mobil uygulaması, yakındaki istasyonları göstermek için konum izni
           kullanabilir, uygulama sağlığını ölçmek için anonim kurulum kimliğiyle
           heartbeat kaydı tutabilir ve uygulamayı geliştirmek için Firebase Analytics
-          ve Crashlytics hizmetlerini kullanır. Kullanıcı Google ile giriş yapmayı
+          ve Crashlytics hizmetlerini kullanır. Bildirimleri açarsanız Firebase Cloud
+          Messaging bir bildirim kimliği üretir. 1.1.0 sürümünde hesap yoktur; 1.0.7
+          ve öncesinde kullanıcı Google ile giriş yapmayı
           seçerse adı, e-posta adresi, profil fotoğrafı bağlantısı, eşitlenen
           favorileri ve kurduğu fiyat alarmları saklanır.
         </p>
 
         <h2>Cihazdaki Verileri Silme</h2>
         <p>
-          Favori istasyonlar, son seçimler ve benzeri yerel tercihler cihazda
-          tutulabilir. Bu verileri silmek için Android ayarlarından Fullet uygulama
-          verilerini temizleyebilir veya uygulamayı kaldırabilirsiniz.
+          Favori istasyonlar, son seçimler, Defter'deki dolumlar ve bildirim kimliği
+          cihazda tutulabilir. Tek bir dolumu Defter'de açıp silebilirsiniz. Bütün
+          verileri silmek için Android ayarlarından Fullet uygulama
+          verilerini temizleyebilir veya uygulamayı kaldırabilirsiniz. Defter'i
+          saklamak istiyorsanız önce dışa aktarın.
         </p>
 
         <h2>Google ile Giriş Yaptıysanız: Hesap ve Verilerinizi Silme</h2>
         <p>
-          <strong>Uygulama içinden:</strong> Ayarlar → Hesap → "Verilerimi sil".
-          Bu işlem hesabınızı, eşitlenen favorilerinizi ve fiyat alarmlarınızı
-          hemen ve kalıcı olarak siler (uygulama sürüm 1.0.6 ve sonrası).
+          <strong>Uygulama içinden (yalnızca 1.0.6 ve 1.0.7):</strong> Ayarlar →
+          Hesap → "Verilerimi sil". Bu işlem hesabınızı, eşitlenen favorilerinizi ve
+          fiyat alarmlarınızı hemen ve kalıcı olarak siler. 1.1.0'a geçtiyseniz
+          aşağıdaki e-posta yolunu kullanın.
         </p>
         <p>
           <strong>E-postayla:</strong>

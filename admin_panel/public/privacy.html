@@ -84,15 +84,19 @@
     <main>
       <article>
         <h1>Fullet Gizlilik Politikası</h1>
-        <p class="meta">Son güncelleme: 24 Kasım 2026</p>
+        <p class="meta">Son güncelleme: 22 Aralık 2026</p>
 
         <p>
           Fullet, Türkiye'deki akaryakıt istasyonlarını, yakıt fiyatlarını ve
           akaryakıt piyasasına ilişkin haberleri kullanıcıya gösteren bir mobil
           uygulamadır. Uygulama reklam göstermez ve üçüncü taraf reklam SDK'sı
           kullanmaz. Uygulamayı geliştirmek ve kararlılığını izlemek için Google
-          Firebase (Analytics ve Crashlytics) hizmetlerini kullanır. Google ile
-          giriş özelliği isteğe bağlıdır.
+          Firebase (Analytics ve Crashlytics), isteğe bağlı bildirimler için
+          Firebase Cloud Messaging hizmetlerini kullanır. Hesap gerektirmez.
+        </p>
+        <p>
+          Bu sayfa 1.1.0 sürümünü anlatır. Önceki sürümlerde farklı olan noktalar
+          "1.0.7 ve öncesi" diye belirtilir.
         </p>
 
         <h2>Toplanan ve Kullanılan Veriler</h2>
@@ -100,23 +104,38 @@
           <li>
             <strong>Konum verisi (yaklaşık ve hassas):</strong> Yakındaki
             istasyonları bulmak, mesafe hesaplamak, haritayı kullanıcının çevresine
-            taşımak ve yol tarifi akışını başlatmak için kullanılır. Konum
+            taşımak, ilinizi önermek ve yol tarifi akışını başlatmak için
+            kullanılır. İlinizi konum izni vermeden listeden de seçebilirsiniz. Konum
             koordinatı yalnızca yakındaki istasyonları getirmek için backend
             sorgusunda anlık olarak kullanılır; Fullet konum geçmişi listesi tutmaz.
             Hassas konum, isteğe bağlı sürüş modunda yakındaki istasyonu yol
             boyunca güncel tutmak için kullanılır.
           </li>
           <li>
-            <strong>Cihazda saklanan tercihler:</strong> Yakıt tipi, araç tüketimi,
-            depo hacmi, favori istasyonlar ve son bakılan istasyonlar uygulama
-            deneyimini kişiselleştirmek için cihazda yerel olarak saklanır.
+            <strong>Bildirimler (isteğe bağlı):</strong> Zam ve indirim
+            bildirimlerini açarsanız Google'ın Firebase Cloud Messaging hizmeti
+            telefonunuzdaki uygulama kurulumu için bir bildirim kimliği üretir ve
+            bu kurulumu seçtiğiniz ilin ve yakıtın duyuru konularına abone eder.
+            Bildirimleri açmadıysanız bu kimlik üretilmez. Fullet bildirim
+            kimliğini kendi veritabanına kaydetmez; bildirimler kişiye değil,
+            konuya gönderilir.
+          </li>
+          <li>
+            <strong>Cihazda saklanan veriler:</strong> Yakıt tipi, seçili il,
+            bildirim seçimleri, favori ve son bakılan istasyonlar ile Defter'e
+            yazdığınız dolumlar (tarih, litre, tutar, marka, kilometre) telefonda
+            saklanır; Fullet'e gönderilmez. Defter'i dışa aktarırsanız dosya sizin
+            seçtiğiniz yere kaydedilir. Android yedeklemesi açıksa bu veriler
+            Google hesabınızdaki cihaz yedeğine girebilir.
           </li>
           <li>
             <strong>Kullanım ve etkileşim verisi (Firebase Analytics):</strong>
             Uygulamayı geliştirmek için hangi ekranların ve özelliklerin
             kullanıldığını ölçeriz. Örnek olaylar: uygulama açılışı, istasyon
-            görüntüleme, yakıt tipi değişimi, yön tarifi talebi, favori ekleme ve
-            uygulama içi arama sorguları. Bu veriler Google Firebase'e iletilir.
+            görüntüleme, yakıt tipi değişimi, yön tarifi talebi, favori ekleme,
+            arama yapılması ve bildirime dokunulması. Aradığınız metin iletilmez
+            (1.0.7 ve öncesi iletir). Reklam kimliği kullanılmaz. Bu veriler Google
+            Firebase'e iletilir.
           </li>
           <li>
             <strong>Çökme ve tanılama verisi (Firebase Crashlytics):</strong>
@@ -125,13 +144,15 @@
             gönderilir.
           </li>
           <li>
-            <strong>Google ile giriş (isteğe bağlı):</strong> Kullanıcı Google
+            <strong>Google ile giriş (yalnızca 1.0.7 ve öncesi, isteğe
+            bağlı):</strong> 1.1.0'da hesap yoktur. Eski sürümlerde kullanıcı Google
             hesabıyla giriş yapmayı seçerse, favorilerini cihazlar arasında
             eşitlemek için adı, e-posta adresi ve profil fotoğrafı bağlantısı
             Supabase'de saklanır. Giriş yapılmazsa bu veriler toplanmaz.
           </li>
           <li>
-            <strong>Fiyat alarmları (isteğe bağlı, giriş gerektirir):</strong>
+            <strong>Fiyat alarmları (yalnızca 1.0.7 ve öncesi, giriş
+            gerektirir):</strong>
             Kurduğunuz alarmın istasyonu, yakıt tipi ve eşik fiyatı hesabınıza bağlı
             olarak Supabase'de saklanır. Alarm, uygulamayı açtığınızda cihazınızda
             kontrol edilir ve yerel bildirimle haber verilir.
@@ -143,8 +164,10 @@
             veya e-posta içermez.
           </li>
           <li>
-            <strong>İçerik verisi:</strong> İstasyon, fiyat ve haber verileri
-            Supabase üzerinden okunur. Fiyatlar resmi veya doğrudan marka
+            <strong>İçerik verisi:</strong> İstasyonlar Supabase'den, il fiyatları
+            ve zam akışı GitHub Pages'teki açık veri dosyalarından okunur. Bu
+            sunucular her internet isteğinde olduğu gibi IP adresinizi görür.
+            Fiyatlar resmi veya doğrudan marka
             kaynaklarından alınan ham verilere dayanır.
           </li>
         </ul>
@@ -152,16 +175,20 @@
         <h2>Veri Paylaşımı</h2>
         <p>
           Fullet kişisel verileri reklam veya pazarlama amacıyla satmaz ya da
-          paylaşmaz. Analytics ve Crashlytics verileri, hizmet sağlayıcı sıfatıyla
-          Google Firebase altyapısında işlenir. Google ile giriş, Google'ın kimlik
-          doğrulama hizmetini kullanır. Yol tarifi istendiğinde Google Maps, haber
-          bağlantısına dokunulduğunda dış tarayıcı veya haber sitesi açılabilir.
+          paylaşmaz. Analytics, Crashlytics ve Cloud Messaging verileri, hizmet
+          sağlayıcı sıfatıyla Google Firebase altyapısında işlenir. Yol tarifi
+          istendiğinde Google Maps açılır. 1.0.7 ve öncesinde Google ile giriş
+          Google'ın kimlik doğrulama hizmetini kullanır, haber bağlantıları dış
+          tarayıcıda açılır.
         </p>
 
         <h2>Saklama ve Silme</h2>
         <p>
           Cihazda saklanan tercihler için, cihaz ayarlarından uygulama verilerini
-          temizleyerek veya uygulamayı kaldırarak silme yapabilirsiniz. Google ile
+          temizleyerek veya uygulamayı kaldırarak silme yapabilirsiniz.
+          Bildirimleri kapattığınızda konu abonelikleri kaldırılır; bildirim kimliği,
+          uygulama kaldırılana ya da verileri silinene kadar telefonda kalabilir.
+          1.0.7 ve öncesinde Google ile
           giriş yaptıysanız hesap verilerinizin (ad, e-posta, profil bağlantısı,
           eşitlenen favoriler ve fiyat alarmları) silinmesini talep edebilirsiniz; analiz verilerinin
           silinmesini de isteyebilirsiniz. Ayrıntılar için
