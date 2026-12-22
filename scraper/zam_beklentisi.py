@@ -45,7 +45,7 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
   ilk_haber, son_haber ve kaynak sayısı değişir, kümeler birleşip bölünebilir.
   Bildirim (yakit, yon) anahtarıyla ve koşular arası kalıcı bir gönderim
   kaydıyla (GERCEKLESME_SURESI kadar soğuma) bir kez gönderilmeli; ilk_haber
-  kimlik olarak kullanılmamalı.
+  kimlik olarak kullanılmamalı. bildirim.py böyle yapar (_beklenen_kaydi).
 - bildirime_uygun yeni haberle yanlıştan doğruya, karşı kaynak gelince
   doğrudan yanlışa dönebilir. Gönderilmiş bildirim geri çekilmez; yalnızca
   sonucu (gerçekleşti / yansımadı) ayrıca bildirilir.

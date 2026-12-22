@@ -1,0 +1,218 @@
+import {
+  afterEach, describe, expect, it, vi,
+} from 'vitest';
+
+import {
+  BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, MARKALAR,
+} from '../src/ozet.js';
+import {
+  CEVRIMDISI, SATIR_TAVANI, adminMi, birlestir, durumuYukle, okumaHatasiMetni, yetkiBosluguYakala,
+} from '../src/veri.js';
+
+const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
+
+// supabase-js'in zincirleme sorgu kurucusunun sahtesi. Her sorgu `await`
+// edildiğinde `yanit(tablo, cagrilar)` çağrılır ve { data, error, count } döner.
+function sahteIstemci(yanit) {
+  const cagrilar = [];
+  const kurucu = (tablo) => {
+    const zincir = [];
+    const nesne = {
+      then(coz, red) {
+        cagrilar.push({ tablo, zincir });
+        return Promise.resolve().then(() => yanit(tablo, zincir)).then(coz, red);
+      },
+    };
+    for (const ad of ['select', 'eq', 'in', 'not', 'order', 'limit', 'gte', 'or', 'filter', 'abortSignal']) {
+      nesne[ad] = (...argumanlar) => {
+        zincir.push([ad, ...argumanlar]);
+        return nesne;
+      };
+    }
+    return nesne;
+  };
+  return {
+    cagrilar,
+    from: kurucu,
+    rpc: (ad) => kurucu(`rpc:${ad}`),
+  };
+}
+
+const sec = (zincir, ad) => zincir.find(([a]) => a === ad);
+
+function saglikliYanit(tablo, zincir) {
+  if (tablo === 'bot_runs') {
+    const bot = sec(zincir, 'eq')[2];
+    return { data: [{ id: bot, bot_name: bot, status: 'success', started_at: new Date(SIMDI - 36e5).toISOString() }], error: null };
+  }
+  if (tablo === 'system_alerts') return { data: [], error: null };
+  if (tablo === 'haberler') {
+    return sec(zincir, 'select')[2]?.head
+      ? { count: 5, error: null }
+      : { data: [{ tarih: new Date(SIMDI).toISOString() }], error: null };
+  }
+  if (tablo === 'app_heartbeats') {
+    return sec(zincir, 'select')[2]?.head ? { count: 3, error: null } : { data: [{ app_version: '1.0.7' }], error: null };
+  }
+  if (tablo === 'istasyonlar') return { count: 100, error: null };
+  if (tablo === 'fiyatlar') {
+    return sec(zincir, 'select')[2]?.head
+      ? { count: 90, error: null }
+      : { data: [{ son_dogrulama: new Date(SIMDI).toISOString() }], error: null };
+  }
+  throw new Error(`beklenmeyen tablo ${tablo}`);
+}
+
+describe('durumuYukle', () => {
+  it('her bölüm dolu; her bot ayrı sorgu; her sorgu zaman aşımına bağlı', async () => {
+    const istemci = sahteIstemci(saglikliYanit);
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(sonuc.hatalar).toEqual([]);
+    expect(Object.keys(sonuc.veri).sort()).toEqual([...BOLUMLER].sort());
+    expect(sonuc.veri.kosular).toHaveLength(FIYAT_BOTLARI.length + DIGER_BOTLAR.length);
+    expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
+    expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
+    expect(sonuc.veri.kullanim.kesildi).toBe(false);
+    expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
+    // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
+    const limitler = Object.fromEntries(istemci.cagrilar.filter((c) => c.tablo === 'bot_runs')
+      .map(({ zincir }) => [sec(zincir, 'eq')[2], sec(zincir, 'limit')[1]]));
+    expect(limitler).toEqual(Object.fromEntries([
+      ...FIYAT_BOTLARI.map((bot) => [bot, GECMIS_KOSU_SAYISI]),
+      ...DIGER_BOTLAR.map((bot) => [bot, 1]),
+    ]));
+  });
+
+  it('bir bölümün hatası yalnızca o bölümü okunamadı yapar', async () => {
+    const istemci = sahteIstemci((tablo, zincir) => (tablo === 'system_alerts'
+      ? { data: null, error: new Error('permission denied') }
+      : saglikliYanit(tablo, zincir)));
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(sonuc.hatalar).toEqual([{ bolum: 'alarmlar', mesaj: 'Veritabanı bu okumaya izin vermedi.' }]);
+    expect(sonuc.veri.alarmlar).toBeUndefined();
+    expect(sonuc.veri.kosular.length).toBeGreaterThan(0);
+    expect(sonuc.veri.markalar).toBeDefined();
+  });
+
+  it('sayım hatası da yutulmaz (head sorgusu)', async () => {
+    const istemci = sahteIstemci((tablo, zincir) => (tablo === 'istasyonlar'
+      ? { count: null, error: new Error('timeout') }
+      : saglikliYanit(tablo, zincir)));
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(sonuc.hatalar.map((h) => h.bolum)).toEqual(['markalar']);
+  });
+
+  it('doğrulama izi yoksa son_guncelleme kullanılır (ops_report gibi)', async () => {
+    const guncelleme = new Date(SIMDI - 5 * 36e5).toISOString();
+    const istemci = sahteIstemci((tablo, zincir) => {
+      if (tablo === 'fiyatlar' && !sec(zincir, 'select')[2]?.head) {
+        return sec(zincir, 'order')[1] === 'son_dogrulama'
+          ? { data: [], error: null }
+          : { data: [{ son_guncelleme: guncelleme }], error: null };
+      }
+      return saglikliYanit(tablo, zincir);
+    });
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(sonuc.veri.markalar.Opet.sonDogrulama).toBe(guncelleme);
+  });
+
+  it('sürüm satırları tavana takılırsa kesildi işaretlenir', async () => {
+    const istemci = sahteIstemci((tablo, zincir) => (tablo === 'app_heartbeats' && !sec(zincir, 'select')[2]?.head
+      ? { data: Array.from({ length: SATIR_TAVANI }, () => ({ app_version: '1.0.7' })), error: null }
+      : saglikliYanit(tablo, zincir)));
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(sonuc.veri.kullanim.kesildi).toBe(true);
+  });
+});
+
+describe('çevrimdışı', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('cihaz çevrimdışıysa hiç istek atılmaz, her bölüm okunamadı', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const istemci = sahteIstemci(saglikliYanit);
+    const sonuc = await durumuYukle(istemci, SIMDI);
+    expect(istemci.cagrilar).toEqual([]);
+    expect(sonuc).toEqual({ veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: SIMDI });
+  });
+
+  it('çevrimiçiyse okur', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const sonuc = await durumuYukle(sahteIstemci(saglikliYanit), SIMDI);
+    expect(sonuc.hatalar).toEqual([]);
+  });
+});
+
+describe('okumaHatasiMetni', () => {
+  it('bilinen hatalar Türkçe, bilinmeyen olduğu gibi', () => {
+    expect(okumaHatasiMetni('canceling statement due to statement timeout')).toBe('Veritabanı sorgusu zaman aşımına uğradı.');
+    expect(okumaHatasiMetni('signal timed out')).toBe('Okuma 20 sn içinde bitmedi.');
+    expect(okumaHatasiMetni('The operation was aborted due to timeout')).toBe('Okuma 20 sn içinde bitmedi.');
+    expect(okumaHatasiMetni('upstream request timeout')).toBe('upstream request timeout');
+    expect(okumaHatasiMetni('TypeError: Failed to fetch')).toBe('Bağlantı kurulamadı.');
+    expect(okumaHatasiMetni('NetworkError when attempting to fetch resource.')).toBe('Bağlantı kurulamadı.');
+    expect(okumaHatasiMetni('JWT expired')).toBe('Oturumun süresi doldu; yeniden giriş yap.');
+    expect(okumaHatasiMetni('permission denied for table bot_runs')).toBe('Veritabanı bu okumaya izin vermedi.');
+    expect(okumaHatasiMetni('relation does not exist')).toBe('relation does not exist');
+  });
+});
+
+describe('yetkiBosluguYakala', () => {
+  it('hiç koşu kaydı yoksa yöneticiye açık bölümler okunamadı sayılır', () => {
+    const { veri, hatalar } = yetkiBosluguYakala(
+      { kosular: [], alarmlar: [], kullanim: { sayim: {} }, markalar: {}, haber: {} },
+      [],
+    );
+    expect(Object.keys(veri).sort()).toEqual(['haber', 'markalar']);
+    expect(hatalar.map((h) => h.bolum)).toEqual(['kosular', 'alarmlar', 'kullanim']);
+  });
+
+  it('koşu kaydı varsa ya da koşular zaten okunamadıysa dokunmaz', () => {
+    const dolu = { kosular: [{ id: 1 }], alarmlar: [] };
+    expect(yetkiBosluguYakala(dolu, [])).toEqual({ veri: dolu, hatalar: [] });
+    const hata = [{ bolum: 'kosular', mesaj: 'x' }];
+    expect(yetkiBosluguYakala({ alarmlar: [] }, hata)).toEqual({ veri: { alarmlar: [] }, hatalar: hata });
+  });
+});
+
+describe('birlestir', () => {
+  const ilk = birlestir(null, { veri: { kosular: [1], alarmlar: [2] }, hatalar: [], okunma: 100 });
+
+  it('ilk okuma olduğu gibi; her bölümün okunma anı tutulur', () => {
+    expect(ilk).toEqual({ veri: { kosular: [1], alarmlar: [2] }, hatalar: [], okunmalar: { kosular: 100, alarmlar: 100 }, okunma: 100 });
+  });
+
+  it('okunamayan bölümün önceki verisi okunduğu anla korunur', () => {
+    const sonraki = birlestir(ilk, {
+      veri: { kosular: [3] }, hatalar: [{ bolum: 'alarmlar', mesaj: 'x' }, { bolum: 'markalar', mesaj: 'y' }], okunma: 200,
+    });
+    expect(sonraki.veri).toEqual({ kosular: [3], alarmlar: [2] });
+    expect(sonraki.hatalar).toEqual([{ bolum: 'alarmlar', mesaj: 'x', eski: 100 }, { bolum: 'markalar', mesaj: 'y' }]);
+    expect(sonraki.okunmalar).toEqual({ kosular: 200, alarmlar: 100 });
+    expect(sonraki.okunma).toBe(200);
+  });
+
+  it('hiçbir şey okunamadıysa okunma anı ilerlemez', () => {
+    const hatalar = BOLUMLER.map((bolum) => ({ bolum, mesaj: 'Failed to fetch' }));
+    const sonraki = birlestir(ilk, { veri: {}, hatalar, okunma: 300 });
+    expect(sonraki.okunma).toBe(100);
+    expect(sonraki.veri).toEqual(ilk.veri);
+    expect(birlestir(null, { veri: {}, hatalar, okunma: 300 }).okunma).toBeNull();
+  });
+});
+
+describe('adminMi', () => {
+  it('veritabanındaki is_fullet_admin sonucunu verir, hatayı yutmaz', async () => {
+    expect(await adminMi(sahteIstemci(() => ({ data: true, error: null })))).toBe(true);
+    expect(await adminMi(sahteIstemci(() => ({ data: false, error: null })))).toBe(false);
+    await expect(adminMi(sahteIstemci(() => ({ data: null, error: new Error('JWT expired') })))).rejects.toThrow('JWT expired');
+  });
+
+  it('asılı kalamaz: zaman aşımına bağlı', async () => {
+    const istemci = sahteIstemci(() => ({ data: true, error: null }));
+    await adminMi(istemci);
+    const [{ tablo, zincir }] = istemci.cagrilar;
+    expect(tablo).toBe('rpc:is_fullet_admin');
+    expect(sec(zincir, 'abortSignal')[1]).toBeInstanceOf(AbortSignal);
+  });
+});

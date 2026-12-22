@@ -604,27 +604,29 @@ def _pozitif_gun(deger: str) -> int:
     return gun
 
 
-def main(argv: list[str] | None = None, istemci=None) -> int:
-    parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti (salt okuma).")
+def gun_argumani(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--gun", type=_pozitif_gun, default=14,
                         help="fiyat_gecmisi ve haberlerden kaç gün geriye bakılsın (en az 1). "
                              f"Beklentiler pencerenin ilk {BEKLENTI_KUME_ARALIGI / timedelta(hours=1):.0f} "
                              f"saatini atlar; en az {ONERILEN_MIN_GUN} gün önerilir.")
-    parser.add_argument("--cikti", required=True, help="özetin yazılacağı yerel JSON dosyası")
-    args = parser.parse_args(argv)
 
-    if args.gun < ONERILEN_MIN_GUN:
-        print(f"[WARN] --gun {args.gun}: beklenti akışı {ONERILEN_MIN_GUN} günden kısa pencerede "
+
+def ozet_oku(istemci, gun: int) -> dict[str, Any] | None:
+    """Veritabanından salt okuyup özeti kurar; okuma boş gelirse None (nedeni basılır).
+
+    `istemci` None ise komut satırındaki gibi config.supabase kullanılır.
+    """
+    if gun < ONERILEN_MIN_GUN:
+        print(f"[WARN] --gun {gun}: beklenti akışı {ONERILEN_MIN_GUN} günden kısa pencerede "
               "beklentilerin bir kısmını göstermez.")
-
     if istemci is None:
         import config  # yalnızca komut satırında; testler kendi istemcisini verir
         istemci = config.supabase
     if istemci is None:
         print("[FAIL] Supabase istemcisi yok (SUPABASE_URL ve anahtar gerekli).")
-        return 1
+        return None
     simdi = datetime.now(timezone.utc)
-    pencere = simdi - timedelta(days=args.gun)
+    pencere = simdi - timedelta(days=gun)
     baslangic = iso_utc(pencere)
     gecmis = _hepsini_oku(istemci, "fiyat_gecmisi",
                           "istasyon_id,yakit_tipi,eski_fiyat,yeni_fiyat,degisim_tarihi",
@@ -635,17 +637,29 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
     if not fiyatlar or not istasyonlar:
         print(f"[FAIL] Okuma boş geldi (fiyatlar {len(fiyatlar)}, istasyonlar {len(istasyonlar)}); "
               "özet yazılmadı.")
-        return 1
+        return None
     if not gecmis:
-        print(f"[WARN] Son {args.gun} günde hiç fiyat değişimi yok; zam akışı boş olacak.")
+        print(f"[WARN] Son {gun} günde hiç fiyat değişimi yok; zam akışı boş olacak.")
     ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler, pencere)
+    print(f"[OK] {len(gecmis)} değişim, {len(ozet['zam_akisi'])} piyasa olayı, "
+          f"{len(haberler)} haber, {len(ozet['beklentiler'])} beklenti, {len(ozet['iller'])} il")
+    return ozet
+
+
+def main(argv: list[str] | None = None, istemci=None) -> int:
+    parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti (salt okuma).")
+    gun_argumani(parser)
+    parser.add_argument("--cikti", required=True, help="özetin yazılacağı yerel JSON dosyası")
+    args = parser.parse_args(argv)
+
+    ozet = ozet_oku(istemci, args.gun)
+    if ozet is None:
+        return 1
     gecici = f"{args.cikti}.tmp"
     with open(gecici, "w", encoding="utf-8") as dosya:
         json.dump(ozet, dosya, ensure_ascii=False, separators=(",", ":"))
     os.replace(gecici, args.cikti)
-    print(f"[OK] {len(gecmis)} değişim, {len(ozet['zam_akisi'])} piyasa olayı, "
-          f"{len(haberler)} haber, {len(ozet['beklentiler'])} beklenti, "
-          f"{len(ozet['iller'])} il → {args.cikti}")
+    print(f"[OK] → {args.cikti}")
     return 0
 
 

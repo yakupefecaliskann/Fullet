@@ -1,4 +1,21 @@
-name: Fullet Admin Panel
+name: Fullet Pages
+
+# Tek Pages sitesi (https://yakupefecaliskann.github.io/Fullet/): durum
+# uygulaması (admin_panel), yasal sayfalar (privacy.html: Play gizlilik
+# politikası adresi) ve uygulamanın okuduğu durağan veri (/veri/v1, B8).
+#
+# İki yoldan yayınlanır:
+# - otopilot her fiyat ve haber koşusunun sonunda bu iş akışını çağırır
+#   (`yayin_artifact` ile): yeni veri yayınlanır, önbelleğe kaydedilir, kayıt
+#   doğrulanınca bildirimler ayrı işte gönderilir. Yayın ya da kayıt düşerse
+#   hiçbir şey gitmez ve sonraki koşu aynı kararı yeniden verir.
+# - admin_panel değişince (push) ya da elle: veri son yayından taşınır, yani
+#   uygulamanın yayını veriyi silmez.
+# Son yayının verisi Actions önbelleğinde (`yayin-v1-s1-<koşu>-<deneme>`; s1:
+# bildirim.py SURUM) tutulur. otopilot'un bildirim kararı "önceki bildirimleri"
+# de oradan okur. Canlı siteden okunmaz: Pages CDN'i 10 dk önbelleğe alır ve
+# sorgu dizesini yok sayar (22 Aralık 2026 ölçümü).
+# Ayrıntı ve kurtarma: docs/BACKEND_RUNBOOK.md, B8.
 
 on:
   push:
@@ -8,22 +25,46 @@ on:
       - admin_panel/**
       - .github/workflows/admin-panel-pages.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      yayin_artifact:
+        description: "Aynı koşudaki yayın verisi artifact'ının adı (v1/ ve gonderilecek.json)"
+        type: string
+        required: true
+    # otopilot.yml `pages` işi her zorunlu sırrı açıkça geçirmeli; geçirmezse
+    # otopilot HİÇ başlamaz (test_bildirim denetler).
+    secrets:
+      SUPABASE_URL:
+        required: true
+      SUPABASE_ANON_KEY:
+        required: true
+      # Yalnızca gonder işine girer; yoksa otopilot kararları gönderimsiz yazar.
+      FIREBASE_SERVICE_ACCOUNT:
+        required: false
 
+# otopilot.yml `pages` işinin izinlerini aşmamalı; aşarsa otopilot HİÇ
+# başlamaz: botlar, sağlık kontrolü ve alarm da koşmaz (test_bildirim denetler).
+# Bu dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: fullet-admin-panel
-  cancel-in-progress: true
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Bütün yayınlar tek sırada (otopilot'unki ve push'unki): biri öbürünün
+    # verisini ezmesin. Sırada bekleyen daha yenisiyle değişir; otopilot'un
+    # düşen yayınının kararını sonraki koşu yeniden verir.
+    concurrency:
+      group: fullet-pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      adet: ${{ steps.kayit_denetimi.outputs.adet }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -39,6 +80,14 @@ jobs:
         working-directory: ./admin_panel
         run: npm ci
 
+      # Veri yayınında testler koşmaz: PR ve push'ta (tests.yml ve bu iş akışı)
+      # zaten koştular; uyum testindeki bir kırık fiyat verisini ve
+      # bildirimleri durdurmasın.
+      - name: Run unit tests
+        if: ${{ !inputs.yayin_artifact }}
+        working-directory: ./admin_panel
+        run: npm test
+
       - name: Build admin panel
         working-directory: ./admin_panel
         env:
@@ -46,6 +95,69 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: npm run build
+
+      - name: Download new published data
+        if: ${{ inputs.yayin_artifact }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.yayin_artifact }}
+          path: yeni-yayin
+
+      # Her iki yolda: push yayını veriyi buradan taşır, veri yayını bununla
+      # kendi verisinin canlıdakinden yeni olduğunu denetler.
+      - name: Restore last published data
+        id: onceki
+        uses: actions/cache/restore@v6
+        with:
+          path: yayin-son
+          # Tam eşleşme hiç olmaz; restore-keys en yeni kaydı getirir.
+          key: yayin-v1-s1-${{ github.run_id }}
+          restore-keys: yayin-v1-s1-
+
+      - name: Add data to site
+        shell: bash
+        env:
+          YENI: ${{ inputs.yayin_artifact }}
+          ONCEKI: ${{ steps.onceki.outputs.cache-matched-key }}
+          CANLI_OZET: https://yakupefecaliskann.github.io/Fullet/veri/v1/ozet.json
+        run: |
+          set -euo pipefail
+          if [ -n "$YENI" ]; then
+            KAYNAK=yeni-yayin/v1
+            # Eski bir koşunun Pages işi yeniden çalıştırılırsa eski veri canlıya
+            # çıkar ve en yeni önbellek kaydı o olurdu.
+            if [ -n "$ONCEKI" ] && [ -s yayin-son/v1/ozet.json ]; then
+              # ISO 8601 UTC (zam_tespiti iso_utc): metin olarak karşılaştırılabilir.
+              YENI_ZAMAN=$(jq -r '.olusturma // empty' "$KAYNAK/ozet.json")
+              SON_ZAMAN=$(jq -r '.olusturma // empty' yayin-son/v1/ozet.json)
+              if [ -n "$YENI_ZAMAN" ] && [ -n "$SON_ZAMAN" ] && [[ "$YENI_ZAMAN" < "$SON_ZAMAN" ]]; then
+                echo "::error::Bu koşunun verisi ($YENI_ZAMAN) son yayından ($SON_ZAMAN) eski; yayınlanmadı. Eski bir koşu mu yeniden çalıştırıldı?"
+                exit 1
+              fi
+            fi
+          elif [ -n "$ONCEKI" ]; then
+            KAYNAK=yayin-son/v1
+            echo "Veri son yayından taşınıyor ($ONCEKI)."
+          else
+            # Önbellek yok: ya hiç veri yayınlanmadı ya da kayıt silindi. İkincisinde
+            # verisiz yayın uygulamanın okuduğu dosyaları siler; yayın durdurulur.
+            DURUM=$(curl -s -o /dev/null -w '%{http_code}' "$CANLI_OZET" || true)
+            case "$DURUM" in
+              404)
+                echo "Henüz veri yayınlanmamış; site verisiz yayınlanıyor."
+                exit 0 ;;
+              200)
+                echo "::error::Son yayının verisi önbellekte yok ama canlıda veri var. Bir fiyat koşusunu bekleyin ya da otopilot'u prices modunda çalıştırın."
+                exit 1 ;;
+              *)
+                echo "::error::Canlı veri denetlenemedi (HTTP $DURUM); veriyi silmemek için yayın durduruldu."
+                exit 1 ;;
+            esac
+          fi
+          test -s "$KAYNAK/ozet.json" || { echo "::error::$KAYNAK/ozet.json yok ya da boş; yayın durduruldu."; exit 1; }
+          mkdir -p admin_panel/dist/veri
+          cp -r "$KAYNAK" admin_panel/dist/veri/v1
+          echo "Yayına giren veri: $(find admin_panel/dist/veri -type f | wc -l) dosya, $(du -sh admin_panel/dist/veri | cut -f1)."
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
@@ -58,3 +170,88 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      # Yalnızca yayınlanan veri kaydedilir: önbellek her an canlıdakiyle aynı.
+      - name: Keep published data for the next run
+        if: ${{ inputs.yayin_artifact }}
+        shell: bash
+        run: |
+          rm -rf yayin-son
+          mkdir -p yayin-son
+          cp -r yeni-yayin/v1 yayin-son/v1
+
+      - name: Save published data
+        if: ${{ inputs.yayin_artifact }}
+        uses: actions/cache/save@v6
+        with:
+          path: yayin-son
+          key: yayin-v1-s1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # cache/save hata verince yalnızca uyarır. Kayıt yoksa sonraki koşu bu
+      # yayının bildirimlerini bilmez (yeniden gönderir) ve sonraki push yayını
+      # bir önceki veriyi canlıya geri koyar; bu yüzden iş kırmızıya döner ve
+      # hiçbir şey gönderilmez.
+      - name: Check saved data
+        id: kayit_arama
+        if: ${{ inputs.yayin_artifact }}
+        uses: actions/cache/restore@v6
+        with:
+          path: yayin-son
+          key: yayin-v1-s1-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+
+      - name: Verify save and count notifications
+        id: kayit_denetimi
+        if: ${{ inputs.yayin_artifact }}
+        shell: bash
+        env:
+          KAYITLI: ${{ steps.kayit_arama.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          ADET=$(jq '.mesajlar | length' yeni-yayin/gonderilecek.json)
+          if [ "$KAYITLI" != "true" ]; then
+            echo "::error::Yayın önbelleğe kaydedilemedi; $ADET bildirim gönderilmedi. Sonraki koşu yeniden karar verir."
+            exit 1
+          fi
+          echo "Gönderilecek mesaj: $ADET"
+          echo "adet=$ADET" >> "$GITHUB_OUTPUT"
+
+  # Gönderim ayrı koşucuda: Firebase anahtarı npm ci ve derlemenin koştuğu işe
+  # girmez (bir bağımlılık dosyaları ya da $GITHUB_ENV'i değiştirip anahtarı
+  # okuyan adımı etkileyemesin).
+  gonder:
+    needs: deploy
+    if: ${{ inputs.yayin_artifact && needs.deploy.outputs.adet > 0 }}
+    runs-on: ubuntu-latest
+    # bildirim.GONDERIM_SURESI (8 dk) ve kurulum payı.
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scraper
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Download new published data
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.yayin_artifact }}
+          path: yeni-yayin
+
+      - name: Install dependencies
+        run: python -m pip install --require-hashes -r scraper/requirements-bildirim.txt
+
+      # Yarıda düşerse kalan bildirimler kaybolur ve iş kırmızıya döner. Bu işi
+      # yeniden çalıştırmak bir şey göndermez: bildirim.py karar ile gönderimin
+      # deneme numarası farklıysa reddeder.
+      - name: Send notifications
+        working-directory: ./scraper
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python bildirim.py gonder --dosya ../yeni-yayin/gonderilecek.json --deneme "${{ github.run_attempt }}"
