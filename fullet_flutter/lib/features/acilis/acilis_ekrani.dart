@@ -98,7 +98,7 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
                     ),
                   ),
                   const SizedBox(height: PanoOlcu.kenar),
-                  Text('İlindeki akaryakıt fiyatı, zam gelince haberi',
+                  Text('İlinin akaryakıt fiyatları ve zam haberi',
                       style: yazilar.headlineLarge),
                   const SizedBox(height: PanoOlcu.bosluk),
                   Text('Hesap açman gerekmez.', style: yazilar.bodyLarge),

@@ -385,7 +385,14 @@ abstract final class PanoTema {
       chipTheme: ChipThemeData(
         backgroundColor: r.bolum,
         selectedColor: r.kehribar,
-        labelStyle: yazilar.labelLarge?.copyWith(color: r.murekkep),
+        // FilterChip seçiliyken de labelStyle'ı kullanır, secondaryLabelStyle'ı
+        // değil: koyu temada kehribar üstünde beyaz yazı kalırdı.
+        labelStyle: yazilar.labelLarge?.copyWith(
+          color: WidgetStateColor.resolveWith(
+            (d) =>
+                d.contains(WidgetState.selected) ? r.kehribarUstu : r.murekkep,
+          ),
+        ),
         secondaryLabelStyle:
             yazilar.labelLarge?.copyWith(color: r.kehribarUstu),
         side: BorderSide.none,

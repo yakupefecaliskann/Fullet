@@ -106,7 +106,13 @@ void main() {
           nav.indicatorColor);
       final cip = tema.chipTheme;
       yazi('çip etiketi', cip.labelStyle?.color, cip.backgroundColor);
-      yazi('seçili çip etiketi', cip.secondaryLabelStyle?.color,
+      // ChoiceChip secondaryLabelStyle'ı, FilterChip labelStyle'ı kullanır.
+      yazi('seçili ChoiceChip etiketi', cip.secondaryLabelStyle?.color,
+          cip.selectedColor);
+      yazi(
+          'seçili FilterChip etiketi',
+          WidgetStateProperty.resolveAs(
+              cip.labelStyle?.color, {WidgetState.selected}),
           cip.selectedColor);
       final sayfa = tema.bottomSheetTheme;
       yazi('alt sayfa tutamacı', sayfa.dragHandleColor, sayfa.backgroundColor,

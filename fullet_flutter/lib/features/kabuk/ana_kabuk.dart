@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../screens/modern_map_screen.dart';
+import '../../theme/pano.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
 import 'yer_tutucu_ekran.dart';
 
@@ -67,17 +68,23 @@ class _AnaKabukState extends State<AnaKabuk> {
                   : const SizedBox.shrink(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _secili.index,
-          onDestinationSelected: (i) => _sec(KabukSekmesi.values[i]),
-          destinations: [
-            for (final sekme in KabukSekmesi.values)
-              NavigationDestination(
-                icon: Icon(sekme.ikon),
-                selectedIcon: Icon(sekme.seciliIkon),
-                label: sekme.etiket,
-              ),
-          ],
+        // Çizgi: açık temada çubuk ile haritadaki panel aynı beyaz.
+        bottomNavigationBar: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.pano.cizgi))),
+          child: NavigationBar(
+            selectedIndex: _secili.index,
+            onDestinationSelected: (i) => _sec(KabukSekmesi.values[i]),
+            destinations: [
+              for (final sekme in KabukSekmesi.values)
+                NavigationDestination(
+                  icon: Icon(sekme.ikon),
+                  selectedIcon: Icon(sekme.seciliIkon),
+                  label: sekme.etiket,
+                ),
+            ],
+          ),
         ),
       ),
     );
