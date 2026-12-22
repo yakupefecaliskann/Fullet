@@ -149,6 +149,22 @@ void main() {
     expect(PanoTema.koyu().brightness, Brightness.dark);
   });
 
+  testWidgets(
+      'context.pano, uzantısız iç içe temada parlaklığa uygun paleti verir',
+      (tester) async {
+    final paletler = <PanoRenkleri>[];
+    for (final parlaklik in [Brightness.light, Brightness.dark]) {
+      await tester.pumpWidget(Theme(
+        data: ThemeData(brightness: parlaklik),
+        child: Builder(builder: (c) {
+          paletler.add(c.pano);
+          return const SizedBox();
+        }),
+      ));
+    }
+    expect(paletler, [same(PanoRenkleri.acik), same(PanoRenkleri.koyu)]);
+  });
+
   test('rakam stili eşit genişlikli rakam kullanır', () {
     final stil = PanoYazi.rakam(32);
     expect(stil.fontFamily, PanoYazi.baslik);
@@ -173,8 +189,8 @@ void main() {
             (k) => k['featureType'] == tur && k['elementType'] == oge,
           )['stylers'] as List<dynamic>)
               .first['color'] as String;
-      expect(renk('water', 'geometry'), _hex(r.su));
-      expect(renk('road', 'geometry'), _hex(r.yol));
+      expect(renk('water', 'geometry'), panoHex(r.su));
+      expect(renk('road', 'geometry'), panoHex(r.yol));
     }
   });
 
@@ -201,6 +217,3 @@ List<Color> _renkler(PanoRenkleri r) => [
       r.indirim, r.indirimZemin, r.harita, r.yol, r.su, r.hata, r.iyi, r.uyari,
       r.kotu,
     ];
-
-String _hex(Color c) =>
-    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

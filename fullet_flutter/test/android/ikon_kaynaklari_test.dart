@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/services/notification_service.dart';
 import 'package:fullet_flutter/theme/pano.dart';
@@ -62,8 +61,8 @@ void main() {
         .toList();
     expect(
         katmanlar.map((k) => k.$1), ['background', 'foreground', 'monochrome']);
-    for (final (katman, bavuru) in katmanlar) {
-      expect(_kaynakVar(bavuru), isTrue, reason: '$katman: $bavuru');
+    for (final (katman, basvuru) in katmanlar) {
+      expect(_kaynakVar(basvuru), isTrue, reason: '$katman: $basvuru');
     }
   });
 
@@ -76,14 +75,10 @@ void main() {
 
   test('açılış ve pencere zemini Pano zemini (açık ve koyu)', () {
     String renk(String klasor) =>
-        RegExp(r'<color name="acilis_zemini">#(\w{6})</color>').firstMatch(
+        RegExp(r'<color name="acilis_zemini">(#\w{6})</color>').firstMatch(
             File('$_res/$klasor/acilis.xml').readAsStringSync())![1]!;
-    String hex(Color c) => (c.toARGB32() & 0xFFFFFF)
-        .toRadixString(16)
-        .padLeft(6, '0')
-        .toUpperCase();
-    expect(renk('values'), hex(PanoRenkleri.acik.zemin));
-    expect(renk('values-night'), hex(PanoRenkleri.koyu.zemin));
+    expect(renk('values'), panoHex(PanoRenkleri.acik.zemin));
+    expect(renk('values-night'), panoHex(PanoRenkleri.koyu.zemin));
     for (final klasor in [
       'values',
       'values-night',

@@ -234,6 +234,11 @@ abstract final class PanoOlcu {
   static const double dokunma = 48;
 }
 
+/// `#RRGGBB` (alfasız, büyük harf): harita stili, Android kaynakları ve
+/// testler renkleri bu biçimde karşılaştırır.
+String panoHex(Color renk) =>
+    '#${(renk.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
 extension PanoBaglam on BuildContext {
   /// Etkin temanın Pano renkleri. İç içe bir `Theme(data: ThemeData(...))`
   /// uzantıyı taşımazsa en azından parlaklığa uygun palet döner.
@@ -472,8 +477,7 @@ abstract final class PanoTema {
   /// Google Haritalar stilleri: Pano'nun harita ve yol renkleri, ilgi
   /// noktaları ve toplu taşıma kapalı (istasyon pinleri öne çıksın).
   static String haritaStili(PanoRenkleri r) {
-    String hex(Color c) =>
-        '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+    final hex = panoHex;
     Map<String, Object> kural(
             Map<String, String> secici, Map<String, String> stil) =>
         {

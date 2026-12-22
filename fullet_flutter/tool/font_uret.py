@@ -46,7 +46,8 @@ KAYNAKLAR = {
 
 # Temel Latin, Latin-1 ek, Latin genişletilmiş A (ğ ı İ ş), birleşen üst nokta
 # ("İ".toLowerCase() → i + U+0307), tire ve tırnaklar, üç nokta, ‰, ₺, oklar,
-# eksi, ince ve dar boşluk (tr-TR sayı biçimi), ✓.
+# eksi, ince ve dar boşluk (tr-TR sayı biçimi), ✓ (yalnızca Inter'de var; Space
+# Grotesk'te sistem fontuna düşer).
 KARAKTERLER = [
     *range(0x20, 0x7F), *range(0xA0, 0x100), *range(0x100, 0x180), 0x0307,
     *range(0x2010, 0x2027), 0x2030, 0x2039, 0x203A, 0x20BA,
