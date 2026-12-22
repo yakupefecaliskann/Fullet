@@ -3,7 +3,8 @@
 Telefondan takip edilen durum uygulaması (eski admin paneli). Tek ekranda:
 genel karar ("Her şey yolunda" / "Bakılacak şey var" / "Müdahale gerekiyor"),
 fiyat koşusu (bot başına son 8 koşu), açık alarmlar, marka kapsamı, kullanım
-(tekil cihaz) ve haber/istasyon koşuları. Ana ekrana eklenebilir (PWA).
+(tekil cihaz), haber/istasyon koşuları ve uygulamanın okuduğu yayın verisinin
+(`/veri/v1`) tazeliği. Ana ekrana eklenebilir (PWA).
 
 Canlı: https://yakupefecaliskann.github.io/Fullet/
 Gizlilik politikası (Play Console'daki adres, yeri değişmemeli):
@@ -38,6 +39,11 @@ Okunamayan bölüm "temiz" sayılmaz, genel kararda "Okunamadı" olarak görün�
 bölüm okunamazsa (ör. bağlantı yok) ekran sistemin değil bağlantının sorununu
 söyler. Yalnızca yöneticiye açık tablolardan hiç kayıt dönmezse bu yetki kaybı
 sayılır, "0 alarm" değil.
+
+Uygulama verisi (`/veri/v1/ozet.json` ve `bildirimler.json`) Supabase'den değil
+aynı Pages sitesinden okunur. Fiyat koşusunun eşikleriyle eskir (12 sa uyarı,
+18 sa müdahale). Bildirim akışı yoksa o koşuda bildirim kararı düşmüştür. Özet
+404 ise henüz yayın yoktur. CDN 10 dakikaya kadar eski kopya verebilir.
 
 ## Geliştirme
 

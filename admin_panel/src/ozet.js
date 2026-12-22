@@ -204,6 +204,23 @@ export function fiyatKosusuOzeti(kosular, simdi = Date.now()) {
 
 // Haber ve istasyon botları. Kaydı hiç olmayan bot da listelenir: istasyon
 // botu sessizce durursa backend_health_check alarm açmaz, bu satır tek işarettir.
+// Uygulamanın okuduğu yayın verisi (/veri/v1, B8). Her fiyat ve haber koşusunda
+// yeniden üretildiği için fiyat koşusunun eşikleriyle değerlendirilir. Bildirim
+// akışı yoksa o koşuda bildirim kararı düşmüştür (veri bildirimsiz yayınlandı).
+export function yayinDurumu(yayin, simdi = Date.now()) {
+  if (!yayin) return null;
+  if (yayin.yok) return { yok: true, ton: 'uyari' };
+  const yas = saatOnce(yayin.olusturma, simdi);
+  return {
+    yok: false,
+    ton: enKotuTon([yasTonu(yas), yayin.akis === null ? 'uyari' : 'iyi']),
+    yas,
+    olusturma: yayin.olusturma,
+    ilSayisi: yayin.ilSayisi,
+    akis: yayin.akis,
+  };
+}
+
 export function digerKosular(kosular, simdi = Date.now()) {
   const son = sonKosular(kosular);
   return DIGER_BOTLAR.map((bot) => {
@@ -305,13 +322,14 @@ export function acikAlarmlar(alarmlar) {
       || new Date(b.created_at) - new Date(a.created_at));
 }
 
-export const BOLUMLER = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
+export const BOLUMLER = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber', 'yayin'];
 const BOLUM_ADLARI = {
   kosular: 'koşular',
   alarmlar: 'alarmlar',
   markalar: 'markalar',
   kullanim: 'kullanım',
   haber: 'haberler',
+  yayin: 'uygulama verisi',
 };
 
 // Bir koşunun genel karttaki ayrıntısı: kaydı yok, kaç saattir/gündür koşmadı
@@ -355,11 +373,18 @@ function eskiVeriMetni(anlar, simdi) {
     : `veriler ${enYeni} ile ${enEski} arasında okundu`;
 }
 
+function yayinNedeni(yayin) {
+  if (yayin.yok) return 'Uygulama verisi henüz yayınlanmadı';
+  if (yayin.yas === null) return 'Uygulama verisinin üretim zamanı yok';
+  if (yasTonu(yayin.yas) !== 'iyi') return `Uygulama verisi ${Math.floor(yayin.yas)} saat önce üretildi`;
+  return 'Bildirim akışı yayınlanmadı (bildirim kararı düştü)';
+}
+
 // okunamayan: bu okumada okunamayan bölümler. eskiVeri: bunlardan önceki bir
 // okumanın verisi gösterilenler (bölüm → o okumanın anı). Verisi hiç olmayan
 // bölüm "temiz" sayılmaz: hiç bakılamadı demektir.
 export function genelDurum({
-  alarmlar, fiyatKosusu, markalar, diger = [], sonHaber, okunamayan = [], eskiVeri = {}, hata = null,
+  alarmlar, fiyatKosusu, markalar, diger = [], sonHaber, yayin = null, okunamayan = [], eskiVeri = {}, hata = null,
 }, simdi = Date.now()) {
   const nedenler = [];
   const veriYok = (ad) => okunamayan.includes(ad) && !(ad in eskiVeri);
@@ -405,6 +430,7 @@ export function genelDurum({
   if (!veriYok('haber') && (haberYasi === null || haberYasi > HABER_BAYAT_SAAT)) {
     nedenler.push({ ton: 'uyari', metin: haberYasi === null ? 'Haber yok' : `Son haber ${Math.floor(haberYasi / 24)} gün önce` });
   }
+  if (yayin && yayin.ton !== 'iyi') nedenler.push({ ton: yayin.ton, metin: yayinNedeni(yayin) });
   const ton = enKotuTon(nedenler.map((n) => n.ton));
   const baslik = { iyi: 'Her şey yolunda', uyari: 'Bakılacak şey var', kotu: 'Müdahale gerekiyor' }[ton];
   return { ton, baslik, nedenler, hata };
@@ -429,8 +455,9 @@ export function durumuHesapla({ veri, hatalar }, simdi) {
   const kullanim = veri.kullanim
     ? kullanimOzeti(veri.kullanim.sayim, veri.kullanim.surumler, veri.kullanim.kesildi)
     : null;
+  const yayin = yayinDurumu(veri.yayin, simdi);
   const genel = genelDurum({
-    alarmlar, fiyatKosusu, markalar, diger, sonHaber: veri.haber?.sonHaber, okunamayan, eskiVeri, hata,
+    alarmlar, fiyatKosusu, markalar, diger, sonHaber: veri.haber?.sonHaber, yayin, okunamayan, eskiVeri, hata,
   }, simdi);
   return {
     baglantiYok: false,
@@ -443,5 +470,6 @@ export function durumuHesapla({ veri, hatalar }, simdi) {
     alarmlar,
     kullanim,
     haber: veri.haber || null,
+    yayin,
   };
 }

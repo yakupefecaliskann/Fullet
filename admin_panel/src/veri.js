@@ -140,6 +140,27 @@ export function yetkiBosluguYakala(veri, hatalar) {
   return { veri: kalan, hatalar: [...hatalar, ...ekHatalar] };
 }
 
+// B8 yayın verisi aynı Pages sitesinde durur: Supabase'e ve oturuma bağlı
+// değildir. 404 "henüz yayınlanmadı" (bildirim akışında "karar düştü")
+// demektir; başka her yanıt okuma hatasıdır. CDN 10 dakikaya kadar eski verebilir.
+export async function yayinOku(getir, kok, sinyal) {
+  const oku = async (ad) => {
+    const yanit = await getir(new URL(`veri/v1/${ad}`, kok), { signal: sinyal, cache: 'no-store' });
+    if (yanit.status === 404) return null;
+    if (!yanit.ok) throw new Error(`${ad}: HTTP ${yanit.status}`);
+    return yanit.json();
+  };
+  const [ozet, akis] = await Promise.all([oku('ozet.json'), oku('bildirimler.json')]);
+  if (!ozet) return { yok: true };
+  return {
+    olusturma: ozet.olusturma ?? null,
+    ilSayisi: Object.keys(ozet.iller ?? {}).length,
+    akis: Array.isArray(akis?.bildirimler) ? akis.bildirimler.length : null,
+  };
+}
+
+const SITE_KOKU = new URL(import.meta.env.BASE_URL, globalThis.location?.origin ?? 'http://localhost/');
+
 // Her bölüm ayrı yüklenir: biri okunamazsa diğerleri yine görünür.
 export async function durumuYukle(supabase, simdi = Date.now()) {
   // Cihaz çevrimdışıysa istek atılmaz: supabase-js ağ hatasında her okumayı
@@ -181,6 +202,7 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
       ]);
       return { sonHaber: satirlar(son)[0]?.tarih ?? null, gunluk: sayi(gun) };
     },
+    yayin: () => yayinOku(globalThis.fetch, SITE_KOKU, sinyal),
   };
   const sonuclar = await Promise.allSettled(BOLUMLER.map((ad) => bolumler[ad]()));
   const veri = {};

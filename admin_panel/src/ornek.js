@@ -102,7 +102,7 @@ function alarmlar(simdi, sorun) {
 // hiçbir bölüm okunamadı (çevrimdışı).
 export function ornekYuk(simdi, tur) {
   if (tur === 'baglanti') {
-    const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
+    const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber', 'yayin'];
     return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };
   }
   const sorun = tur === 'sorun';
@@ -119,6 +119,7 @@ export function ornekYuk(simdi, tur) {
         kesildi: false,
       },
       haber: { sonHaber: new Date(simdi - (sorun ? 74 : 3.2) * SAAT).toISOString(), gunluk: sorun ? 0 : 9 },
+      yayin: { olusturma: new Date(simdi - (sorun ? 20 : 1.6) * SAAT).toISOString(), ilSayisi: 81, akis: sorun ? null : 4 },
     },
     hatalar: okunamadi ? [{ bolum: 'markalar', mesaj: 'canceling statement due to statement timeout' }] : [],
     okunma: simdi,

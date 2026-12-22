@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BAYAT_SAAT,
+  BOLUMLER,
   KOSU_ACIL_SAAT,
   KOSU_GECIKTI_SAAT,
   MARKALAR,
@@ -16,6 +17,7 @@ import {
   kosuTonu,
   kullanimOzeti,
   markaDurumu,
+  yayinDurumu,
 } from '../src/ozet.js';
 
 const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
@@ -279,14 +281,14 @@ describe('genelDurum', () => {
     expect(g.nedenler[0].metin).toBe('Okunamadı: markalar (12 dk önce okunan veri), alarmlar');
     const hepsi = genelDurum({
       ...temiz,
-      okunamayan: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'],
+      okunamayan: [...BOLUMLER],
       eskiVeri: { kosular: SIMDI - 7 * 60e3, markalar: SIMDI - 7 * 60e3 },
     }, SIMDI);
     expect(hepsi.nedenler[0].metin).toBe('Bağlantı yok; 7 dk önce okunan veriler gösteriliyor');
     // Bölümler farklı okumalardan gelebilir: aralık söylenir, bölüm notları ayrı ayrı yazar.
     const karisik = genelDurum({
       ...temiz,
-      okunamayan: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'],
+      okunamayan: [...BOLUMLER],
       eskiVeri: { kosular: SIMDI - 5 * 60e3, markalar: SIMDI - 12 * 60e3 },
     }, SIMDI);
     expect(karisik.nedenler[0].metin).toBe('Bağlantı yok; veriler 5 dk önce ile 12 dk önce arasında okundu');
@@ -330,7 +332,7 @@ describe('durumuHesapla', () => {
   it('hiçbir bölümün verisi yoksa yalnızca bağlantı durumu', () => {
     const d = durumuHesapla({
       veri: {},
-      hatalar: ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'].map((bolum) => ({ bolum, mesaj: 'Failed to fetch' })),
+      hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: 'Failed to fetch' })),
     }, SIMDI);
     expect(d).toMatchObject({ baglantiYok: true, hata: 'Failed to fetch' });
   });
@@ -344,10 +346,47 @@ describe('durumuHesapla', () => {
         markalar: Object.fromEntries(MARKALAR.map((m) => [m, tam])),
         kullanim: { sayim: { simdi: 0, gun: 1, hafta: 2, ay: 3, yeniHafta: 0 }, surumler: [] },
         haber: { sonHaber: saatOnce(1), gunluk: 3 },
+        yayin: { olusturma: saatOnce(2), ilSayisi: 81, akis: 0 },
       },
       hatalar: [],
     }, SIMDI);
     expect(d.markalar.map((m) => m.marka)).toEqual(MARKALAR);
+    expect(d.yayin).toMatchObject({ ton: 'iyi', ilSayisi: 81, akis: 0 });
     expect(d.genel.ton).toBe('iyi');
+  });
+
+  it('yalnızca uygulama verisi okunabildiyse bağlantı var sayılır', () => {
+    const d = durumuHesapla({
+      veri: { yayin: { olusturma: saatOnce(1), ilSayisi: 81, akis: 2 } },
+      hatalar: BOLUMLER.filter((b) => b !== 'yayin').map((bolum) => ({ bolum, mesaj: 'JWT expired' })),
+    }, SIMDI);
+    expect(d.baglantiYok).toBe(false);
+    expect(d.genel.nedenler[0].metin).toBe('Okunamadı: koşular, alarmlar, markalar, kullanım, haberler');
+  });
+});
+
+describe('yayinDurumu (uygulama verisi, /veri/v1)', () => {
+  const nedeni = (yayin) => genelDurum({
+    alarmlar: [], fiyatKosusu: fiyatKosusuOzeti([kosu('po_bot.py', 'success', 1)], SIMDI), markalar: [],
+    sonHaber: saatOnce(1), yayin: yayinDurumu(yayin, SIMDI),
+  }, SIMDI).nedenler.map((n) => [n.ton, n.metin]);
+
+  it('taze ve akışlıysa sorun yok; okunamadıysa ayrıca söylenmez', () => {
+    expect(nedeni({ olusturma: saatOnce(5), ilSayisi: 81, akis: 0 })).toEqual([]);
+    expect(nedeni(undefined)).toEqual([]);
+  });
+
+  it('fiyat koşusunun eşikleriyle eskir', () => {
+    expect(nedeni({ olusturma: saatOnce(KOSU_GECIKTI_SAAT + 1), ilSayisi: 81, akis: 0 }))
+      .toEqual([['uyari', `Uygulama verisi ${KOSU_GECIKTI_SAAT + 1} saat önce üretildi`]]);
+    expect(nedeni({ olusturma: saatOnce(KOSU_ACIL_SAAT + 1), ilSayisi: 81, akis: 0 }))
+      .toEqual([['kotu', `Uygulama verisi ${KOSU_ACIL_SAAT + 1} saat önce üretildi`]]);
+    expect(nedeni({ olusturma: null, ilSayisi: 81, akis: 0 })).toEqual([['kotu', 'Uygulama verisinin üretim zamanı yok']]);
+  });
+
+  it('bildirim akışı yoksa ya da hiç yayın yoksa uyarı', () => {
+    expect(nedeni({ olusturma: saatOnce(1), ilSayisi: 81, akis: null }))
+      .toEqual([['uyari', 'Bildirim akışı yayınlanmadı (bildirim kararı düştü)']]);
+    expect(nedeni({ yok: true })).toEqual([['uyari', 'Uygulama verisi henüz yayınlanmadı']]);
   });
 });

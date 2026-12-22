@@ -237,9 +237,16 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   );
 }
 
-function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
+function yayinMetni(yayin, simdi) {
+  if (yayin.yok) return 'Henüz yayınlanmadı';
+  if (!yayin.olusturma) return 'Üretim zamanı yok';
+  const akis = yayin.akis === null ? 'akış yok' : `${sayiMetni(yayin.akis)} bildirim`;
+  return `${onceMetni(yayin.olusturma, simdi)} üretildi · ${sayiMetni(yayin.ilSayisi)} il · ${akis}`;
+}
+
+function Diger({ diger, haber, yayin, okunamadi, eskiVeri, simdi }) {
   return (
-    <Bolum id="diger" baslik="Haber ve istasyon koşuları">
+    <Bolum id="diger" baslik="Haber, istasyon koşuları ve uygulama verisi">
       {okunamadi('haber') ? <OkunamadiNotu bolum="Haberler" eski={eskiVeri.haber} simdi={simdi} /> : null}
       {haber ? (
         <p className="satir-not haber-ozet">
@@ -248,7 +255,17 @@ function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
         </p>
       ) : null}
       {okunamadi('kosular') ? <OkunamadiNotu bolum="Koşular" eski={eskiVeri.kosular} simdi={simdi} /> : null}
+      {okunamadi('yayin') ? <OkunamadiNotu bolum="Uygulama verisi" eski={eskiVeri.yayin} simdi={simdi} /> : null}
       <ul className="liste sik">
+        {yayin ? (
+          <li className="satir">
+            <div className="satir-ana">
+              <DurumIsareti ton={yayin.ton} boyut="kucuk" />
+              <span className="satir-ad">Uygulama verisi</span>
+              <span className="satir-deger">{yayinMetni(yayin, simdi)}</span>
+            </div>
+          </li>
+        ) : null}
         {diger.map((kosu) => (
           <li key={kosu.bot} className="satir">
             <div className="satir-ana">
@@ -277,7 +294,14 @@ export default function Durum({ yuk, simdi }) {
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
-      <Diger diger={durum.diger} haber={durum.haber} okunamadi={okunamadi} eskiVeri={durum.eskiVeri} simdi={simdi} />
+      <Diger
+        diger={durum.diger}
+        haber={durum.haber}
+        yayin={durum.yayin}
+        okunamadi={okunamadi}
+        eskiVeri={durum.eskiVeri}
+        simdi={simdi}
+      />
     </>
   );
 }
