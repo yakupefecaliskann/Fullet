@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,6 +10,7 @@ import '../features/harita/harita_durumlari.dart';
 import '../features/harita/harita_isaretcileri.dart';
 import '../features/harita/harita_istasyonlari.dart';
 import '../features/harita/harita_filtreleri.dart';
+import '../features/harita/harita_konumu.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
 import '../features/harita/surus_modu.dart';
@@ -52,8 +52,6 @@ class ModernMapScreen extends StatefulWidget {
   State<ModernMapScreen> createState() => _ModernMapScreenState();
 }
 
-enum _LocationState { checking, precise, fallback, serviceOff, denied }
-
 class _ModernMapScreenState extends State<ModernMapScreen> {
   GoogleMapController? _mapController;
   LatLng _currentLocation =
@@ -63,7 +61,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   bool _isLoading = true;
   bool _isFetchingStations = false;
   String? _stationLoadError;
-  _LocationState _locationState = _LocationState.checking;
+  KonumDurumu _locationState = KonumDurumu.checking;
 
   Station? _visibleStation;
   SmartStationResult? _smartResult;
@@ -141,7 +139,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     }
     _surusModu = SurusModuDenetleyicisi(
       konumIzniniSagla: _ensureLocationPermission,
-      turkiyeKonumu: _locationFromPosition,
+      turkiyeKonumu: turkiyeKonumu,
       konumDegisti: _surusKonumuGeldi,
       bolgeyiCek: _fetchStationsForRegion,
       haritaDenetleyicisi: () => _mapController,
@@ -158,7 +156,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   void _surusKonumuGeldi(LatLng location) {
     setState(() {
       _currentLocation = location;
-      _locationState = _LocationState.precise;
+      _locationState = KonumDurumu.precise;
     });
     _updateCalculationsAndMarkers(forceMarkerRefresh: true);
   }
@@ -255,131 +253,38 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   Future<void> _getLocation() async {
     final permissionGranted = await _ensureLocationPermission();
     if (!permissionGranted) {
-      if (_locationState == _LocationState.checking) {
-        _setDefaultLocation(_LocationState.denied);
+      if (_locationState == KonumDurumu.checking) {
+        _setDefaultLocation(KonumDurumu.denied);
       }
       return;
     }
 
-    // Kademe 1: Medium accuracy — hem GPS hem network kullanır, daha hızlı
-    try {
-      final position = await Geolocator.getCurrentPosition(
-              desiredAccuracy: LocationAccuracy.medium)
-          .timeout(const Duration(seconds: 5));
-      final location = _locationFromPosition(position);
-      if (location != null) {
-        if (!mounted) return;
-        setState(() {
-          _currentLocation = location;
-          _locationState = _LocationState.precise;
-        });
-        _mapController?.animateCamera(
-          CameraUpdate.newCameraPosition(
-            CameraPosition(target: location, zoom: 13),
-          ),
-        );
-        return;
-      }
-    } catch (_) {}
-
-    // Kademe 2: Low accuracy — son bilinen konum dahil
-    try {
-      final position = await Geolocator.getCurrentPosition(
-              desiredAccuracy: LocationAccuracy.low)
-          .timeout(const Duration(seconds: 4));
-      final location = _locationFromPosition(position);
-      if (location != null) {
-        if (!mounted) return;
-        setState(() {
-          _currentLocation = location;
-          _locationState = _LocationState.fallback;
-        });
-        _mapController?.animateCamera(
-          CameraUpdate.newCameraPosition(
-            CameraPosition(target: location, zoom: 12),
-          ),
-        );
-        return;
-      }
-    } catch (_) {}
-
-    // Kademe 3: Son bilinen konum
-    try {
-      final lastKnown = await Geolocator.getLastKnownPosition();
-      if (lastKnown != null) {
-        final location = _locationFromPosition(lastKnown);
-        if (location != null) {
-          if (!mounted) return;
-          setState(() {
-            _currentLocation = location;
-            _locationState = _LocationState.fallback;
-          });
-          _mapController?.animateCamera(
-            CameraUpdate.newCameraPosition(
-              CameraPosition(target: location, zoom: 12),
-            ),
-          );
-          return;
-        }
-      }
-    } catch (_) {}
-
-    // Kademe 4: Türkiye genel görünümü (pes etme, harita kullanılabilir olsun)
+    final found = await konumuBul();
     if (!mounted) return;
     setState(() {
-      _currentLocation = const LatLng(39.0, 35.0); // Türkiye merkezi
-      _locationState = _LocationState.fallback;
+      _currentLocation = found.location;
+      _locationState = found.state;
     });
     _mapController?.animateCamera(
       CameraUpdate.newCameraPosition(
-        const CameraPosition(target: LatLng(39.0, 35.0), zoom: 6.2),
+        CameraPosition(target: found.location, zoom: found.zoom),
       ),
     );
   }
 
   Future<bool> _ensureLocationPermission() async {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      _setDefaultLocation(_LocationState.serviceOff);
-      return false;
-    }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        _setDefaultLocation(_LocationState.denied);
-        return false;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      _setDefaultLocation(_LocationState.denied);
-      return false;
-    }
-
-    return true;
+    final blocker = await konumIzniEngeli();
+    if (blocker == null) return true;
+    _setDefaultLocation(blocker);
+    return false;
   }
 
-  LatLng? _locationFromPosition(Position position) {
-    // Türkiye sınırları içinde mi kontrol et
-    if (position.latitude < 35.5 ||
-        position.latitude > 42.5 ||
-        position.longitude < 25.5 ||
-        position.longitude > 45.0) {
-      return null;
-    }
-    // Doğruluk çok kötüyse (>5km) yine de kabul et — GPS yoksa network yeter
-    return LatLng(position.latitude, position.longitude);
-  }
-
-  void _setDefaultLocation(_LocationState state) {
+  void _setDefaultLocation(KonumDurumu state) {
     if (!mounted) return;
     // Konum reddedildiyse Türkiye genel görünümünü göster
     setState(() {
       _locationState = state;
-      if (state == _LocationState.denied ||
-          state == _LocationState.serviceOff) {
+      if (state == KonumDurumu.denied || state == KonumDurumu.serviceOff) {
         _currentLocation = const LatLng(39.0, 35.0);
       }
     });
@@ -612,14 +517,14 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     if (_stationLoadError != null) return _stationLoadError;
     if (_surusModu.hata != null) return _surusModu.hata;
     switch (_locationState) {
-      case _LocationState.serviceOff:
+      case KonumDurumu.serviceOff:
         return 'Konum servisi kapalı — haritayı kaydırarak istasyon ara.';
-      case _LocationState.denied:
+      case KonumDurumu.denied:
         return 'Konum izni verilmedi — haritayı kaydırarak istasyon ara.';
-      case _LocationState.fallback:
+      case KonumDurumu.fallback:
         return null;
-      case _LocationState.checking:
-      case _LocationState.precise:
+      case KonumDurumu.checking:
+      case KonumDurumu.precise:
         return null;
     }
   }
@@ -833,8 +738,8 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 mapType: MapType.normal,
                 initialCameraPosition:
                     CameraPosition(target: _currentLocation, zoom: 12),
-                myLocationEnabled: _locationState == _LocationState.precise ||
-                    _locationState == _LocationState.fallback,
+                myLocationEnabled: _locationState == KonumDurumu.precise ||
+                    _locationState == KonumDurumu.fallback,
                 myLocationButtonEnabled: false,
                 zoomControlsEnabled: false,
                 compassEnabled: false,
