@@ -33,13 +33,13 @@ Future<Marker> istasyonIsaretcisi({
   // S2-2: taç, marker'ın gösterdiği fiyatın ta kendisiyle tutarlı olmalı —
   // eskiden burada `trustedPriceValueFor` vardı ve marker bayat fiyatı
   // gösterirken taç başka istasyona gidiyordu.
-  final isCheapest = priceNum != null &&
-      (focusMode == MapFocusMode.cheapest || focusMode == MapFocusMode.smart) &&
-      stationId == smartResult?.cheapestStationId;
-  final isMostLogical = priceNum != null &&
-      ((focusMode == MapFocusMode.smart &&
-              stationId == smartResult?.mostLogicalStationId) ||
-          (focusMode == MapFocusMode.nearest && stationId == nearestStationId));
+  final (:isCheapest, :isMostLogical) = isaretciRozetleri(
+    stationId: stationId,
+    hasPrice: hasPrice,
+    focusMode: focusMode,
+    smartResult: smartResult,
+    nearestStationId: nearestStationId,
+  );
   final isSelected = station.id.isNotEmpty && station.id == selectedStationId;
   final icon = await MarkerIconFactory.stationPrice(
     brand: station.brand,
@@ -60,6 +60,27 @@ Future<Marker> istasyonIsaretcisi({
     alpha: hasPrice ? 1.0 : 0.5,
     onTap: onTap,
   );
+}
+
+/// İşaretçinin rozetleri. Taç ([isCheapest]) "akıllı" ve "en ucuz" kipte en
+/// ucuz istasyona; [isMostLogical] rozeti "akıllı" kipte en mantıklı, "en
+/// yakın" kipte en yakın istasyona gider. Fiyatı olmayan istasyon rozet almaz.
+@visibleForTesting
+({bool isCheapest, bool isMostLogical}) isaretciRozetleri({
+  required String stationId,
+  required bool hasPrice,
+  required MapFocusMode focusMode,
+  required SmartStationResult? smartResult,
+  required String? nearestStationId,
+}) {
+  final isCheapest = hasPrice &&
+      (focusMode == MapFocusMode.cheapest || focusMode == MapFocusMode.smart) &&
+      stationId == smartResult?.cheapestStationId;
+  final isMostLogical = hasPrice &&
+      ((focusMode == MapFocusMode.smart &&
+              stationId == smartResult?.mostLogicalStationId) ||
+          (focusMode == MapFocusMode.nearest && stationId == nearestStationId));
+  return (isCheapest: isCheapest, isMostLogical: isMostLogical);
 }
 
 /// Kümenin işaretçisi: içindeki istasyon sayısı.
