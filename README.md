@@ -20,7 +20,7 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 | `database/` | Migration'a henüz alınmamış canlı yapıların kaynağı (pg_cron işleri, admin gözlem tabloları) ve canlı şemayı okuyan salt okur sorgu. `database/arsiv/` çalıştırılmaz. |
 | `admin_panel/` | Yönetim ve gözlem paneli (Vite + React), GitHub Pages'te yayında. |
 | `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB imza doğrulaması. |
-| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` panel yayını. |
+| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` Pages yayını (durum uygulaması ve /veri/v1). |
 | `docs/` | Belgeler (aşağıda). |
 
 ## Veri akışı
@@ -40,6 +40,10 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 5. Koşu sonunda sağlık raporu (`ops_report.py`) marka başına istasyon tabanını
    ve beklenen yakıtların gösterilme kapsamını denetler; sorun `system_alerts`
    tablosuna ve Discord alarm kanalına düşer.
+6. Fiyat ve haber koşularının sonunda zam akışı ve il fiyat özeti
+   (`yayin_verisi.py`) durum uygulamasıyla birlikte Pages'te `/veri/v1`
+   altında yayınlanır; zam ve indirim bildirimleri (`bildirim.py`) yayından
+   sonra Firebase konularına gider (ayrıntı: `docs/BACKEND_RUNBOOK.md` B8).
 
 ## Testler
 

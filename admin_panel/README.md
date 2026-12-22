@@ -76,8 +76,11 @@ zeminde siyah).
 
 ## Yayın
 
-`main`'e `admin_panel/**` değişikliği gelince `.github/workflows/admin-panel-pages.yml`
-testleri koşar, derler ve Pages'e yayınlar.
+`.github/workflows/admin-panel-pages.yml` iki yoldan yayınlar: `main`'e
+`admin_panel/**` değişikliği gelince (testler, derleme, yayın) ve otopilot'un
+her fiyat ve haber koşusunun sonunda (uygulamanın okuduğu `/veri/v1` ile
+birlikte). Push yayını veriyi son yayından taşır; ayrıntı
+`docs/BACKEND_RUNBOOK.md` B8 bölümünde.
 
 ## Güvenlik
 

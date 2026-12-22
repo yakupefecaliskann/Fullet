@@ -40,6 +40,9 @@ permissions:
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    outputs:
+      # Yayın verisi hazırsa Pages işi yayınlar (bildirim kararı düşse de).
+      yayin: ${{ steps.yukle.outcome == 'success' && 'hazir' || 'yok' }}
     # shell_bot tek başına 2100 sn'ye (35 dk) kadar sürebilir (280 hedef,
     # bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN). Diğer fiyat botları API
     # tabanlı ve toplamda birkaç dakika. 45 dk bu senaryoda çok dardı —
@@ -220,3 +223,105 @@ jobs:
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python ops_report.py
+
+      # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
+      # (scraper/yayin_verisi.py, yalnızca okur). Haber koşusu da üretir:
+      # beklentiler haberden gelir. Yayın aşağıdaki `pages` işinde; service
+      # anahtarı yalnızca bu adıma girer, npm'in koştuğu işe girmez. Anon anahtar
+      # yetmiyor: fiyat_gecmisi taraması anon'un sorgu süre sınırına takılıyor
+      # (22 Aralık 2026 ölçümü, 57014).
+      - name: Build published data
+        id: yayin
+        if: always() && steps.mode.outputs.dry_run == '0' && contains(fromJSON('["prices", "news", "all"]'), steps.mode.outputs.mode)
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python yayin_verisi.py --gun 14 --klasor ../yayin/v1
+
+      # Son yayının verisi (Pages iş akışı her yayından sonra kaydeder). Canlı
+      # siteden okunmaz: Pages CDN'i 10 dk önbelleğe alır, sorgu dizesini yok
+      # sayar; arka arkaya iki koşuda aynı bildirim ikinci kez gidebilirdi.
+      - name: Restore last published data
+        if: always() && steps.yayin.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: yayin-son
+          key: yayin-v1-s1-${{ github.run_id }}
+          restore-keys: yayin-v1-s1-
+
+      # Bildirim kararı (scraper/bildirim.py; kurallar modülün başında). Önceki
+      # yayın yoksa ilk kurulumdur: kararlar gönderilmeden yazılır. Firebase
+      # anahtarı yoksa kararlar "kuru" yazılır. Anahtarın kendisi bu işe girmez,
+      # yalnızca var olup olmadığı. Gönderim Pages iş akışının gonder işinde,
+      # yayın ve önbellek kaydı başarılı olduktan sonra; deneme numarası,
+      # yalnızca Pages işi yeniden çalıştırılırsa aynı kararın ikinci kez
+      # gönderilmesini önler.
+      - name: Decide notifications
+        id: karar
+        if: always() && steps.yayin.outcome == 'success'
+        working-directory: ./scraper
+        shell: bash
+        env:
+          FCM_VAR: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: |
+          GONDER=()
+          if [ "$FCM_VAR" = "true" ]; then GONDER=(--gonder); fi
+          python bildirim.py karar --klasor ../yayin \
+            --onceki-dosya ../yayin-son/v1/bildirimler.json --deneme "${{ github.run_attempt }}" "${GONDER[@]}"
+
+      # Karar düşerse fiyat verisi yine yayınlanır: bildirim akışı yayınlanmaz,
+      # hiçbir şey gönderilmez, adım kırmızı kalır. Sonraki koşu akışı önbellekte
+      # bulamaz ve ilk kurulum gibi (gönderimsiz) karar verir; bozuk bir önbellek
+      # kaydı böylece kendiliğinden düzelir. Kayıp: o koşuların bildirimleri ve
+      # uygulamadaki bildirim geçmişi.
+      - name: Publish data without notifications
+        if: always() && steps.yayin.outcome == 'success' && steps.karar.outcome == 'failure'
+        shell: bash
+        run: |
+          rm -f yayin/v1/bildirimler.json
+          echo '{"olusturma": null, "deneme": 0, "mesajlar": []}' > yayin/gonderilecek.json
+          echo "::warning::Bildirim kararı verilemedi; veri bildirimsiz yayınlanıyor."
+
+      - name: Upload published data
+        id: yukle
+        if: always() && steps.yayin.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: yayin-verisi
+          path: yayin/
+          retention-days: 7
+          if-no-files-found: error
+          # "Re-run all jobs": önceki denemenin artifact'ı aynı koşuda durur;
+          # yeni karar onun yerine geçmeli (gonder deneme numarasıyla eşler).
+          overwrite: true
+
+  # Yayın: durum uygulaması + veri + bildirim gönderimi (admin-panel-pages.yml).
+  # Bu iş otopilot'un concurrency sırasının içinde: sonraki koşunun kararı bu
+  # yayın bittikten sonra verilir. Dikkat: o dosyadaki bir hata (ör. izinler bu
+  # işinkini aşarsa) otopilot'un hiç başlamamasına yol açar; değiştirince
+  # sonraki otopilot koşusunu izleyin.
+  pages:
+    needs: scrape
+    # Bot hatası yayını durdurmaz (veri zaten doğrulanıp yazıldı); iptal durdurur.
+    # Yalnızca main: github-pages ortamı da yalnızca main'e izinli; başka daldan
+    # elle koşu önbelleğe o dalın kapsamında kayıt yazmasın.
+    if: ${{ !cancelled() && needs.scrape.outputs.yayin == 'hazir' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/admin-panel-pages.yml
+    with:
+      yayin_artifact: yayin-verisi
+    # Açık liste: service anahtarı ve Discord adresi yayın işine girmez.
+    secrets:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
