@@ -59,25 +59,22 @@ Future<BulunanKonum?> konumuBul({
 }) async {
   final anlik = anlikKonum ?? _cihazinAnlikKonumu;
 
-  // Kademe 1: Medium accuracy — hem GPS hem network kullanır, daha hızlı
-  try {
-    final position = await anlik(LocationAccuracy.medium)
-        .timeout(const Duration(seconds: 5));
-    final location = turkiyeKonumu(position);
-    if (location != null) {
-      return BulunanKonum(location, KonumDurumu.precise, 13);
-    }
-  } catch (_) {}
-
-  // Kademe 2: Low accuracy — son bilinen konum dahil
-  try {
-    final position =
-        await anlik(LocationAccuracy.low).timeout(const Duration(seconds: 4));
-    final location = turkiyeKonumu(position);
-    if (location != null) {
-      return BulunanKonum(location, KonumDurumu.fallback, 12);
-    }
-  } catch (_) {}
+  // Kademe 1: Medium accuracy — hem GPS hem network kullanır, daha hızlı.
+  // Kademe 2: Low accuracy.
+  for (final (dogruluk, sure, durum, yakinlik) in const [
+    (LocationAccuracy.medium, 5, KonumDurumu.precise, 13.0),
+    (LocationAccuracy.low, 4, KonumDurumu.fallback, 12.0),
+  ]) {
+    try {
+      final position = await anlik(dogruluk).timeout(Duration(seconds: sure));
+      final location = turkiyeKonumu(position);
+      if (location != null) return BulunanKonum(location, durum, yakinlik);
+    } on LocationServiceDisabledException {
+      // Kullanıcı Google'ın "konumu aç" penceresine hayır dedi; sonraki kademe
+      // aynı pencereyi yeniden açardı.
+      break;
+    } catch (_) {}
+  }
 
   // Kademe 3: Son bilinen konum
   final son = await sonBilinenYer(sonBilinenKonum);

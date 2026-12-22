@@ -166,10 +166,14 @@ void main() {
     await _formuAc(tester);
     await _yaz(tester, _litre, '40');
     await tester.ensureVisible(_tutar);
-    await tester.tap(_tutar);
-    await tester.pumpAndSettle();
-    final secim = tester.widget<TextField>(_tutar).controller!.selection;
-    expect((secim.start, secim.end), (0, '2.460,00'.length));
+    // İkinci dokunuşta alan zaten odaktadır.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(_tutar);
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      final secim = tester.widget<TextField>(_tutar).controller!.selection;
+      expect((secim.start, secim.end), (0, '2.460,00'.length),
+          reason: '${i + 1}. dokunuş');
+    }
   });
 
   testWidgets('fiyat yoksa öneri yok, form yine kaydeder', (tester) async {
@@ -365,6 +369,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(alan).focusNode!.hasFocus, isTrue);
     }
+  });
+
+  testWidgets('ileri tuşuyla gelinen önerinin üstüne yazılır, sonuna eklenmez',
+      (tester) async {
+    await _formuAc(tester);
+    await _yaz(tester, _litre, '40');
+    final oneri = _metin(tester, _tutar);
+    expect(oneri, isNotEmpty);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(_tutar).controller!.selection,
+        TextSelection(baseOffset: 0, extentOffset: oneri.length));
   });
 
   testWidgets('klavye açıkken litre yazılırken önerilen tutar görünür',

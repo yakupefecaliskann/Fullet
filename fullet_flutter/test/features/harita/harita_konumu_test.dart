@@ -106,6 +106,18 @@ void main() {
       expect(gps.sorulan, [LocationAccuracy.medium, LocationAccuracy.low]);
     });
 
+    test('konum açılmak istenmezse yeniden sorulmaz, son bilinene inilir',
+        () async {
+      final gps = _SahteGps(
+        orta: () => Future.error(const LocationServiceDisabledException()),
+        dusuk: () async => _yer(_izmir),
+        sonBilinen: () async => _yer(_trabzon),
+      );
+
+      _bulunanOlmali(await gps.bul(), _trabzon, KonumDurumu.fallback, 12);
+      expect(gps.sorulan, [LocationAccuracy.medium, 'son bilinen']);
+    });
+
     test('3: anlık konum yoksa son bilinen konum, yaklaşık ve 12', () async {
       final gps = _SahteGps(sonBilinen: () async => _yer(_trabzon));
 

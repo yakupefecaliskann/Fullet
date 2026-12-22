@@ -69,8 +69,15 @@ class _DolumFormuState extends State<DolumFormu> {
     _tarih = d?.tarih ?? turkiyeGunu(widget.saat());
     _ilkGirdi = _girdi;
     for (final alan in [_litre, _tutar]) {
-      alan.odak.addListener(_oner);
+      alan.odak.addListener(() => _odakDegisti(alan));
     }
+  }
+
+  /// Öneriye nasıl gelinirse gelinsin (dokunma, klavyenin ileri tuşu) hepsi
+  /// seçilir: yazılan sonuna eklenmez, yerine geçer.
+  void _odakDegisti(_Alan alan) {
+    _oner();
+    if (alan.odak.hasFocus && _onerilen == alan) alan.hepsiniSec();
   }
 
   Object get _girdi =>
@@ -368,7 +375,7 @@ class _DolumFormuState extends State<DolumFormu> {
           errorText: _hatalariGoster ? hata : null,
           errorMaxLines: 3,
         ),
-        // Öneriye dokunan üstüne yazabilsin: ilk rakam hepsinin yerine geçer.
+        // Dokunuş, odak geldikten sonra imleci koyar; yeniden seçilir.
         onTap: oneri == null ? null : alan.hepsiniSec,
         onChanged: (_) => _yazildi(alan),
       ),
