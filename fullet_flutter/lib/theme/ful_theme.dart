@@ -54,15 +54,11 @@ abstract final class FulColors {
   static const info = Color(0xFF3B82F6);
 }
 
-/// Eski çağrılar için köprü: tema ve harita stilleri Pano'dan gelir.
+/// Eski çağrılar için köprü: harita stilleri Pano'dan gelir.
 abstract final class FulTheme {
-  static ThemeData light() => PanoTema.acik();
+  static final darkMapStyle = PanoTema.haritaStili(PanoRenkleri.koyu);
 
-  static ThemeData dark() => PanoTema.koyu();
-
-  static String get darkMapStyle => PanoTema.haritaStili(PanoRenkleri.koyu, koyu: true);
-
-  static String get lightMapStyle => PanoTema.haritaStili(PanoRenkleri.acik, koyu: false);
+  static final lightMapStyle = PanoTema.haritaStili(PanoRenkleri.acik);
 }
 
 /// Marka rengi yardımcısı

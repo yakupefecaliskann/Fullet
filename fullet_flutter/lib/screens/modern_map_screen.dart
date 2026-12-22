@@ -12,6 +12,7 @@ import '../models/map_focus_mode.dart';
 import '../services/analytics_service.dart';
 import '../services/supabase_service.dart';
 import '../services/smart_station_service.dart';
+import '../providers/tema_tercihi.dart';
 import '../providers/user_preferences_provider.dart';
 import '../widgets/garage_modal.dart';
 import '../widgets/station_bottom_sheet.dart';
@@ -48,8 +49,7 @@ class ModernMapScreen extends StatefulWidget {
 
 enum _LocationState { checking, precise, fallback, serviceOff, denied }
 
-class _ModernMapScreenState extends State<ModernMapScreen>
-    with WidgetsBindingObserver {
+class _ModernMapScreenState extends State<ModernMapScreen> {
   static const double _drivingFetchRadiusMeters = 30000;
   static const double _drivingFetchMoveMeters = 1200;
   static const Duration _drivingFetchInterval = Duration(seconds: 45);
@@ -93,19 +93,9 @@ class _ModernMapScreenState extends State<ModernMapScreen>
   LatLng? _lastDrivingFetchLocation;
   DateTime? _lastDrivingFetchAt;
 
-  /// M4: `null` = sistem temasını takip et. Kullanıcı harita temasını elle
-  /// değiştirdiğinde dolar ve **SharedPreferences'a yazılır** (eskiden yazılmıyordu,
-  /// seçim her açılışta sıfırlanıyordu). Tema düğmesine uzun basmak `null`'a
-  /// döndürür — eskiden override bir kez set edilince sistem teması kalıcı
-  /// olarak yok sayılıyordu ve geri dönüş yolu yoktu.
-  bool? _isDarkModeOverride;
-  static const _darkModeOverrideKey = 'mapDarkModeOverride';
-
-  bool get _currentIsDark {
-    if (_isDarkModeOverride != null) return _isDarkModeOverride!;
-    return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-        Brightness.dark;
-  }
+  /// Etkin tema (TemaTercihi: telefon ya da elle seçim). Eski ekranlar
+  /// renklerini bundan alır; uygulamanın temasıyla her zaman aynı.
+  bool get _currentIsDark => Theme.of(context).brightness == Brightness.dark;
 
   /// H3: `build()` içinde `context.watch<UserPreferencesProvider>()` olduğu için
   /// provider'daki HERHANGİ bir `notifyListeners()` `didChangeDependencies`'i
@@ -134,8 +124,6 @@ class _ModernMapScreenState extends State<ModernMapScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    unawaited(_restoreDarkModeOverride());
     _currentUser = AuthService.currentUser;
     if (_currentUser != null) {
       unawaited(_handleSignIn(_currentUser!));
@@ -1000,7 +988,6 @@ class _ModernMapScreenState extends State<ModernMapScreen>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _authSubscription?.cancel();
     _fetchDebouncer?.cancel();
     _markerDebouncer?.cancel();
@@ -1009,37 +996,6 @@ class _ModernMapScreenState extends State<ModernMapScreen>
     _markersNotifier.dispose();
     _mapController?.dispose();
     super.dispose();
-  }
-
-  /// M4: Uygulama açıkken sistem teması değişirse harita stili de değişmeli.
-  /// Kod tabanında hiçbir yerde `WidgetsBindingObserver` yoktu, bu yüzden
-  /// `setMapStyle` yalnızca `onMapCreated`'da ve manuel geçişte çağrılıyor,
-  /// harita zemini eski stilinde kalıyordu.
-  @override
-  void didChangePlatformBrightness() {
-    super.didChangePlatformBrightness();
-    // Kullanıcı elle bir tercih yaptıysa sistemi takip etme.
-    if (_isDarkModeOverride != null) return;
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  Future<void> _restoreDarkModeOverride() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!prefs.containsKey(_darkModeOverrideKey)) return;
-    final stored = prefs.getBool(_darkModeOverrideKey);
-    if (!mounted || stored == null) return;
-    setState(() => _isDarkModeOverride = stored);
-  }
-
-  Future<void> _setDarkModeOverride(bool? value) async {
-    setState(() => _isDarkModeOverride = value);
-    final prefs = await SharedPreferences.getInstance();
-    if (value == null) {
-      await prefs.remove(_darkModeOverrideKey);
-    } else {
-      await prefs.setBool(_darkModeOverrideKey, value);
-    }
   }
 
   @override
@@ -1725,9 +1681,8 @@ class _ModernMapScreenState extends State<ModernMapScreen>
                 trafficEnabled: false,
                 markers: markers,
                 // L2: `setMapStyle` deprecate edildi. Stil artık widget
-                // parametresi; `_currentIsDark` değiştiğinde (sistem teması veya
-                // manuel geçiş) setState zaten yeniden inşa ettiği için stil
-                // kendiliğinden güncelleniyor — M4'ün ihtiyacı olan davranış bu.
+                // parametresi; tema değişince (telefon ya da elle) ekran
+                // Theme'e bağlı olduğu için yeniden inşa edilir, stil de değişir.
                 style: _currentIsDark
                     ? FulTheme.darkMapStyle
                     : FulTheme.lightMapStyle,
@@ -1854,16 +1809,16 @@ class _ModernMapScreenState extends State<ModernMapScreen>
                       ? Icons.light_mode_rounded
                       : Icons.dark_mode_rounded,
                   onTap: () {
-                    unawaited(_setDarkModeOverride(!_currentIsDark));
+                    unawaited(context.read<TemaTercihi>().ayarla(
+                        _currentIsDark ? ThemeMode.light : ThemeMode.dark));
                   },
                   onLongPress: () {
-                    // M4: Sisteme geri dönüş yolu. Override bir kez set edilince
-                    // eskiden asla null'a dönmüyordu.
-                    unawaited(_setDarkModeOverride(null));
+                    // M4: Telefonun temasına geri dönüş yolu.
+                    unawaited(
+                        context.read<TemaTercihi>().ayarla(ThemeMode.system));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content:
-                            Text('Harita teması sistem ayarını takip ediyor'),
+                        content: Text('Tema telefonun ayarını takip ediyor'),
                         duration: Duration(seconds: 2),
                       ),
                     );

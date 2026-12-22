@@ -14,17 +14,26 @@ double kontrast(Color on, Color arka) {
 }
 
 void main() {
-  for (final (ad, r) in [('açık', PanoRenkleri.acik), ('koyu', PanoRenkleri.koyu)]) {
+  for (final (ad, r) in [
+    ('açık', PanoRenkleri.acik),
+    ('koyu', PanoRenkleri.koyu)
+  ]) {
     group('$ad tema kontrastı', () {
-      // Yazı: en az 4,5:1 (WCAG AA). Zemin ve yüzey, yazının durabileceği her yer.
+      // Yazı: en az 4,5:1 (WCAG AA). Zemin, yüzey ve bölüm: yazının durabileceği
+      // her yer.
       final yazilar = {
         'mürekkep': r.murekkep,
         'soluk': r.soluk,
         'zam': r.zam,
         'indirim': r.indirim,
+        'hata': r.hata,
       };
       for (final MapEntry(key: yaziAdi, value: yazi) in yazilar.entries) {
-        for (final (zeminAdi, zemin) in [('zemin', r.zemin), ('yüzey', r.yuzey), ('bölüm', r.bolum)]) {
+        for (final (zeminAdi, zemin) in [
+          ('zemin', r.zemin),
+          ('yüzey', r.yuzey),
+          ('bölüm', r.bolum)
+        ]) {
           test('$yaziAdi / $zeminAdi ≥ 4,5', () {
             expect(kontrast(yazi, zemin), greaterThanOrEqualTo(4.5));
           });
@@ -39,8 +48,8 @@ void main() {
         expect(kontrast(r.indirim, r.indirimZemin), greaterThanOrEqualTo(4.5));
       });
 
-      test('form alanı sınırı (soluk) ≥ 3 (WCAG 1.4.11)', () {
-        expect(kontrast(r.soluk, r.yuzey), greaterThanOrEqualTo(3));
+      test('su karadan ayrılır (≥ 1,25)', () {
+        expect(kontrast(r.su, r.harita), greaterThanOrEqualTo(1.25));
       });
 
       test('fark rengi: artış zam, düşüş indirim, sıfır soluk', () {
@@ -51,18 +60,86 @@ void main() {
     });
   }
 
-  test('kehribar açık zeminde yazı olarak okunmaz: tema düğme yazısını mürekkep yapar', () {
-    expect(kontrast(PanoRenkleri.acik.kehribar, PanoRenkleri.acik.zemin), lessThan(3));
+  // Token çiftleri yetmez: temanın bir bileşene atadığı renkler de token
+  // kuralını çiğneyebilir (F2 kapısı: koyu snackbar eylemi 1,68:1, form hata
+  // yazısı 4,0:1 idi).
+  for (final (ad, tema) in [
+    ('açık', PanoTema.acik()),
+    ('koyu', PanoTema.koyu())
+  ]) {
+    group('$ad tema: bileşenlere atanan çiftler', () {
+      final sema = tema.colorScheme;
+      void yazi(String ne, Color? on, Color? arka, {double sinir = 4.5}) {
+        test('$ne ≥ $sinir', () {
+          expect(on, isNotNull);
+          expect(arka, isNotNull);
+          expect(kontrast(on!, arka!), greaterThanOrEqualTo(sinir));
+        });
+      }
+
+      yazi('onSurface / surface', sema.onSurface, sema.surface);
+      yazi('onSurfaceVariant / surface', sema.onSurfaceVariant, sema.surface);
+      yazi('onPrimary / primary', sema.onPrimary, sema.primary);
+      yazi('onSecondary / secondary', sema.onSecondary, sema.secondary);
+      for (final (zeminAdi, zemin) in [
+        ('surface', sema.surface),
+        ('scaffold', tema.scaffoldBackgroundColor),
+        ('surfaceContainerHighest', sema.surfaceContainerHighest),
+      ]) {
+        yazi('error / $zeminAdi (form hata yazısı)', sema.error, zemin);
+      }
+      yazi('onError / error', sema.onError, sema.error);
+      yazi('form hata stili / surface',
+          tema.inputDecorationTheme.errorStyle?.color, sema.surface);
+      yazi('form ipucu / surface', tema.inputDecorationTheme.hintStyle?.color,
+          sema.surface);
+      final snack = tema.snackBarTheme;
+      yazi('snackbar yazısı', snack.contentTextStyle?.color,
+          snack.backgroundColor);
+      yazi('snackbar eylemi', snack.actionTextColor, snack.backgroundColor);
+      final nav = tema.navigationBarTheme;
+      yazi('sekme etiketi', nav.labelTextStyle?.resolve({})?.color,
+          nav.backgroundColor);
+      yazi(
+          'seçili sekme ikonu',
+          nav.iconTheme?.resolve({WidgetState.selected})?.color,
+          nav.indicatorColor);
+      final cip = tema.chipTheme;
+      yazi('çip etiketi', cip.labelStyle?.color, cip.backgroundColor);
+      yazi('seçili çip etiketi', cip.secondaryLabelStyle?.color,
+          cip.selectedColor);
+      final sayfa = tema.bottomSheetTheme;
+      yazi('alt sayfa tutamacı', sayfa.dragHandleColor, sayfa.backgroundColor,
+          sinir: 3);
+
+      test('1.0.x ekranlarını bozan varsayılanlar kapalı', () {
+        // Harita araması dolguyu temadan alıp okunmaz oluyordu; alt sayfalar
+        // kendi tutamacını çiziyor, tema ikincisini ekliyordu.
+        expect(tema.inputDecorationTheme.filled, isFalse);
+        expect(sayfa.showDragHandle, isNot(true));
+      });
+    });
+  }
+
+  test(
+      'kehribar açık zeminde yazı olarak okunmaz: tema düğme yazısını mürekkep yapar',
+      () {
+    expect(kontrast(PanoRenkleri.acik.kehribar, PanoRenkleri.acik.zemin),
+        lessThan(3));
     final tema = PanoTema.acik();
     expect(tema.colorScheme.primary, PanoRenkleri.acik.murekkep);
     final dolu = tema.filledButtonTheme.style!;
     expect(dolu.backgroundColor!.resolve({}), PanoRenkleri.acik.kehribar);
     expect(dolu.foregroundColor!.resolve({}), PanoRenkleri.acik.kehribarUstu);
-    expect(tema.textButtonTheme.style!.foregroundColor!.resolve({}), PanoRenkleri.acik.murekkep);
+    expect(tema.textButtonTheme.style!.foregroundColor!.resolve({}),
+        PanoRenkleri.acik.murekkep);
   });
 
   test('temalar Pano uzantısını ve yazı tiplerini taşır', () {
-    for (final (tema, r) in [(PanoTema.acik(), PanoRenkleri.acik), (PanoTema.koyu(), PanoRenkleri.koyu)]) {
+    for (final (tema, r) in [
+      (PanoTema.acik(), PanoRenkleri.acik),
+      (PanoTema.koyu(), PanoRenkleri.koyu)
+    ]) {
       expect(tema.extension<PanoRenkleri>(), same(r));
       expect(tema.scaffoldBackgroundColor, r.zemin);
       expect(tema.textTheme.displaySmall!.fontFamily, PanoYazi.baslik);
@@ -78,26 +155,52 @@ void main() {
     expect(stil.fontFeatures, contains(const FontFeature.tabularFigures()));
   });
 
-  test('lerp uçlarda kendi değerlerini verir', () {
-    final ara = PanoRenkleri.acik.lerp(PanoRenkleri.koyu, 1);
-    expect(ara.zemin, PanoRenkleri.koyu.zemin);
-    expect(PanoRenkleri.acik.lerp(PanoRenkleri.koyu, 0).zam, PanoRenkleri.acik.zam);
-    expect(PanoRenkleri.acik.copyWith(zam: const Color(0xFF000000)).zam, const Color(0xFF000000));
+  test('lerp ve copyWith her alanı kendi yerine bağlar', () {
+    const acik = PanoRenkleri.acik;
+    const koyu = PanoRenkleri.koyu;
+    // Açık ve koyu paletlerde ayrı değerli alanlar yanlış bağlamayı yakalar.
+    expect(_renkler(acik.lerp(koyu, 0)), _renkler(acik));
+    expect(_renkler(acik.lerp(koyu, 1)), _renkler(koyu));
+    expect(_renkler(acik.copyWith()), _renkler(acik));
+    expect(acik.copyWith(zam: const Color(0xFF000000)).zam,
+        const Color(0xFF000000));
   });
 
   test('harita stili Pano renklerini kullanır ve geçerli JSON', () {
-    final stil = PanoTema.haritaStili(PanoRenkleri.koyu, koyu: true);
-    expect(stil, contains('#131315'));
-    expect(stil, contains('#26262A'));
-    expect(jsonDecode(stil), isA<List<dynamic>>());
+    for (final r in [PanoRenkleri.acik, PanoRenkleri.koyu]) {
+      final kurallar = jsonDecode(PanoTema.haritaStili(r)) as List<dynamic>;
+      String renk(String tur, String oge) => (kurallar.firstWhere(
+            (k) => k['featureType'] == tur && k['elementType'] == oge,
+          )['stylers'] as List<dynamic>)
+              .first['color'] as String;
+      expect(renk('water', 'geometry'), _hex(r.su));
+      expect(renk('road', 'geometry'), _hex(r.yol));
+    }
   });
 
   test('pubspec\'teki her yazı tipi dosyası ve lisansı var', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final dosyalar = RegExp(r'asset: (assets/fonts/\S+\.ttf)').allMatches(pubspec).map((m) => m[1]!).toList();
+    final dosyalar = RegExp(r'asset: (assets/fonts/\S+\.ttf)')
+        .allMatches(pubspec)
+        .map((m) => m[1]!)
+        .toList();
     expect(dosyalar, hasLength(6));
-    for (final dosya in [...dosyalar, 'assets/lisanslar/OFL_Inter.txt', 'assets/lisanslar/OFL_SpaceGrotesk.txt']) {
+    for (final dosya in [
+      ...dosyalar,
+      'assets/lisanslar/OFL_Inter.txt',
+      'assets/lisanslar/OFL_SpaceGrotesk.txt'
+    ]) {
       expect(File(dosya).existsSync(), isTrue, reason: dosya);
     }
   });
 }
+
+List<Color> _renkler(PanoRenkleri r) => [
+      r.zemin, r.yuzey, r.bolum, r.murekkep, r.soluk, r.cizgi, r.kehribar,
+      r.kehribarUstu, r.zam, //
+      r.indirim, r.indirimZemin, r.harita, r.yol, r.su, r.hata, r.iyi, r.uyari,
+      r.kotu,
+    ];
+
+String _hex(Color c) =>
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

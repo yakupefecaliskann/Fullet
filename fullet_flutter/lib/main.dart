@@ -12,6 +12,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
+import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
 import 'screens/modern_map_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -24,7 +25,7 @@ import 'utils/app_version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  _yaziTipiLisanslari();
+  _yaziTipiLisanslariniKaydet();
   // Sürümü heartbeat'ten ÖNCE oku: app_heartbeats.app_version kohort
   // analizini besliyor, yanlış kohort verisi haftalar sonra fark edilir.
   await AppVersion.init();
@@ -104,11 +105,13 @@ Future<void> main() async {
   );
   AppHeartbeatService.start();
   await NotificationService.initialize();
+  final temaTercihi = await TemaTercihi.yukle();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
+        ChangeNotifierProvider.value(value: temaTercihi),
       ],
       child: const FulletApp(),
     ),
@@ -142,7 +145,7 @@ class _FulletAppState extends State<FulletApp> {
       debugShowCheckedModeBanner: false,
       theme: PanoTema.acik(),
       darkTheme: PanoTema.koyu(),
-      themeMode: ThemeMode.system,
+      themeMode: context.watch<TemaTercihi>().mod,
       home: FutureBuilder<Widget>(
         future: _initialScreen,
         builder: (context, snapshot) {
@@ -217,10 +220,14 @@ class _ConfigurationErrorApp extends StatelessWidget {
 
 /// Gömülü yazı tiplerinin lisansları (SIL OFL 1.1, dağıtımda birlikte verilmesi
 /// şart) uygulamanın lisans sayfasına eklenir.
-void _yaziTipiLisanslari() {
+void _yaziTipiLisanslariniKaydet() {
   LicenseRegistry.addLicense(() async* {
-    for (final (ad, dosya) in const [('Inter', 'OFL_Inter.txt'), ('Space Grotesk', 'OFL_SpaceGrotesk.txt')]) {
-      yield LicenseEntryWithLineBreaks([ad], await rootBundle.loadString('assets/lisanslar/$dosya'));
+    for (final (ad, dosya) in const [
+      ('Inter', 'OFL_Inter.txt'),
+      ('Space Grotesk', 'OFL_SpaceGrotesk.txt')
+    ]) {
+      yield LicenseEntryWithLineBreaks(
+          [ad], await rootBundle.loadString('assets/lisanslar/$dosya'));
     }
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 /// Pano tasarım dili (F2): istasyondaki fiyat panosu gibi önce rakam, yüksek
@@ -7,8 +9,10 @@ import 'package:flutter/material.dart';
 /// Renkler, yazı tipleri ve ölçüler yalnızca buradan okunur:
 /// `context.pano.zam`, `PanoYazi.rakam(32)`, `PanoOlcu.kose`. Durum (iyi, uyarı,
 /// kötü) hiçbir yerde yalnızca renkle anlatılmaz: ikon ve yazıyla birlikte
-/// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) da
-/// kullanılır; biri değişirse öbürü de değişmeli.
+/// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) ve
+/// iki ikon üreticisinde (fullet_flutter/tool/ikon_uret.py,
+/// admin_panel/scripts/ikon_uret.py: MUREKKEP, KEHRIBAR) da kullanılır; biri
+/// değişirse öbürleri de değişmeli. [su] ve [hata] yalnızca uygulamada var.
 @immutable
 class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
   const PanoRenkleri({
@@ -25,6 +29,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     required this.indirimZemin,
     required this.harita,
     required this.yol,
+    required this.su,
+    required this.hata,
     required this.iyi,
     required this.uyari,
     required this.kotu,
@@ -59,9 +65,14 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
   final Color indirim;
   final Color indirimZemin;
 
-  /// Harita zemini ve yolları.
+  /// Harita zemini, yolları ve suyu (su karadan en az 1,25:1 ayrılır).
   final Color harita;
   final Color yol;
+  final Color su;
+
+  /// Hata yazısı ve hata kenarı (form hatası; zemin, yüzey ve bölüm üstünde
+  /// en az 4,5:1). Material'in `colorScheme.error`'u budur.
+  final Color hata;
 
   /// Durum işaretinin zemini (üstünde ikon); yazı rengi olarak kullanılmaz.
   final Color iyi;
@@ -82,6 +93,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     indirimZemin: Color(0xFFE3EAFD),
     harita: Color(0xFFECECE6),
     yol: Color(0xFFFFFFFF),
+    su: Color(0xFFBCD3E6),
+    hata: Color(0xFFB3261E),
     iyi: Color(0xFF0AAC23),
     uyari: Color(0xFFFBB315),
     kotu: Color(0xFFDC3C3D),
@@ -101,6 +114,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     indirimZemin: Color(0xFF16243B),
     harita: Color(0xFF131315),
     yol: Color(0xFF26262A),
+    su: Color(0xFF152B42),
+    hata: Color(0xFFF87171),
     iyi: Color(0xFF0AAC23),
     uyari: Color(0xFFFBB315),
     kotu: Color(0xFFDC3C3D),
@@ -124,6 +139,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     Color? indirimZemin,
     Color? harita,
     Color? yol,
+    Color? su,
+    Color? hata,
     Color? iyi,
     Color? uyari,
     Color? kotu,
@@ -142,6 +159,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
       indirimZemin: indirimZemin ?? this.indirimZemin,
       harita: harita ?? this.harita,
       yol: yol ?? this.yol,
+      su: su ?? this.su,
+      hata: hata ?? this.hata,
       iyi: iyi ?? this.iyi,
       uyari: uyari ?? this.uyari,
       kotu: kotu ?? this.kotu,
@@ -166,6 +185,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
       indirimZemin: ara(indirimZemin, other.indirimZemin),
       harita: ara(harita, other.harita),
       yol: ara(yol, other.yol),
+      su: ara(su, other.su),
+      hata: ara(hata, other.hata),
       iyi: ara(iyi, other.iyi),
       uyari: ara(uyari, other.uyari),
       kotu: ara(kotu, other.kotu),
@@ -180,24 +201,33 @@ abstract final class PanoYazi {
   static const metin = 'Inter';
 
   /// Fiyat ve sayı: eşit genişlikli rakamlar, satır satır hizalı durur.
-  static TextStyle rakam(double boyut, {FontWeight agirlik = FontWeight.w700, Color? renk}) {
+  /// Gömülü ağırlıklar yalnızca 700 (büyük rakam) ve 500 (ikincil rakam);
+  /// başkası verilirse motor sahte kalınlık üretir.
+  static TextStyle rakam(double boyut,
+      {FontWeight agirlik = FontWeight.w700, Color? renk}) {
+    assert(agirlik == FontWeight.w700 || agirlik == FontWeight.w500,
+        'Space Grotesk yalnızca 500 ve 700 gömülü');
     return TextStyle(
       fontFamily: baslik,
       fontSize: boyut,
       fontWeight: agirlik,
       color: renk,
       height: 1.05,
+      // Büyük rakamlar (24 ve üstü) biraz sıkılaşır; panodaki gibi bütün durur.
       letterSpacing: boyut >= 24 ? -0.02 * boyut : 0,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
   }
 }
 
-/// Ölçüler: köşe yarıçapı, boşluk adımı ve en küçük dokunma alanı.
+/// Ölçüler: köşe yarıçapı, boşluk adımı, ekran kenar boşluğu ve en küçük
+/// dokunma alanı.
 abstract final class PanoOlcu {
   static const double kose = 16;
   static const double koseKucuk = 10;
   static const double bosluk = 8;
+
+  /// Ekran kenarıyla içerik arasındaki yatay boşluk.
   static const double kenar = 16;
 
   /// Android erişilebilirlik yönergesi: dokunulan her öğe en az 48 dp.
@@ -205,14 +235,22 @@ abstract final class PanoOlcu {
 }
 
 extension PanoBaglam on BuildContext {
-  /// Etkin temanın Pano renkleri.
-  PanoRenkleri get pano => Theme.of(this).extension<PanoRenkleri>() ?? PanoRenkleri.acik;
+  /// Etkin temanın Pano renkleri. İç içe bir `Theme(data: ThemeData(...))`
+  /// uzantıyı taşımazsa en azından parlaklığa uygun palet döner.
+  PanoRenkleri get pano {
+    final tema = Theme.of(this);
+    return tema.extension<PanoRenkleri>() ??
+        (tema.brightness == Brightness.dark
+            ? PanoRenkleri.koyu
+            : PanoRenkleri.acik);
+  }
 }
 
 /// Uygulamanın açık ve koyu teması; Material bileşenleri de Pano renklerini
 /// kullanır. Ana eylem kehribar zeminde siyah yazı (iki temada da 10:1);
 /// metin düğmeleri ve ikonlar mürekkep rengindedir: kehribar açık zeminde
-/// yazı olarak okunmaz (1,8:1).
+/// yazı olarak okunmaz (1,8:1). Temanın bileşenlere atadığı yazı/zemin
+/// çiftleri test/theme/pano_test.dart'ta ölçülür.
 abstract final class PanoTema {
   static ThemeData acik() => _tema(PanoRenkleri.acik, Brightness.light);
 
@@ -225,8 +263,8 @@ abstract final class PanoTema {
       onPrimary: r.zemin,
       secondary: r.kehribar,
       onSecondary: r.kehribarUstu,
-      error: r.kotu,
-      onError: const Color(0xFFFFFFFF),
+      error: r.hata,
+      onError: r.zemin,
       surface: r.yuzey,
       onSurface: r.murekkep,
       onSurfaceVariant: r.soluk,
@@ -241,6 +279,9 @@ abstract final class PanoTema {
     );
     final yazilar = _yazilar(r);
     final kose = BorderRadius.circular(PanoOlcu.kose);
+    final kucukYaricap = BorderRadius.circular(PanoOlcu.koseKucuk);
+    final kucukKose = RoundedRectangleBorder(borderRadius: kucukYaricap);
+    final koyu = parlaklik == Brightness.dark;
     const enAz = Size(PanoOlcu.dokunma, PanoOlcu.dokunma);
     final dugmeYazisi = yazilar.labelLarge;
     return ThemeData(
@@ -269,16 +310,20 @@ abstract final class PanoTema {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: kose),
       ),
+      // Tutamaç temada açık değil: 1.0.x'in alt sayfaları kendi tutamacını
+      // çiziyor, tema ikincisini ekleyip içeriği 48 dp itiyordu. Yeni sayfa
+      // `showDragHandle: true` verirse rengi buradan gelir (yüzeyde 6,7:1).
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,
-        showDragHandle: true,
-        dragHandleColor: r.cizgi,
+        dragHandleColor: r.soluk,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(PanoOlcu.kose)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(PanoOlcu.kose)),
         ),
       ),
-      drawerTheme: DrawerThemeData(backgroundColor: r.yuzey, surfaceTintColor: Colors.transparent),
+      drawerTheme: DrawerThemeData(
+          backgroundColor: r.yuzey, surfaceTintColor: Colors.transparent),
       dialogTheme: DialogThemeData(
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,
@@ -288,15 +333,20 @@ abstract final class PanoTema {
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,
         indicatorColor: r.kehribar,
-        height: 68,
+        height: 68, // Material varsayılanı 80; üç sekme ve etiketi 68'e sığar.
         labelTextStyle: WidgetStateProperty.resolveWith(
           (d) => yazilar.labelMedium?.copyWith(
             color: r.murekkep,
-            fontWeight: d.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: d.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
-          (d) => IconThemeData(color: d.contains(WidgetState.selected) ? r.kehribarUstu : r.murekkep),
+          (d) => IconThemeData(
+              color: d.contains(WidgetState.selected)
+                  ? r.kehribarUstu
+                  : r.murekkep),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -305,7 +355,7 @@ abstract final class PanoTema {
           foregroundColor: r.kehribarUstu,
           minimumSize: enAz,
           textStyle: dugmeYazisi,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk)),
+          shape: kucukKose,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -314,22 +364,27 @@ abstract final class PanoTema {
           minimumSize: enAz,
           textStyle: dugmeYazisi,
           side: BorderSide(color: r.soluk),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk)),
+          shape: kucukKose,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: r.murekkep, minimumSize: enAz, textStyle: dugmeYazisi),
+        style: TextButton.styleFrom(
+            foregroundColor: r.murekkep,
+            minimumSize: enAz,
+            textStyle: dugmeYazisi),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(foregroundColor: r.murekkep, minimumSize: enAz),
+        style: IconButton.styleFrom(
+            foregroundColor: r.murekkep, minimumSize: enAz),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: r.bolum,
         selectedColor: r.kehribar,
         labelStyle: yazilar.labelLarge?.copyWith(color: r.murekkep),
-        secondaryLabelStyle: yazilar.labelLarge?.copyWith(color: r.kehribarUstu),
+        secondaryLabelStyle:
+            yazilar.labelLarge?.copyWith(color: r.kehribarUstu),
         side: BorderSide.none,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk)),
+        shape: kucukKose,
         checkmarkColor: r.kehribarUstu,
       ),
       switchTheme: SwitchThemeData(
@@ -343,36 +398,42 @@ abstract final class PanoTema {
           (d) => d.contains(WidgetState.selected) ? r.kehribar : r.soluk,
         ),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: r.murekkep, linearTrackColor: r.bolum),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+          color: r.murekkep, linearTrackColor: r.bolum),
+      // Dolgu yok: 1.0.x'in alanları (ör. harita araması) kendi kutusunun
+      // içinde; dolgu isteyen alan kendisi verir.
       inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: r.yuzey,
         hintStyle: yazilar.bodyLarge?.copyWith(color: r.soluk),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk),
+          borderRadius: kucukYaricap,
           borderSide: BorderSide(color: r.soluk),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk),
+          borderRadius: kucukYaricap,
           borderSide: BorderSide(color: r.soluk),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk),
+          borderRadius: kucukYaricap,
           borderSide: BorderSide(color: r.murekkep, width: 2),
         ),
+        errorStyle: yazilar.bodySmall?.copyWith(color: r.hata),
       ),
+      // Açıkta mürekkep, koyuda bölüm zemini: kehribar eylem iki temada da
+      // koyu zeminde kalır (10,3:1 ve 8,6:1); açık zeminde 1,7:1'e düşerdi.
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: r.murekkep,
-        contentTextStyle: yazilar.bodyMedium?.copyWith(color: r.zemin),
+        backgroundColor: koyu ? r.bolum : r.murekkep,
+        contentTextStyle:
+            yazilar.bodyMedium?.copyWith(color: koyu ? r.murekkep : r.zemin),
         actionTextColor: r.kehribar,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk)),
+        shape: kucukKose,
       ),
     );
   }
 
   static TextTheme _yazilar(PanoRenkleri r) {
-    TextStyle baslik(double boyut, FontWeight agirlik, {double? sikilik}) => TextStyle(
+    TextStyle baslik(double boyut, FontWeight agirlik, {double? sikilik}) =>
+        TextStyle(
           fontFamily: PanoYazi.baslik,
           fontSize: boyut,
           fontWeight: agirlik,
@@ -380,7 +441,9 @@ abstract final class PanoTema {
           letterSpacing: sikilik,
           color: r.murekkep,
         );
-    TextStyle metin(double boyut, FontWeight agirlik, Color renk, {double yukseklik = 1.45}) => TextStyle(
+    TextStyle metin(double boyut, FontWeight agirlik, Color renk,
+            {double yukseklik = 1.45}) =>
+        TextStyle(
           fontFamily: PanoYazi.metin,
           fontSize: boyut,
           fontWeight: agirlik,
@@ -408,22 +471,31 @@ abstract final class PanoTema {
 
   /// Google Haritalar stilleri: Pano'nun harita ve yol renkleri, ilgi
   /// noktaları ve toplu taşıma kapalı (istasyon pinleri öne çıksın).
-  static String haritaStili(PanoRenkleri r, {required bool koyu}) {
-    String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-    final su = koyu ? '#0E1A26' : '#D7E3EC';
-    return '''
-[
-  {"elementType": "geometry", "stylers": [{"color": "${hex(r.harita)}"}]},
-  {"elementType": "labels.text.fill", "stylers": [{"color": "${hex(r.soluk)}"}]},
-  {"elementType": "labels.text.stroke", "stylers": [{"color": "${hex(r.harita)}"}]},
-  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "${hex(r.yol)}"}]},
-  {"featureType": "road", "elementType": "geometry.stroke", "stylers": [{"color": "${hex(r.cizgi)}"}]},
-  {"featureType": "road", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
-  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "$su"}]},
-  {"featureType": "poi", "stylers": [{"visibility": "off"}]},
-  {"featureType": "transit", "stylers": [{"visibility": "off"}]},
-  {"featureType": "administrative", "elementType": "geometry.stroke", "stylers": [{"color": "${hex(r.cizgi)}"}]}
-]
-''';
+  static String haritaStili(PanoRenkleri r) {
+    String hex(Color c) =>
+        '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+    Map<String, Object> kural(
+            Map<String, String> secici, Map<String, String> stil) =>
+        {
+          ...secici,
+          'stylers': [stil],
+        };
+    const kapali = {'visibility': 'off'};
+    return jsonEncode([
+      kural({'elementType': 'geometry'}, {'color': hex(r.harita)}),
+      kural({'elementType': 'labels.text.fill'}, {'color': hex(r.soluk)}),
+      kural({'elementType': 'labels.text.stroke'}, {'color': hex(r.harita)}),
+      kural({'featureType': 'road', 'elementType': 'geometry'},
+          {'color': hex(r.yol)}),
+      kural({'featureType': 'road', 'elementType': 'geometry.stroke'},
+          {'color': hex(r.cizgi)}),
+      kural({'featureType': 'road', 'elementType': 'labels.icon'}, kapali),
+      kural({'featureType': 'water', 'elementType': 'geometry'},
+          {'color': hex(r.su)}),
+      kural({'featureType': 'poi'}, kapali),
+      kural({'featureType': 'transit'}, kapali),
+      kural({'featureType': 'administrative', 'elementType': 'geometry.stroke'},
+          {'color': hex(r.cizgi)}),
+    ]);
   }
 }
