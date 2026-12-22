@@ -124,6 +124,52 @@ void main() {
     expect(sunucu.istekler.length, 6);
   });
 
+  test('il değişince düşen okuma sonraki denetimde yinelenir', () async {
+    final sunucu = SahteSunucu({..._yayin(), 'il/ankara.json': 503});
+    final simdi = DateTime.utc(2026, 12, 22, 4);
+    final d = await _kur(sunucu.istemci, saat: () => simdi);
+    await d.yenile();
+    await d.ilSec('ANKARA');
+    expect(
+        (d.yenilenemedi, d.akisYenilenemedi, d.fiyatlar), (true, false, null));
+    sunucu.dosyalar['il/ankara.json'] = _ankara();
+    await d.gerekirseYenile();
+    expect(d.fiyatlar?.ad, 'Ankara');
+  });
+
+  test('zam akışı düşerse yalnızca o söylenir', () async {
+    final sunucu = SahteSunucu({..._yayin(), 'ozet.json': 503});
+    final d = await _kur(sunucu.istemci);
+    await d.yenile();
+    expect((d.yenilenemedi, d.akisYenilenemedi), (false, true));
+    expect(d.fiyatlar, isNotNull);
+  });
+
+  test('yeni il okunamayınca eskisine dönmek ağ beklemeden gösterir', () async {
+    final d =
+        await _kur(SahteSunucu({..._yayin(), 'il/ankara.json': 503}).istemci);
+    await d.yenile();
+    await d.ilSec('ANKARA');
+    final secim = d.ilSec('ISTANBUL');
+    expect(d.fiyatlar?.ad, 'İstanbul');
+    await secim;
+  });
+
+  test('beklenmeyen hata sonraki yenilemeyi kilitlemez', () async {
+    var bozuk = true;
+    final saglam = SahteSunucu(_yayin()).istemci;
+    final d = await _kur(MockClient((istek) async {
+      if (bozuk) throw StateError('beklenmedik');
+      return http.Response.fromStream(
+          await saglam.send(http.Request(istek.method, istek.url)));
+    }));
+    await expectLater(d.yenile(), throwsStateError);
+    expect(d.yenileniyor, isFalse);
+    bozuk = false;
+    await d.yenile();
+    expect(d.fiyatlar, isNotNull);
+  });
+
   test('aynı anda istenen iki yenileme tek okumadır', () async {
     final sunucu = SahteSunucu(_yayin());
     final d = await _kur(sunucu.istemci);

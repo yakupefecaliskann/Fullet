@@ -2,19 +2,20 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
-import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
+import '../../destek/saglayicilar.dart';
 import 'sahte_abonelik.dart';
 
 void main() {
   late SahteAbonelik abonelik;
   late FiyatlarDenetleyicisi fiyatlar;
   late bool izin;
+  late bool pencereCikar;
 
   BildirimDenetleyicisi denetleyici(SharedPreferences prefs) =>
       BildirimDenetleyicisi(
@@ -22,16 +23,17 @@ void main() {
         fiyatlar: fiyatlar,
         abonelik: abonelik,
         izinVarMi: () async => izin,
-        izinSor: () async => izin = true,
+        izinSor: () async => pencereCikar && (izin = true),
       );
 
   Future<BildirimDenetleyicisi> kur(
-      [Map<String, Object> tercihler = const {
+      {Map<String, Object> tercihler = const {
         'seciliIl': 'ISTANBUL',
         'defaultFuel': 'LPG',
-      }]) async {
+      },
+      bool bildirimSecildi = true}) async {
     SharedPreferences.setMockInitialValues(
-        {ilkAcilisAnahtari: true, ...tercihler});
+        {if (bildirimSecildi) ...bildirimAcik, ...tercihler});
     final prefs = await SharedPreferences.getInstance();
     fiyatlar = FiyatlarDenetleyicisi(
       depo: YayinDeposu(
@@ -49,9 +51,10 @@ void main() {
   setUp(() {
     abonelik = SahteAbonelik();
     izin = true;
+    pencereCikar = true;
   });
 
-  test('varsayılan: seçili il ve yakıtta iki tür de açık', () async {
+  test('bildirimler açıkken seçili il ve yakıtın iki konusu', () async {
     final d = await kur();
     await d.yenile();
     expect(abonelik.aboneler, {'il_istanbul_lpg', 'beklenti_lpg'});
@@ -68,30 +71,58 @@ void main() {
     final d = await kur();
     await d.yenile();
     expect(abonelik.istekler, isEmpty);
-    expect(d.davetGoster, isTrue);
+    expect(abonelik.belirtecIstegi, 0);
 
-    expect(await d.izinIste(), isTrue);
+    expect(await d.bildirimleriAc(), isTrue);
     await pumpEventQueue();
     expect(abonelik.aboneler, hasLength(2));
-    expect(d.davetGoster, isFalse);
 
     izin = false;
     await d.yenile();
     expect(abonelik.aboneler, isEmpty);
   });
 
-  test('izin baştan verili olsa da ilk açılış bitmeden abone olunmaz',
-      () async {
-    final d = await kur(const {ilkAcilisAnahtari: false});
+  test('izin baştan verili olsa da sorulmadan abone olunmaz', () async {
+    final d = await kur(bildirimSecildi: false);
     await d.yenile();
+    await fiyatlar.ilSec('ANKARA');
+    await d.yakitlariSec({'Motorin'});
     expect(abonelik.istekler, isEmpty);
+    expect(abonelik.belirtecIstegi, 0, reason: 'belirteç de üretilmez');
+    expect((d.gerceklesen, d.beklenen, d.davetGoster), (false, false, true));
+
+    await d.bildirimleriAc();
+    await pumpEventQueue();
+    expect((d.gerceklesen, d.beklenen, d.davetGoster), (true, true, false));
+    expect(abonelik.aboneler, {'il_ankara_motorin', 'beklenti_motorin'});
+  });
+
+  test('yalnızca bir tür açıkken izin istemek ötekini açmaz', () async {
+    izin = false;
+    final d = await kur(bildirimSecildi: false);
+    await d.gerceklesenSec(true);
+    expect(d.davetGoster, isFalse, reason: 'anahtar da bir yanıttır');
+    await d.bildirimleriAc();
+    await pumpEventQueue();
+    expect(d.beklenen, isFalse);
+    expect(abonelik.aboneler, {'il_istanbul_lpg'});
+  });
+
+  test('izin penceresi çıkmasa da telefondaki gerçek izin geçerlidir',
+      () async {
+    pencereCikar = false;
+    final d = await kur(bildirimSecildi: false);
+    expect(await d.bildirimleriAc(), isFalse);
+    await pumpEventQueue();
+    expect(d.izinli, isTrue);
+    expect(abonelik.aboneler, hasLength(2));
   });
 
   test('izin, aboneliğin ağ yanıtını beklemeden döner', () async {
     izin = false;
     final d = await kur();
     abonelik.bekle = Completer();
-    expect(await d.izinIste(), isTrue);
+    expect(await d.bildirimleriAc(), isTrue);
     expect(d.izinli, isTrue);
     abonelik.bekle!.complete();
   });
@@ -118,7 +149,7 @@ void main() {
   });
 
   test('il seçilmemişse yalnızca ülke geneli beklenti konusu', () async {
-    final d = await kur(const {});
+    final d = await kur(tercihler: const {});
     await d.yenile();
     expect(abonelik.aboneler, {'beklenti_benzin'});
   });
@@ -130,6 +161,31 @@ void main() {
     await prefs.setString('defaultFuel', 'Motorin');
     await d.yenile();
     expect(abonelik.aboneler, {'il_istanbul_lpg', 'beklenti_lpg'});
+  });
+
+  test('belirteç beklenirken değişen yakıt ilk aboneliği bozmaz', () async {
+    final d = await kur();
+    abonelik.belirtecBekle = Completer();
+    final yenileme = d.yenile();
+    await pumpEventQueue();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('defaultFuel', 'Motorin');
+    abonelik.belirtecBekle!.complete();
+    await yenileme;
+    expect(d.yakitlar, {'LPG'});
+    expect(abonelik.aboneler, {'il_istanbul_lpg', 'beklenti_lpg'});
+  });
+
+  test("1.0.x'ten kalan Elektrik seçimi benzin sayılır", () async {
+    final d = await kur(tercihler: const {
+      'seciliIl': 'ISTANBUL',
+      'defaultFuel': 'Elektrik',
+    });
+    await d.yenile();
+    expect(d.yakitlar, {'Kursunsuz 95'});
+    expect(d.esitlenemedi, isFalse);
+    await d.yakitlariSec({...d.yakitlar, 'LPG'});
+    expect(abonelik.aboneler, contains('il_istanbul_lpg'));
   });
 
   test('ağ yokken söylenir, sonraki yenileme tamamlar', () async {
@@ -151,11 +207,30 @@ void main() {
       ..hata = TimeoutException('yanıt yok')
       ..gecikmeli = true;
     await d.yenile();
+    abonelik.agGeldi();
     expect(abonelik.aboneler, isNotEmpty);
-    abonelik.hata = null;
     await d.gerceklesenSec(false);
     await d.beklenenSec(false);
     expect(abonelik.aboneler, isEmpty);
+
+    abonelik.istekler.clear();
+    await d.yenile();
+    expect(abonelik.istekler, isEmpty, reason: 'bırakma yinelenmez');
+  });
+
+  test('çevrimdışı kapatıp açınca kuyruktaki bırakma aboneliği götürmez',
+      () async {
+    final d = await kur();
+    await d.yenile();
+    abonelik
+      ..hata = TimeoutException('ağ yok')
+      ..gecikmeli = true;
+    await d.gerceklesenSec(false);
+    await d.gerceklesenSec(true);
+    expect(d.esitlenemedi, isTrue);
+    abonelik.agGeldi();
+    await d.yenile();
+    expect(abonelik.aboneler, {'il_istanbul_lpg', 'beklenti_lpg'});
   });
 
   test('yeni kurulumda (yedekten dönen tercihler) yeniden abone olunur',
@@ -182,15 +257,27 @@ void main() {
   });
 
   test('davet kapatılınca bir daha gösterilmez', () async {
-    izin = false;
-    final d = await kur();
-    expect(d.davetGoster, isFalse, reason: 'izin henüz sorulmadı');
-    await d.yenile();
+    final d = await kur(bildirimSecildi: false);
     expect(d.davetGoster, isTrue);
     await d.davetiKapat();
     expect(d.davetGoster, isFalse);
     final yeni = denetleyici(await SharedPreferences.getInstance());
-    await yeni.yenile();
     expect(yeni.davetGoster, isFalse);
+  });
+
+  test('kapandıktan sonra ne dinleyici çağrılır ne il izlenir', () async {
+    final d = await kur();
+    await d.yenile();
+    abonelik.bekle = Completer();
+    final secim = d.yakitlariSec({'Motorin'});
+    await pumpEventQueue();
+    d.dispose();
+    abonelik.bekle!.complete();
+    await expectLater(secim, completes);
+
+    abonelik.istekler.clear();
+    await fiyatlar.ilSec('ANKARA');
+    await pumpEventQueue();
+    expect(abonelik.istekler, isEmpty);
   });
 }

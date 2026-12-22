@@ -24,6 +24,7 @@ Future<void> _kur(
   SahteIzin? izin,
   ThemeData? tema,
   double yazi = 1,
+  bool bildirimSecildi = true,
 }) async {
   await tester.pumpWidget(await saglayicilarla(
     MaterialApp(
@@ -36,12 +37,13 @@ Future<void> _kur(
     tercihler: tercihler,
     abonelik: abonelik,
     izin: izin,
+    bildirimSecildi: bildirimSecildi,
   ));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('seçili yakıtların duyuruları ve ili', (tester) async {
+  testWidgets('seçili yakıtların bildirimleri ve ili', (tester) async {
     final abonelik = SahteAbonelik();
     await _kur(tester, abonelik: abonelik);
     expect(find.textContaining('İlin: İstanbul.'), findsOneWidget);
@@ -72,7 +74,28 @@ void main() {
     await tester.tap(find.widgetWithText(FilterChip, 'Motorin'));
     await tester.pumpAndSettle();
     expect(find.text('Yakıt seçmezsen bildirim gelmez.'), findsOneWidget);
-    expect(find.text('Seçtiğin yakıtlarda duyuru yok.'), findsOneWidget);
+    expect(
+        find.text('Seçtiğin yakıtlarda henüz bildirim yok.'), findsOneWidget);
+  });
+
+  testWidgets('telefonlara gönderilmeyen kayıt gösterilmez', (tester) async {
+    final akis = ornekAkis();
+    for (final kayit in akis['bildirimler']! as List) {
+      (kayit as Map)['gonderim'] = 'kuru';
+    }
+    await _kur(tester, sunucu: SahteSunucu({'bildirimler.json': akis}));
+    expect(find.text('Motorine 1,20 TL zam geldi'), findsNothing);
+    expect(
+        find.text('Seçtiğin yakıtlarda henüz bildirim yok.'), findsOneWidget);
+  });
+
+  testWidgets('hiç yanıtlamamış kullanıcıda anahtarlar kapalı', (tester) async {
+    final abonelik = SahteAbonelik();
+    await _kur(tester, abonelik: abonelik, bildirimSecildi: false);
+    final anahtarlar =
+        tester.widgetList<SwitchListTile>(find.byType(SwitchListTile));
+    expect(anahtarlar.map((a) => a.value), [false, false]);
+    expect(abonelik.belirtecIstegi, 0);
   });
 
   testWidgets('izin kapalıysa söylenir ve buradan açılır', (tester) async {
@@ -94,11 +117,11 @@ void main() {
         find.text('Fiyatlar ekranında ilini seçince başlar.'), findsOneWidget);
   });
 
-  testWidgets('duyurular okunamazsa söylenir; yenilenemeyince eldeki kalır',
+  testWidgets('bildirimler okunamazsa söylenir; yenilenemeyince eldeki kalır',
       (tester) async {
     final sunucu = SahteSunucu({'bildirimler.json': 503});
     await _kur(tester, sunucu: sunucu);
-    expect(find.text('Duyurular okunamadı. Aşağı çekip yeniden dene.'),
+    expect(find.text('Bildirimler okunamadı. Aşağı çekip yeniden dene.'),
         findsOneWidget);
 
     Future<void> cek() async {
@@ -132,6 +155,23 @@ void main() {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     });
   }
+
+  testWidgets('merkez açıkken yeniden açmak ikincisini eklemez',
+      (tester) async {
+    final gezgin = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(await saglayicilarla(
+      MaterialApp(navigatorKey: gezgin, home: const Text('ana')),
+      istemci: SahteSunucu({'bildirimler.json': ornekAkis()}).istemci,
+    ));
+    for (var i = 0; i < 2; i++) {
+      BildirimlerEkrani.ac(gezgin.currentState!);
+      await tester.pumpAndSettle();
+      expect(find.byType(BildirimlerEkrani), findsOneWidget);
+    }
+    gezgin.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('ana'), findsOneWidget);
+  });
 
   test('manifest kanalı uygulamanın kanalıyla aynı', () {
     final manifest =

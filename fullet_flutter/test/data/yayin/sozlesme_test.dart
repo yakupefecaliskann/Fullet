@@ -84,11 +84,12 @@ void main() {
       json['bildirimler'],
       {
         'kimlik', 'tur', 'yakit', 'yon', 'tutar', 'baslik', 'metin', //
-        'olay_zamani', 'karar',
+        'olay_zamani', 'karar', 'gonderim',
       },
-      yokSayilan: {'konu_sayisi', 'gonderim'},
+      yokSayilan: {'konu_sayisi'},
     );
     expect(akis.bildirimler.map((k) => k.tur),
         [AkisTuru.beklenen, AkisTuru.gerceklesti]);
+    expect(akis.bildirimler.map((k) => k.planlandi), [true, true]);
   });
 }

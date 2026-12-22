@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/acilis/acilis_ekrani.dart';
 import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
-import 'package:fullet_flutter/features/acilis/konumdan_il.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_ekrani.dart';
+import 'package:fullet_flutter/features/fiyatlar/konumdan_il.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +17,7 @@ import '../bildirimler/sahte_abonelik.dart';
 
 Future<void> _kur(
   WidgetTester tester, {
-  String? konum,
+  FutureOr<String?> konum,
   SahteAbonelik? abonelik,
   SahteIzin? izin,
   ThemeData? tema,
@@ -83,7 +85,8 @@ void main() {
       (tester) async {
     await _kur(tester);
     await _basla(tester);
-    expect(find.text('Hangi ilin fiyatlarını göstereyim?'), findsOneWidget);
+    expect(
+        find.text('Hangi ilin fiyatlarını görmek istersin?'), findsOneWidget);
   });
 
   testWidgets('bildirim istemeyen abone olmaz ve yeniden sorulmaz',
@@ -113,6 +116,22 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, 'Adana'));
     await tester.pumpAndSettle();
     expect(find.text('Adana'), findsOneWidget);
+  });
+
+  testWidgets('konum aranırken listeden seçilen il ezilmez', (tester) async {
+    final konum = Completer<String?>();
+    await _kur(tester, konum: konum.future);
+    await tester.tap(find.text('Konumumdan bul'));
+    await tester.pump();
+    expect(find.text('Konumun aranıyor'), findsOneWidget);
+    await tester.tap(find.text('Listeden seç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Adana'));
+    await tester.pumpAndSettle();
+    konum.complete('ISTANBUL');
+    await tester.pumpAndSettle();
+    expect(find.text('Adana'), findsOneWidget);
+    expect(find.text('İstanbul'), findsNothing);
   });
 
   for (final (ad, tema) in [

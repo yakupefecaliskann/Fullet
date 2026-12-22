@@ -44,8 +44,8 @@ class BildirimDaveti extends StatelessWidget {
       );
 }
 
-/// Bildirimleri açar, gerekiyorsa izni ister. Android pencereyi artık göstermiyorsa (iki kez reddedilmiş)
-/// telefon ayarlarına yönlendirir.
+/// Bildirimleri açar, gerekiyorsa izni ister. Android pencereyi artık
+/// göstermiyorsa (iki kez reddedilmiş) telefon ayarlarına yönlendirir.
 Future<void> bildirimleriAc(BuildContext context) async {
   final mesajlar = ScaffoldMessenger.of(context);
   if (await context.read<BildirimDenetleyicisi>().bildirimleriAc()) return;

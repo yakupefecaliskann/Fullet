@@ -115,7 +115,7 @@ Map<String, Object?> ornekAkis({String guncelleme = '2026-12-22T03:32:00Z'}) =>
           'olay_zamani': '2026-12-20T21:00:00Z',
           'konu_sayisi': 81,
           'karar': '2026-12-20T21:41:00Z',
-          'gonderim': 'kuru',
+          'gonderim': 'planlandi',
         },
         {
           'kimlik': 'beklenti:LPG:indirim:2026-12-21T10:00:00Z',
@@ -129,7 +129,7 @@ Map<String, Object?> ornekAkis({String guncelleme = '2026-12-22T03:32:00Z'}) =>
           'olay_zamani': '2026-12-21T12:00:00Z',
           'konu_sayisi': 1,
           'karar': '2026-12-21T15:30:00Z',
-          'gonderim': 'kuru',
+          'gonderim': 'planlandi',
         },
       ],
     };

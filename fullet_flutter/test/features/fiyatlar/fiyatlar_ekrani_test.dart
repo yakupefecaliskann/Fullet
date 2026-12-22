@@ -31,9 +31,11 @@ Future<void> _kur(
   ThemeData? tema,
   double yazi = 1,
   SahteIzin? izin,
+  bool bildirimSecildi = true,
   bool yerles = true,
+  DateTime Function()? saatten,
 }) async {
-  DateTime saat() => simdi ?? _simdi;
+  DateTime saat() => saatten?.call() ?? simdi ?? _simdi;
   await tester.pumpWidget(await saglayicilarla(
     MaterialApp(
       theme: tema ?? PanoTema.acik(),
@@ -45,6 +47,7 @@ Future<void> _kur(
     tercihler: {'defaultFuel': yakit, if (il != null) 'seciliIl': il},
     saat: saat,
     izin: izin,
+    bildirimSecildi: bildirimSecildi,
   ));
   await (yerles ? tester.pumpAndSettle() : tester.pump());
 }
@@ -63,7 +66,14 @@ void main() {
     expect(find.text('1,20 TL zam · 21 Ara'), findsOneWidget);
     expect(find.text('Ne zaman doğrulandığı bilinmiyor'), findsOneWidget);
     expect(
-        _iceren('Bu ilde Motorin fiyatı olmayan markalar: '), findsOneWidget);
+        find.byWidgetPredicate(
+            (w) => w is Icon && w.semanticLabel == 'Fiyat değişmiş olabilir'),
+        findsOneWidget,
+        reason: 'yalnızca zamanı bilinmeyen satır uyarılır');
+    expect(
+        find.text('Motorin fiyatını bulamadığımız markalar: Aytemiz, '
+            'Petrol Ofisi, Shell ve TotalEnergies.'),
+        findsOneWidget);
     expect(_iceren('il düzeyinde yayımlar'), findsOneWidget);
     expect(_iceren('değişmiş olabilir'), findsNothing);
   });
@@ -80,7 +90,7 @@ void main() {
 
     await tester.tap(find.text('Benzin'));
     await tester.pumpAndSettle();
-    expect(find.text('Bu ilde Benzin fiyatı yok.'), findsOneWidget);
+    expect(find.text('Bu ilde benzin fiyatı bulamadık.'), findsOneWidget);
   });
 
   testWidgets('il araması Türkçe harf ayırmaz; seçilen il açılır',
@@ -106,7 +116,8 @@ void main() {
 
   testWidgets('il seçilmemişken ekran ili sorar', (tester) async {
     await _kur(tester, il: null);
-    expect(find.text('Hangi ilin fiyatlarını göstereyim?'), findsOneWidget);
+    expect(
+        find.text('Hangi ilin fiyatlarını görmek istersin?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'İl seç'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Ankara'));
@@ -128,11 +139,61 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('görünürken dakikada bir ve öne gelince yenilenir, arkada durur',
+      (tester) async {
+    var simdi = _simdi;
+    final sunucu = SahteSunucu(_yayin());
+    await _kur(tester, istemci: sunucu.istemci, saatten: () => simdi);
+    expect(sunucu.istekler, hasLength(2));
+
+    Future<void> gecsin(Duration sure) async {
+      simdi = simdi.add(sure);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await gecsin(const Duration(minutes: 11));
+    expect(sunucu.istekler, hasLength(4));
+
+    for (final durum in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(durum);
+    }
+    await gecsin(const Duration(hours: 1));
+    expect(sunucu.istekler, hasLength(4), reason: 'arka planda durur');
+
+    for (final durum in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(durum);
+    }
+    await tester.pumpAndSettle();
+    expect(sunucu.istekler, hasLength(6));
+    expect(find.text('3 sa önce doğrulandı'), findsOneWidget);
+
+    await gecsin(const Duration(minutes: 11));
+    expect(sunucu.istekler, hasLength(8), reason: 'sayaç yeniden kurulur');
+  });
+
+  testWidgets('zam akışı okunamazsa fiyatlar kalır, yalnızca o söylenir',
+      (tester) async {
+    await _kur(tester,
+        istemci: SahteSunucu({..._yayin(), 'ozet.json': 503}).istemci);
+    expect(find.text('Zam akışı şu an okunamadı.'), findsOneWidget);
+    expect(_iceren('61,89'), findsWidgets);
+    expect(_iceren('Yenilenemedi'), findsNothing);
+  });
+
   testWidgets('veri yokken okuma düşerse hata ve yeniden deneme',
       (tester) async {
     final sunucu = SahteSunucu({});
     await _kur(tester, istemci: sunucu.istemci);
-    expect(_iceren('Fiyatlar okunamadı'), findsOneWidget);
+    expect(_iceren('Fiyatlar şu an okunamadı'), findsOneWidget);
     sunucu.dosyalar.addAll(_yayin());
     await tester.tap(find.text('Yeniden dene'));
     await tester.pumpAndSettle();
@@ -157,11 +218,12 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     bekle.complete(http.Response('', 503));
     await tester.pumpAndSettle();
-    expect(_iceren('Fiyatlar okunamadı'), findsOneWidget);
+    expect(_iceren('Fiyatlar şu an okunamadı'), findsOneWidget);
   });
 
-  testWidgets('izin yokken bildirim daveti; kapatılınca gider', (tester) async {
-    await _kur(tester, izin: SahteIzin(verildi: false));
+  testWidgets('yanıtlamamış kullanıcıya bildirim daveti; kapatılınca gider',
+      (tester) async {
+    await _kur(tester, bildirimSecildi: false);
     expect(find.text('Zam gelince haber verelim mi?'), findsOneWidget);
     await tester.tap(find.text('Şimdi değil'));
     await tester.pumpAndSettle();
@@ -169,7 +231,7 @@ void main() {
   });
 
   testWidgets('davetten izin verilince davet gider', (tester) async {
-    await _kur(tester, izin: SahteIzin(verildi: false));
+    await _kur(tester, izin: SahteIzin(verildi: false), bildirimSecildi: false);
     await tester.tap(find.text('Bildirimleri aç'));
     await tester.pumpAndSettle();
     expect(find.text('Zam gelince haber verelim mi?'), findsNothing);
@@ -178,7 +240,9 @@ void main() {
 
   testWidgets('Android izin penceresini göstermiyorsa ayarlara yönlendirir',
       (tester) async {
-    await _kur(tester, izin: SahteIzin(verildi: false, sorulunca: false));
+    await _kur(tester,
+        izin: SahteIzin(verildi: false, sorulunca: false),
+        bildirimSecildi: false);
     await tester.tap(find.text('Bildirimleri aç'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(SnackBarAction, 'Ayarlar'), findsOneWidget);
@@ -200,7 +264,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await _kur(tester,
-          tema: tema(), yazi: 2, izin: SahteIzin(verildi: false));
+          tema: tema(),
+          yazi: 2,
+          izin: SahteIzin(verildi: false),
+          bildirimSecildi: false);
       expect(tester.takeException(), isNull);
       await tester.fling(find.byType(ListView), const Offset(0, -3000), 3000);
       await tester.pumpAndSettle();

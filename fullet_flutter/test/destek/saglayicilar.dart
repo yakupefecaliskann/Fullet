@@ -21,8 +21,16 @@ class SahteIzin {
   final bool sorulunca;
 }
 
+/// Bildirimleri açmış kullanıcının kayıtlı tercihleri.
+const bildirimAcik = {
+  'bildirimGerceklesen': true,
+  'bildirimBeklenen': true,
+  'bildirimDavetiKapandi': true,
+};
+
 /// Uygulamanın main.dart'ta kurduğu sağlayıcılar, sahte ağ ve bellekteki
-/// tercihlerle.
+/// tercihlerle. İlk açılış bitmiş ve bildirimler açılmıştır; [bildirimSecildi]
+/// kapalıysa kullanıcı bildirimi henüz yanıtlamamıştır (1.0.x'ten güncelleme).
 Future<Widget> saglayicilarla(
   Widget child, {
   required http.Client istemci,
@@ -31,9 +39,13 @@ Future<Widget> saglayicilarla(
   KonuAboneligi? abonelik,
   SahteIzin? izin,
   bool ilkAcilisTamam = true,
+  bool bildirimSecildi = true,
 }) async {
-  SharedPreferences.setMockInitialValues(
-      {if (ilkAcilisTamam) ilkAcilisAnahtari: true, ...tercihler});
+  SharedPreferences.setMockInitialValues({
+    if (ilkAcilisTamam) ilkAcilisAnahtari: true,
+    if (ilkAcilisTamam && bildirimSecildi) ...bildirimAcik,
+    ...tercihler,
+  });
   final prefs = await SharedPreferences.getInstance();
   final depo = YayinDeposu(istemci: istemci, tercihler: prefs, kok: ornekKok);
   final telefon = izin ?? SahteIzin();

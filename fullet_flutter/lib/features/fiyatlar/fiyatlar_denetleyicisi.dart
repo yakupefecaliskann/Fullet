@@ -11,8 +11,9 @@ import '../../utils/iller.dart';
 /// Fiyatlar ekranının verisi: seçili il, ilin fiyatları ve zam akışı.
 ///
 /// Önce cihazdaki son kopya gösterilir (soğuk açılışta ağ beklenmez), sonra
-/// yayından yenilenir. Yenileme düşerse eldeki veri kalır, [yenilenemedi]
-/// ve [akisYenilenemedi] bunu söyler; elde veri yoksa ekran hata durumunu gösterir.
+/// yayından yenilenir. Yenileme düşerse eldeki veri kalır, [yenilenemedi] ve
+/// [akisYenilenemedi] bunu söyler; elde veri yoksa ekran hata durumunu
+/// gösterir.
 class FiyatlarDenetleyicisi extends ChangeNotifier {
   FiyatlarDenetleyicisi({
     required YayinDeposu depo,
