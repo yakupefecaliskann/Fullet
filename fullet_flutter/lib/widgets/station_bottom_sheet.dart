@@ -22,6 +22,9 @@ Color priceStatusColor(String? status) {
   }
 }
 
+/// Haritadaki istasyon paneli. Yüksekliği sınırlı bir yere konmalı (bkz.
+/// IstasyonPaneliYeri): sığmayan içerik kayar, sınırsız yükseklikte
+/// kaydırma alanı çizilemez.
 class StationBottomSheet extends StatefulWidget {
   final Station? visibleStation;
   final LatLng? location;
@@ -203,13 +206,12 @@ class _StationBottomSheetState extends State<StationBottomSheet> {
     final shouldShowPriceStatus =
         hasPrice || priceStatus != 'fresh' || station.isLowPriority;
 
-    // Android 15+ edge-to-edge'de bu panel `Positioned(bottom: 0)` ile sistem
-    // navigasyon çubuğunun ALTINA uzanıyor; API 36'da opt-out kaldırıldığı için
-    // bu artık kaçınılmaz. Bulanık zemin çubuğun arkasına kadar devam etsin
-    // (istenen görünüm) ama içerik — özellikle en alttaki "Yol tarifi" butonu —
-    // çubuğun üstünde kalsın diye inset kadar iç boşluk veriliyor.
-    // `padding` yerine `viewPadding` kullanılıyor: klavye açıkken `padding.bottom`
-    // sıfırlanır ve panel çubuğun altına kayardı.
+    // Kabukta panel gövdenin içinde, alt gezinme çubuğunun üstünde bitiyor:
+    // sistem navigasyon çubuğunun payını NavigationBar alıyor, Scaffold da
+    // gövdenin alt payını sıfırlıyor. Bu yüzden değer normalde 0; klavye
+    // açıkken sistem çubuğu kadar kalır (`viewPadding` eksi `padding`).
+    // Panel çubuksuz bir ekranda gösterilirse içerik sistem çubuğunun
+    // üstünde kalsın diye duruyor.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     return GestureDetector(
@@ -274,411 +276,419 @@ class _StationBottomSheetState extends State<StationBottomSheet> {
                     color: priceStatusColor(priceStatus),
                   ),
 
+                // ── Header: logo + isim + favori + kapat ──
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // ── Header: logo + isim + favori + kapat ──
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 54,
-                            height: 54,
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: border, width: 1),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: brandColor.withValues(alpha: 0.15),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+                      Container(
+                        width: 54,
+                        height: 54,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: border, width: 1),
+                          boxShadow: [
+                            BoxShadow(
+                              color: brandColor.withValues(alpha: 0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
                             ),
-                            child: Image.asset(
-                              _logoPath(station.brand),
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Icon(
-                                Icons.local_gas_station_rounded,
-                                color: brandColor,
-                                size: 28,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  station.brand,
-                                  style: TextStyle(
-                                    fontFamily: 'Outfit',
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 18,
-                                    color: textColor,
-                                    height: 1.2,
-                                  ),
-                                ),
-                                if (station.name.isNotEmpty &&
-                                    station.name != station.brand)
-                                  Text(
-                                    station.name,
-                                    style: TextStyle(
-                                      fontFamily: 'Outfit',
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      color: mutedColor,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                if (station.district.isNotEmpty ||
-                                    station.city.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.location_on_rounded,
-                                          size: 12, color: mutedColor),
-                                      const SizedBox(width: 3),
-                                      Expanded(
-                                        child: Text(
-                                          [station.district, station.city]
-                                              .where((s) => s.isNotEmpty)
-                                              .join(', '),
-                                          style: TextStyle(
-                                            fontFamily: 'Outfit',
-                                            fontSize: 11,
-                                            color: mutedColor,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          Column(
-                            children: [
-                              GestureDetector(
-                                onTap: widget.onFavoriteToggle,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: widget.isFavorite
-                                        ? FulColors.danger
-                                            .withValues(alpha: 0.12)
-                                        : cardBg,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: widget.isFavorite
-                                          ? FulColors.danger
-                                              .withValues(alpha: 0.4)
-                                          : border,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    widget.isFavorite
-                                        ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    color: widget.isFavorite
-                                        ? FulColors.danger
-                                        : mutedColor,
-                                    size: 18,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              GestureDetector(
-                                onTap: widget.closeSheet,
-                                child: Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: cardBg,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: border),
-                                  ),
-                                  child: Icon(Icons.close_rounded,
-                                      color: mutedColor, size: 18),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // ── Fiyat + mesafe kartları — PEEK'TE DE GÖRÜNÜR ──
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: _InfoCard(
-                              isDark: isDark,
-                              cardBg: cardBg,
-                              border: border,
-                              label: _fuelLabel(widget.selectedFuel),
-                              value: hasPrice ? '$priceText ₺' : 'Fiyat yok',
-                              valueColor: hasPrice
-                                  ? priceStatusColor(priceStatus)
-                                  : mutedColor,
-                              icon: Icons.local_gas_station_rounded,
-                              iconColor: brandColor,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: _InfoCard(
-                              isDark: isDark,
-                              cardBg: cardBg,
-                              border: border,
-                              label: 'Mesafe',
-                              value: distKm != null
-                                  ? distKm < 1
-                                      ? '${(distKm * 1000).toStringAsFixed(0)} m'
-                                      : '${distKm.toStringAsFixed(1)} km'
-                                  : '-',
-                              valueColor: FulColors.info,
-                              icon: Icons.near_me_rounded,
-                              iconColor: FulColors.info,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // ── Navigasyon butonu — PEEK'TE DE GÖRÜNÜR ──
-                      if (lat != null && lng != null) ...[
-                        const SizedBox(height: 12),
-                        GestureDetector(
-                          onTap: () async {
-                            await widget.onDirectionsRequested(station);
-                            await _openDirections(lat, lng);
-                          },
-                          child: Container(
-                            height: 52,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  FulColors.primary,
-                                  FulColors.primaryDark
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      FulColors.primary.withValues(alpha: 0.45),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.navigation_rounded,
-                                    color: Colors.white, size: 20),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Yol Tarifi Al',
-                                  style: TextStyle(
-                                    fontFamily: 'Outfit',
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          _logoPath(station.brand),
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => Icon(
+                            Icons.local_gas_station_rounded,
+                            color: brandColor,
+                            size: 28,
                           ),
                         ),
-                        // Konum istasyonunda fiyat yok: alarm hiçbir zaman
-                        // tetiklenemez (PriceAlertService taze fiyat ister).
-                        if (!station.isLocationOnly) ...[
-                          const SizedBox(height: 8),
-                          GestureDetector(
-                            onTap: widget.onPriceAlertTap,
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: border),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(
-                                      Icons.notifications_active_outlined,
-                                      color: FulColors.primary,
-                                      size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Fiyat Alarmı Kur',
-                                    style: TextStyle(
-                                      fontFamily: 'Outfit',
-                                      color: textColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              station.brand,
+                              style: TextStyle(
+                                fontFamily: 'Outfit',
+                                fontWeight: FontWeight.w900,
+                                fontSize: 18,
+                                color: textColor,
+                                height: 1.2,
                               ),
                             ),
-                          ),
-                        ],
-                        if (widget.smartScore != null) ...[
-                          const SizedBox(height: 8),
-                          GestureDetector(
-                            onTap: widget.onPurchaseConfirmed,
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: border),
+                            if (station.name.isNotEmpty &&
+                                station.name != station.brand)
+                              Text(
+                                station.name,
+                                style: TextStyle(
+                                  fontFamily: 'Outfit',
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                  color: mutedColor,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                            if (station.district.isNotEmpty ||
+                                station.city.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Row(
                                 children: [
-                                  const Text('⛽',
-                                      style: TextStyle(fontSize: 16)),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Buradan Aldım',
-                                    style: TextStyle(
-                                      fontFamily: 'Outfit',
-                                      color: textColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-
-                      // ── Genişleyen bölüm ──
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        child: _expanded
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (widget.smartScore != null) ...[
-                                    const SizedBox(height: 10),
-                                    _SmartScoreCard(
-                                      score: widget.smartScore!,
-                                      isDark: isDark,
-                                      cardBg: cardBg,
-                                      border: border,
-                                      textColor: textColor,
-                                      mutedColor: mutedColor,
-                                    ),
-                                  ],
-                                  if (hasPrice) ...[
-                                    const SizedBox(height: 10),
-                                    _FillCostCard(
-                                      price: priceValue,
-                                      tankCapacity: widget.tankCapacity,
-                                      distanceKm: distKm,
-                                      fuelConsumption: widget.fuelConsumption,
-                                      isDark: isDark,
-                                      cardBg: cardBg,
-                                      border: border,
-                                      textColor: textColor,
-                                      mutedColor: mutedColor,
-                                    ),
-                                  ],
-                                  if (hasPrice) ...[
-                                    const SizedBox(height: 10),
-                                    PriceTrendSparkline(
-                                      history: station.priceHistory,
-                                      selectedFuel: widget.selectedFuel,
-                                      currentPrice: priceValue,
-                                      isDark: isDark,
-                                    ),
-                                  ],
-                                  if (!widget.hasVehicle) ...[
-                                    const SizedBox(height: 10),
-                                    _GaragePromptCard(
-                                      isDark: isDark,
-                                      onClose: widget.onGaragePromptClose,
-                                      onTap: widget.onGaragePromptTap,
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.verified_rounded,
-                                          size: 12, color: mutedColor),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                        child: Text(
-                                          _sourceLabel(station),
-                                          style: TextStyle(
-                                            fontFamily: 'Outfit',
-                                            fontSize: 11,
-                                            color: mutedColor,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
+                                  Icon(Icons.location_on_rounded,
+                                      size: 12, color: mutedColor),
+                                  const SizedBox(width: 3),
+                                  Expanded(
+                                    child: Text(
+                                      [station.district, station.city]
+                                          .where((s) => s.isNotEmpty)
+                                          .join(', '),
+                                      style: TextStyle(
+                                        fontFamily: 'Outfit',
+                                        fontSize: 11,
+                                        color: mutedColor,
+                                        fontWeight: FontWeight.w500,
                                       ),
-                                    ],
-                                  ),
-                                  SizedBox(
-                                    height:
-                                        MediaQuery.of(context).padding.bottom +
-                                            16,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ],
-                              )
-                            // Peek ipucu
-                            : Padding(
-                                padding: EdgeInsets.only(
-                                  top: 10,
-                                  bottom:
-                                      MediaQuery.of(context).padding.bottom + 8,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      Column(
+                        children: [
+                          GestureDetector(
+                            onTap: widget.onFavoriteToggle,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: widget.isFavorite
+                                    ? FulColors.danger.withValues(alpha: 0.12)
+                                    : cardBg,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: widget.isFavorite
+                                      ? FulColors.danger.withValues(alpha: 0.4)
+                                      : border,
+                                ),
+                              ),
+                              child: Icon(
+                                widget.isFavorite
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                color: widget.isFavorite
+                                    ? FulColors.danger
+                                    : mutedColor,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: widget.closeSheet,
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: cardBg,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: border),
+                              ),
+                              child: Icon(Icons.close_rounded,
+                                  color: mutedColor, size: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Küçük ekranda ya da büyük yazıda panel gövdeye sığmazsa
+                // tutamaç, bant ve başlık yerinde kalır, altı kayar.
+                // Sığdığında kaydırılacak bir şey yok, görünüş aynı.
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 16),
+
+                        // ── Fiyat + mesafe kartları — PEEK'TE DE GÖRÜNÜR ──
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: _InfoCard(
+                                isDark: isDark,
+                                cardBg: cardBg,
+                                border: border,
+                                label: _fuelLabel(widget.selectedFuel),
+                                value: hasPrice ? '$priceText ₺' : 'Fiyat yok',
+                                valueColor: hasPrice
+                                    ? priceStatusColor(priceStatus)
+                                    : mutedColor,
+                                icon: Icons.local_gas_station_rounded,
+                                iconColor: brandColor,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: _InfoCard(
+                                isDark: isDark,
+                                cardBg: cardBg,
+                                border: border,
+                                label: 'Mesafe',
+                                value: distKm != null
+                                    ? distKm < 1
+                                        ? '${(distKm * 1000).toStringAsFixed(0)} m'
+                                        : '${distKm.toStringAsFixed(1)} km'
+                                    : '-',
+                                valueColor: FulColors.info,
+                                icon: Icons.near_me_rounded,
+                                iconColor: FulColors.info,
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // ── Navigasyon butonu — PEEK'TE DE GÖRÜNÜR ──
+                        if (lat != null && lng != null) ...[
+                          const SizedBox(height: 12),
+                          GestureDetector(
+                            onTap: () async {
+                              await widget.onDirectionsRequested(station);
+                              await _openDirections(lat, lng);
+                            },
+                            child: Container(
+                              height: 52,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    FulColors.primary,
+                                    FulColors.primaryDark
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: FulColors.primary
+                                        .withValues(alpha: 0.45),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.navigation_rounded,
+                                      color: Colors.white, size: 20),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Yol Tarifi Al',
+                                    style: TextStyle(
+                                      fontFamily: 'Outfit',
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          // Konum istasyonunda fiyat yok: alarm hiçbir zaman
+                          // tetiklenemez (PriceAlertService taze fiyat ister).
+                          if (!station.isLocationOnly) ...[
+                            const SizedBox(height: 8),
+                            GestureDetector(
+                              onTap: widget.onPriceAlertTap,
+                              child: Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: border),
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.keyboard_arrow_up_rounded,
-                                        size: 16, color: mutedColor),
-                                    const SizedBox(width: 4),
+                                    const Icon(
+                                        Icons.notifications_active_outlined,
+                                        color: FulColors.primary,
+                                        size: 18),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      'Detaylar',
+                                      'Fiyat Alarmı Kur',
                                       style: TextStyle(
                                         fontFamily: 'Outfit',
-                                        fontSize: 12,
-                                        color: mutedColor,
-                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                      ),
-                    ],
+                            ),
+                          ],
+                          if (widget.smartScore != null) ...[
+                            const SizedBox(height: 8),
+                            GestureDetector(
+                              onTap: widget.onPurchaseConfirmed,
+                              child: Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: border),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Text('⛽',
+                                        style: TextStyle(fontSize: 16)),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Buradan Aldım',
+                                      style: TextStyle(
+                                        fontFamily: 'Outfit',
+                                        color: textColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+
+                        // ── Genişleyen bölüm ──
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          child: _expanded
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.smartScore != null) ...[
+                                      const SizedBox(height: 10),
+                                      _SmartScoreCard(
+                                        score: widget.smartScore!,
+                                        isDark: isDark,
+                                        cardBg: cardBg,
+                                        border: border,
+                                        textColor: textColor,
+                                        mutedColor: mutedColor,
+                                      ),
+                                    ],
+                                    if (hasPrice) ...[
+                                      const SizedBox(height: 10),
+                                      _FillCostCard(
+                                        price: priceValue,
+                                        tankCapacity: widget.tankCapacity,
+                                        distanceKm: distKm,
+                                        fuelConsumption: widget.fuelConsumption,
+                                        isDark: isDark,
+                                        cardBg: cardBg,
+                                        border: border,
+                                        textColor: textColor,
+                                        mutedColor: mutedColor,
+                                      ),
+                                    ],
+                                    if (hasPrice) ...[
+                                      const SizedBox(height: 10),
+                                      PriceTrendSparkline(
+                                        history: station.priceHistory,
+                                        selectedFuel: widget.selectedFuel,
+                                        currentPrice: priceValue,
+                                        isDark: isDark,
+                                      ),
+                                    ],
+                                    if (!widget.hasVehicle) ...[
+                                      const SizedBox(height: 10),
+                                      _GaragePromptCard(
+                                        isDark: isDark,
+                                        onClose: widget.onGaragePromptClose,
+                                        onTap: widget.onGaragePromptTap,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.verified_rounded,
+                                            size: 12, color: mutedColor),
+                                        const SizedBox(width: 5),
+                                        Expanded(
+                                          child: Text(
+                                            _sourceLabel(station),
+                                            style: TextStyle(
+                                              fontFamily: 'Outfit',
+                                              fontSize: 11,
+                                              color: mutedColor,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(
+                                      height: MediaQuery.of(context)
+                                              .padding
+                                              .bottom +
+                                          16,
+                                    ),
+                                  ],
+                                )
+                              // Peek ipucu
+                              : Padding(
+                                  padding: EdgeInsets.only(
+                                    top: 10,
+                                    bottom:
+                                        MediaQuery.of(context).padding.bottom +
+                                            8,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.keyboard_arrow_up_rounded,
+                                          size: 16, color: mutedColor),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Detaylar',
+                                        style: TextStyle(
+                                          fontFamily: 'Outfit',
+                                          fontSize: 12,
+                                          color: mutedColor,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
