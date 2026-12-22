@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../features/harita/harita_dugmeleri.dart';
 import '../features/harita/harita_durumlari.dart';
+import '../features/harita/harita_istasyonlari.dart';
 import '../features/harita/harita_filtreleri.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
@@ -422,7 +423,11 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     // kez yapmasını engeller.
     _lastCalcSignature = _calcSignatureFor(prefs);
     _lastMarkerSignature = _markerSignatureFor(prefs);
-    final displayStations = _filteredStations(fuelType: prefs.selectedFuel);
+    final displayStations = hesapIstasyonlari(
+      _stations,
+      fuelType: prefs.selectedFuel,
+      selectedBrands: _selectedBrands,
+    );
 
     _smartResult = SmartStationService.calculateBestStations(
       location: _currentLocation,
@@ -431,93 +436,14 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
       tankCapacity: prefs.tankCapacity,
       fuelConsumption: prefs.fuelConsumption,
     );
-    _nearestStationId = _nearestStationIdFor(displayStations);
+    _nearestStationId = enYakinIstasyon(displayStations, _currentLocation)?.id;
 
     _scheduleMarkerRefresh(force: forceMarkerRefresh);
   }
 
-  List<Station> _filteredStations({required String fuelType}) {
-    final result = _stationsWithFuel(fuelType).where((station) {
-      if (_selectedBrands.isNotEmpty &&
-          !_selectedBrands.contains(canonicalBrandKey(station.brand))) {
-        return false;
-      }
-      return true;
-    }).toList(growable: false);
-    return result;
-  }
-
-  /// Seçili yakıtı gösterilebilir fiyatla satan istasyonlar.
-  ///
-  /// Eskiden buradaki koşul `||` idi. `_stations` zaten `_parseStations`
-  /// içinde `isVisibleInApp` süzgecinden geçtiği için sağ taraf HER ZAMAN
-  /// true dönüyordu → yakıt filtresi hiç çalışmıyor, LPG satmayan istasyonlar
-  /// haritada "Yok" etiketiyle kalıyordu. `&&` doğru operatör; sağ taraf
-  /// savunma amaçlı bırakıldı (kaynak listesi ileride süzülmezse diye).
-  List<Station> _stationsWithFuel(String fuelType) {
-    final result = _stations
-        .where((station) =>
-            station.hasDisplayablePriceFor(fuelType) && station.isVisibleInApp)
-        .toList(growable: false);
-    return result;
-  }
-
-  /// Haritada ÇİZİLECEK istasyonlar: seçili yakıtı fiyatlı satanlar +
-  /// yalnızca konum olarak gösterilen istasyonlar (bkz.
-  /// [Station.isLocationOnly]).
-  ///
-  /// Konum istasyonları yalnızca ÇİZİM içindir: "en ucuz", "en mantıklı",
-  /// "en yakın" ve sürüş hedefi hesapları [_filteredStations] ile fiyatlı
-  /// havuzdan yapılmaya devam eder. Bu istasyonun seçili yakıtı satıp
-  /// satmadığını bilmiyoruz; kullanıcıyı oraya "en yakın" diye yollamak yanlış
-  /// olurdu.
-  List<Station> _mapStations({required String fuelType}) {
-    return _stations.where((station) {
-      if (!station.isVisibleInApp) return false;
-      if (_selectedBrands.isNotEmpty &&
-          !_selectedBrands.contains(canonicalBrandKey(station.brand))) {
-        return false;
-      }
-      return station.hasDisplayablePriceFor(fuelType) || station.isLocationOnly;
-    }).toList(growable: false);
-  }
-
-  String? _nearestStationIdFor(List<Station> stations) {
-    String? nearestId;
-    double bestDistance = double.infinity;
-    for (final station in stations) {
-      final distance = getDistanceKm(
-        _currentLocation.latitude,
-        _currentLocation.longitude,
-        station.latitude,
-        station.longitude,
-      );
-      if (distance == null || distance >= bestDistance) continue;
-      bestDistance = distance;
-      nearestId = station.id;
-    }
-    return nearestId;
-  }
-
-  Station? _nearestStationFor(List<Station> stations) {
-    Station? nearest;
-    double bestDistance = double.infinity;
-    for (final station in stations) {
-      final distance = getDistanceKm(
-        _currentLocation.latitude,
-        _currentLocation.longitude,
-        station.latitude,
-        station.longitude,
-      );
-      if (distance == null || distance >= bestDistance) continue;
-      bestDistance = distance;
-      nearest = station;
-    }
-    return nearest;
-  }
-
   Station? _drivingTargetStation(String fuelType) {
-    return _nearestStationFor(_stationsWithFuel(fuelType));
+    return enYakinIstasyon(
+        fiyatliIstasyonlar(_stations, fuelType), _currentLocation);
   }
 
   double? _distanceToStation(Station? station) {
@@ -580,8 +506,12 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     final nearestStationId = _nearestStationId;
     final zoom = _currentZoom;
     // Çizim havuzu konum istasyonlarını da içerir; hesaplar (_smartResult,
-    // _nearestStationId) fiyatlı havuzdan gelir. Bkz. _mapStations.
-    final displayStations = _mapStations(fuelType: selectedFuel);
+    // _nearestStationId) fiyatlı havuzdan gelir. Bkz. haritaIstasyonlari.
+    final displayStations = haritaIstasyonlari(
+      _stations,
+      fuelType: selectedFuel,
+      selectedBrands: _selectedBrands,
+    );
     final markerFutures = <Future<Marker>>[];
 
     if (zoom < 11.0 && displayStations.length > 25) {
@@ -1158,7 +1088,12 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
             ),
           ),
 
-          if (_mapStations(fuelType: prefs.selectedFuel).isEmpty && !_isLoading)
+          if (haritaIstasyonlari(
+                _stations,
+                fuelType: prefs.selectedFuel,
+                selectedBrands: _selectedBrands,
+              ).isEmpty &&
+              !_isLoading)
             _buildEmptyState(prefs),
 
           if (_isLoading)
