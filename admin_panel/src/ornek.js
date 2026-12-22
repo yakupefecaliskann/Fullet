@@ -99,8 +99,9 @@ function alarmlar(simdi, sorun) {
 }
 
 // tur: boş = sağlıklı gün; 'sorun' = başarısız bot, eksik kapsam, eski haber,
-// duran istasyon botu, bildirim akışı olmayan eski uygulama verisi; 'okunamadi' = markalar bölümü okunamadı; 'baglanti' =
-// hiçbir bölüm okunamadı (çevrimdışı).
+// duran istasyon botu, bildirim akışı olmayan eski uygulama verisi;
+// 'okunamadi' = markalar bölümü okunamadı; 'baglanti' = hiçbir bölüm
+// okunamadı (çevrimdışı).
 export function ornekYuk(simdi, tur) {
   if (tur === 'baglanti') {
     return { veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };

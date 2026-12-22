@@ -206,7 +206,7 @@ yalnızca alarm yeni açıldığında düşer. Her adımın kendi alarmı var ve
 düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
 
 - "Yayın verisi üretilemedi" (hata): veri üretilemedi (ör. 78'den az il) ya da
-  artifact yüklenemedi. Site önceki veriyle kaldı, karar verilmedi.
+  artifact yüklenemedi. Site önceki veriyle kaldı, bildirim kararı yayınlanmadı.
 - "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayına gönderildi. O
   yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir. Tekrarlıyorsa
   önbellek kaydına bakın (aşağıda Kurtarma).
@@ -215,8 +215,9 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
     önceki veriyle kaldı.
   - Kırmızı adım kayıt doğrulamasıysa site YENİ veriyle yayında ama önbellekte
     kaydı yok: sonraki `admin_panel` push'u eski veriyi geri koyar. Bir sonraki
-    başarılı fiyat koşusu düzeltir; o zamana kadar push yayını yapmayın.
-- "Bildirim gönderimi düştü" (hata): `gonder` işi düştü ya da süresi doldu.
+    başarılı fiyat ya da haber koşusu düzeltir; o zamana kadar push yayını
+    yapmayın.
+- "Bildirim gönderimi başarısız" (hata): `gonder` işi düştü ya da süresi doldu.
   Bildirimlerin bir kısmı gitmiş olabilir; kalanlar yeniden gönderilmez.
 
 Bilinen sınırlar:
@@ -231,7 +232,7 @@ Bilinen sınırlar:
   uygulama bildirime dokunulunca bunu hesaba katmalı.
 - Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
   açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir (B12 zamanlayıcı planı).
-- `deploy` işinin zaman aşımı GitHub'da "cancelled" görünür ve sırada
+- `deploy` işinin zaman aşımı GitHub'da "cancelled" görünürse sırada
   değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
 
 Kurtarma:

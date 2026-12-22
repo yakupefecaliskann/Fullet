@@ -29,7 +29,7 @@ class KurallarTest(unittest.TestCase):
         self.assertEqual(
             [y.URETIM_BASLIGI, y.KARAR_BASLIGI, y.YAYIN_BASLIGI, y.GONDERIM_BASLIGI],
             ["Yayın verisi üretilemedi", "Bildirim kararı verilemedi",
-             "Uygulama verisi yayınlanamadı", "Bildirim gönderimi düştü"])
+             "Uygulama verisi yayınlanamadı", "Bildirim gönderimi başarısız"])
 
     def test_hepsi_basariliysa_hepsi_kapanir(self):
         acilan, kapanan = _kos()
@@ -52,16 +52,20 @@ class KurallarTest(unittest.TestCase):
                 self.assertEqual(acilan[0]["metadata"], {"kosu": KOSU})
                 self.assertNotIn(baslik, _basliklar(kapanan))
 
-    def test_uretim_ya_da_yukleme_duserse_uretim_alarmi_digerlerine_dokunulmaz(self):
-        # Üretim düşünce karar ve yükleme atlanır, pages de atlanır (çıktıları boş).
-        for uretim, yukleme in (("failure", "skipped"), ("success", "failure")):
+    def test_uretim_ya_da_yukleme_duserse_uretim_alarmi(self):
+        # Üretim düşünce karar da yükleme de atlanır; yükleme düşerse karar ondan
+        # önce verilmiştir. İkisinde de pages atlanır (çıktıları boş).
+        for uretim, yukleme, karar, kapanmali in (
+            ("failure", "skipped", "skipped", []),
+            ("success", "failure", "success", [y.KARAR_BASLIGI]),
+        ):
             with self.subTest(uretim=uretim, yukleme=yukleme):
-                acilan, kapanan = _kos(uretim=uretim, yukleme=yukleme, karar="skipped",
+                acilan, kapanan = _kos(uretim=uretim, yukleme=yukleme, karar=karar,
                                        pages="skipped", yayin="", gonderim="")
                 self.assertEqual([(k["title"], k["severity"]) for k in acilan],
                                  [(y.URETIM_BASLIGI, "error")])
                 self.assertIn(KOSU, acilan[0]["message"])
-                self.assertEqual(kapanan, [])
+                self.assertEqual(_basliklar(kapanan), kapanmali)
 
     def test_gonderim_atlaninca_gonderim_alarmina_dokunulmaz(self):
         # Yeni bildirim yoksa gonder atlanır ve pages yine success döner: bu,
@@ -82,6 +86,8 @@ class KurallarTest(unittest.TestCase):
     def test_pages_baslayamadiysa_yayin_alarmi_atlandiysa_sessiz(self):
         acilan, _ = _kos(pages="failure", yayin="", gonderim="")
         self.assertEqual(_basliklar(acilan), [y.YAYIN_BASLIGI])
+        # Sırada iptal edilen pages'ten çıktı gelmezse de alarm yok.
+        self.assertEqual(_kos(pages="cancelled", yayin="", gonderim="")[0], [])
         acilan, kapanan = _kos(pages="skipped", yayin="", gonderim="")
         self.assertEqual(acilan, [])
         self.assertEqual(_basliklar(kapanan), [y.URETIM_BASLIGI, y.KARAR_BASLIGI])
@@ -112,6 +118,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(_basliklar(kapanan), [y.URETIM_BASLIGI, y.YAYIN_BASLIGI])
         self.assertIn(f"[OK] açık: {y.KARAR_BASLIGI}", cikti)
         self.assertIn(f"[OK] kapalı (açıksa kapatıldı): {y.YAYIN_BASLIGI}", cikti)
+        self.assertNotIn("::warning::", cikti)
+        acilan, _, _ = self._main(yukleme="failure", pages="skipped", yayin="", gonderim="")
+        self.assertEqual(_basliklar(acilan), [y.URETIM_BASLIGI])
+
+    def test_pages_duser_sonuclari_gelmezse_uyarir(self):
+        acilan, _, cikti = self._main(pages="failure", yayin="", gonderim="")
+        self.assertEqual(_basliklar(acilan), [y.YAYIN_BASLIGI])
+        self.assertIn("::warning::Pages iş akışı düştü ama işlerinin sonucu gelmedi", cikti)
 
     def test_bilinmeyen_ya_da_bos_adim_sonucu_reddedilir(self):
         # Boş adım sonucu kablolama hatasıdır (adım id'si değişmiş): iş kırmızı bitmeli.

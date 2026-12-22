@@ -1,8 +1,8 @@
 // Canlı veritabanından ve aynı sitedeki yayın dosyalarından (yayinOku) salt
-// okuma. Telefon için sayımlar sunucuda yapılır
-// (count + head): eski panel 17 bin fiyat ve 8 bin istasyon satırını tek tek
-// indiriyordu, mobil bağlantıda megabaytlarca veri demekti. Tek istisna sürüm
-// dağılımıdır (son 30 günün cihaz satırları, en çok SATIR_TAVANI).
+// okuma. Telefon için sayımlar sunucuda yapılır (count + head): eski panel 17
+// bin fiyat ve 8 bin istasyon satırını tek tek indiriyordu, mobil bağlantıda
+// megabaytlarca veri demekti. Tek istisna sürüm dağılımıdır (son 30 günün
+// cihaz satırları, en çok SATIR_TAVANI).
 import {
   BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, KULLANIM_PENCERELERI, MARKALAR, YAKITLAR,
 } from './ozet.js';

@@ -615,10 +615,11 @@ class IsAkisiSozlesmesiTest(unittest.TestCase):
 
     def test_firebase_anahtari_yalnizca_gonderim_isinde(self):
         metin = oku("admin-panel-pages.yml")
-        gonder_isi = metin.index("\n  gonder:\n")
-        self.assertNotIn("FIREBASE_SERVICE_ACCOUNT }}", metin[metin.index("\njobs:\n"):gonder_isi])
-        self.assertIn("secrets.FIREBASE_SERVICE_ACCOUNT }}", metin[gonder_isi:])
-        self.assertNotIn("npm", metin[gonder_isi:])
+        gonder_isi = is_blogu(metin, "gonder")
+        diger_isler = metin[metin.index("\njobs:\n"):].replace(gonder_isi, "")
+        self.assertNotIn("FIREBASE_SERVICE_ACCOUNT }}", diger_isler)
+        self.assertIn("secrets.FIREBASE_SERVICE_ACCOUNT }}", gonder_isi)
+        self.assertNotIn("npm", gonder_isi)
         self.assertNotIn("secrets: inherit", oku("otopilot.yml"))
 
 

@@ -9,12 +9,12 @@ her koşuda tekrarlarsa kanal dolmaz. Adım düzelince alarm kapanır.
 Her adımın kendi alarmı var; bir adımın sonucu yalnızca kendi alarmını açar ya
 da kapatır:
 - "Yayın verisi üretilemedi" (hata): yayin_verisi.py ya da artifact yüklemesi
-  düştü. Site önceki veriyle kaldı, karar verilmedi.
+  düştü. Site önceki veriyle kaldı, bildirim kararı yayınlanmadı.
 - "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayına gönderildi;
-  sonraki koşu ilk kurulum gibi karar verir.
+  yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir.
 - "Uygulama verisi yayınlanamadı" (hata): Pages iş akışının deploy işi düştü
   (yayın ya da önbellek kaydı).
-- "Bildirim gönderimi düştü" (hata): gonder işi düştü ya da süresi doldu.
+- "Bildirim gönderimi başarısız" (hata): gonder işi düştü ya da süresi doldu.
 
 Sonucu "skipped" ya da boş olan adıma dokunulmaz: o koşu hakkında bir şey
 söylemez, açık alarm bir sonraki gerçek sonuca kadar açık kalır. "cancelled"
@@ -41,7 +41,7 @@ KAYNAK = "yayin"
 URETIM_BASLIGI = "Yayın verisi üretilemedi"
 KARAR_BASLIGI = "Bildirim kararı verilemedi"
 YAYIN_BASLIGI = "Uygulama verisi yayınlanamadı"
-GONDERIM_BASLIGI = "Bildirim gönderimi düştü"
+GONDERIM_BASLIGI = "Bildirim gönderimi başarısız"
 
 SONUCLAR = ("success", "failure", "cancelled", "skipped")
 
@@ -64,11 +64,11 @@ def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, gond
     return [
         Kural(URETIM_BASLIGI, "error",
               "Uygulama verisi (/veri/v1) üretilemedi ya da artifact'ı yüklenemedi. Site önceki "
-              "veriyle kaldı; bildirim kararı verilmedi.",
-              acilir="failure" in (uretim, yukleme), kapanir=yukleme == "success"),
+              "veriyle kaldı; bildirim kararı yayınlanmadı.",
+              acilir="failure" in (uretim, yukleme), kapanir=uretim == yukleme == "success"),
         Kural(KARAR_BASLIGI, "warning",
               "Bildirim kararı düştü (ör. önceki akış ya da yayın dosyaları okunamadı). Veri "
-              "bildirimsiz yayına gönderildi; sonraki koşu ilk kurulum gibi karar verir.",
+              "bildirimsiz yayına gönderildi; yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir.",
               acilir=karar == "failure", kapanir=karar == "success"),
         Kural(YAYIN_BASLIGI, "error",
               "Pages iş akışının deploy işi düştü. Kırmızı adım yayınsa site önceki veriyle kaldı; "
@@ -124,7 +124,11 @@ def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = N
         from telemetry import create_system_alert, resolve_system_alerts
         alarm_ac, alarm_kapat = create_system_alert, resolve_system_alerts
 
-    secilen = kurallar(args.uretim, args.yukleme, args.karar, args.pages, args.yayin, args.gonderim)
+    if args.pages == "failure" and not args.yayin and not args.gonderim:
+        print("::warning::Pages iş akışı düştü ama işlerinin sonucu gelmedi; yalnızca yayın alarmı açılır. "
+              "Düşen iş gonder ise bildirim gönderimi başarısızdır (runbook B8).")
+    secilen = kurallar(uretim=args.uretim, yukleme=args.yukleme, karar=args.karar,
+                       pages=args.pages, yayin=args.yayin, gonderim=args.gonderim)
     for satir in denetle(secilen, args.kosu, alarm_ac, alarm_kapat):
         print(f"[OK] {satir}")
     return 0

@@ -44,7 +44,8 @@ jobs:
       # Yayın verisi hazırsa Pages işi yayınlar (bildirim kararı düşse de).
       yayin: ${{ steps.yukle.outcome == 'success' && 'hazir' || 'yok' }}
       # Adım sonuçları (success/failure/skipped): yayin_alarmi okur. Adım id'si
-      # değişirse değer boş gelir ve alarm işi kırmızı biter (sessiz kalmaz).
+      # değişirse değer boş gelir: uretim boşsa alarm işi hiç koşmaz, öbürlerinde
+      # kırmızı biter (test_yayin_alarmi id'leri denetler).
       uretim: ${{ steps.yayin.outcome }}
       yukleme: ${{ steps.yukle.outcome }}
       karar: ${{ steps.karar.outcome }}

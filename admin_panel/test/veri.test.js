@@ -26,7 +26,7 @@ const OLUSTURMA = new Date(SIMDI - 2 * 36e5).toISOString();
 const YAYIN = {
   'ozet.json': { surum: 1, olusturma: OLUSTURMA, iller: { ANKARA: {}, IZMIR: {} } },
   'bildirimler.json': { surum: 1, guncelleme: OLUSTURMA, bildirimler: [
-    { kimlik: 'a', gonderim: 'planlandi' }, { kimlik: 'b', gonderim: 'kuru' }, { kimlik: 'c', gonderim: 'ilk_kurulum' },
+    { kimlik: 'a', gonderim: 'planlandi' }, { kimlik: 'd', gonderim: 'planlandi' }, { kimlik: 'b', gonderim: 'kuru' }, { kimlik: 'c', gonderim: 'ilk_kurulum' },
   ] },
 };
 
@@ -95,7 +95,7 @@ describe('durumuYukle', () => {
     expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
-    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 3, gonderilen: 1 } });
+    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
     expect(globalThis.fetch.mock.calls.every(([, secenek]) => secenek.signal instanceof AbortSignal)).toBe(true);
     expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
     // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
@@ -156,7 +156,7 @@ describe('yayinOku (uygulama verisi)', () => {
     const getir = sahteGetir(YAYIN);
     const sinyal = AbortSignal.timeout(1000);
     expect(await yayinOku(getir, KOK, sinyal))
-      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 3, gonderilen: 1 } });
+      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
     expect(getir.mock.calls.map(([url]) => String(url)).sort()).toEqual([
       'https://ornek.test/Fullet/veri/v1/bildirimler.json',
       'https://ornek.test/Fullet/veri/v1/ozet.json',

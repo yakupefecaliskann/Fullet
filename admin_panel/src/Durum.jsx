@@ -241,7 +241,9 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
 function akisMetni(akis) {
   if (!akis) return 'Bildirim akışı yok';
   if (!akis.toplam) return `${AKIS_GUN} günde bildirim yok`;
-  const gonderim = akis.gonderilen ? `${sayiMetni(akis.gonderilen)} tanesi gönderime verildi` : 'hiçbiri gönderilmedi';
+  let gonderim = `${sayiMetni(akis.gonderilen)} tanesi gönderime verildi`;
+  if (!akis.gonderilen) gonderim = 'hiçbiri gönderilmedi';
+  else if (akis.gonderilen === akis.toplam) gonderim = 'hepsi gönderime verildi';
   return `${AKIS_GUN} günde ${sayiMetni(akis.toplam)} bildirim, ${gonderim}`;
 }
 
