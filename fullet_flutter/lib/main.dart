@@ -14,6 +14,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
+import 'data/defter/dolum_deposu.dart';
 import 'data/yayin/yayin_deposu.dart';
 import 'features/acilis/acilis_ekrani.dart';
 import 'features/acilis/ilk_acilis.dart';
@@ -21,6 +22,7 @@ import 'features/bildirimler/bildirim_denetleyicisi.dart';
 import 'features/bildirimler/bildirimler_ekrani.dart';
 import 'features/bildirimler/gelen_bildirimler.dart';
 import 'features/bildirimler/konu_aboneligi.dart';
+import 'features/defter/defter_denetleyicisi.dart';
 import 'features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'features/kabuk/ana_kabuk.dart';
 import 'providers/tema_tercihi.dart';
@@ -129,6 +131,9 @@ Future<void> main() async {
             izinVarMi: NotificationService.areNotificationsEnabled,
             izinSor: NotificationService.requestPermission,
           ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => DefterDenetleyicisi(depo: DolumDeposu(tercihler)),
         ),
       ],
       child: const FulletApp(),

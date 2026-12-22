@@ -8,7 +8,7 @@ import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
 
-/// ModernMapScreen testte kurulamadığı için harita sekmesine konan widget;
+/// HaritaEkrani testte kurulamadığı için harita sekmesine konan widget;
 /// kaç kez kurulduğunu sayar.
 class _SahteHarita extends StatefulWidget {
   const _SahteHarita({required this.kuruldu});
@@ -35,8 +35,7 @@ class _SahteHaritaState extends State<_SahteHarita> {
 String _icerikMetni(KabukSekmesi sekme) => switch (sekme) {
       KabukSekmesi.fiyatlar => 'Zam akışı',
       KabukSekmesi.harita => 'sahte harita',
-      KabukSekmesi.defter =>
-        'Dolum kayıtların ve aylık harcama özetin burada olacak.',
+      KabukSekmesi.defter => 'Henüz dolum yok',
     };
 
 Finder _cubukta(String etiket) => find.descendant(
