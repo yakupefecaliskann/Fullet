@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +16,7 @@ class YayinOkumaHatasi implements Exception {
   /// HTTP durumu; ağ hatası ya da zaman aşımında boş.
   final int? durum;
 
-  /// Özet için 404: henüz hiç yayın yapılmadı.
+  /// Özet için 404: veri yayında değil.
   bool get yayinYok => durum == 404;
 
   @override
@@ -77,11 +78,23 @@ class YayinDeposu {
         uretim: (o) => o.olusturma,
       );
 
-  Future<IlFiyatlari> iliGetir(String il) => _getir(
-        ilDosyasi(il),
-        IlFiyatlari.fromJson,
-        uretim: (f) => f.olusturma,
-      );
+  /// İlin fiyatları. Önbellekte yalnızca en son getirilen il tutulur:
+  /// SharedPreferences açılışta bütünüyle belleğe okunur.
+  Future<IlFiyatlari> iliGetir(String il) async {
+    final dosya = ilDosyasi(il);
+    final fiyatlar = await _getir(
+      dosya,
+      IlFiyatlari.fromJson,
+      uretim: (f) => f.olusturma,
+    );
+    final digerIller = _tercihler
+        .getKeys()
+        .where((k) => k.startsWith('${_onek}il/') && k != '$_onek$dosya');
+    for (final anahtar in digerIller.toList()) {
+      await _tercihler.remove(anahtar);
+    }
+    return fiyatlar;
+  }
 
   /// Bildirim akışı. Dosya yoksa (404: o koşuda karar verilemedi ya da henüz
   /// yayın yok) eldeki akış, o da yoksa boş akış döner; eldeki silinmez.
@@ -123,6 +136,10 @@ class YayinDeposu {
           dosya, '${zamanAsimi.inSeconds} sn içinde yanıt yok');
     } on http.ClientException catch (hata) {
       throw YayinOkumaHatasi(dosya, hata.message);
+    } on IOException catch (hata) {
+      // http paketi TLS hatasını ClientException'a çevirmez (ör. telefonun
+      // saati yanlışsa sertifika geçersiz görünür).
+      throw YayinOkumaHatasi(dosya, '$hata');
     }
     if (yanit.statusCode != 200) {
       throw YayinOkumaHatasi(dosya, 'HTTP ${yanit.statusCode}',
@@ -130,9 +147,10 @@ class YayinDeposu {
     }
     // JSON her zaman UTF-8'dir (RFC 8259); Content-Type'a bakılmaz. http
     // paketi başlık yoksa ya da JSON dışı bir türde charset yoksa latin1 sayar.
-    final metin = utf8.decode(yanit.bodyBytes);
+    final String metin;
     final T yeni;
     try {
+      metin = utf8.decode(yanit.bodyBytes);
       yeni = coz(_jsonNesnesi(metin));
     } on FormatException catch (hata) {
       throw YayinBicimHatasi('$dosya: JSON değil (${hata.message})');

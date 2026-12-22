@@ -3,8 +3,13 @@
 // Sözleşme üreticide: scraper/yayin_verisi.py (dosyalar), zam_tespiti.py
 // (piyasa_olayi_json, il_ozeti), zam_beklentisi.py (beklenti_json) ve
 // bildirim.py (akış kaydı). Var olan alan kaldırılmaz ya da anlamı değişmez;
-// alan eklemek sürüm değiştirmez, bilinmeyen alan yok sayılır. Uyumsuz bir
-// değişiklik yeni bir klasör (v2) açar.
+// alan eklemek sürüm değiştirmez, bilinmeyen alan yok sayılır. Listedeki bir
+// kaydın yön, durum ya da türü bu sürümün bilmediği bir değerse yalnızca o
+// kayıt atlanır: yeni bir tür eklenince eski uygulamaların akışı donmaz.
+// Uyumsuz bir değişiklik yeni bir klasör (v2) açar.
+//
+// Üretici ile bu modellerin uyumu ortak örnekle denetlenir:
+// test/data/yayin/sozlesme/ (üreten ve karşılaştıran scraper/test_yayin_sozlesmesi.py).
 
 /// Bu modellerin okuduğu yayın sürümü (klasör `v1`).
 const yayinSurumu = 1;
@@ -18,6 +23,12 @@ class YayinBicimHatasi implements Exception {
   String toString() => 'YayinBicimHatasi: $mesaj';
 }
 
+/// Kaydın yön, durum ya da türü bu sürümde tanımlı değil; liste okunurken
+/// yalnızca o kayıt atlanır.
+class BilinmeyenDeger extends YayinBicimHatasi {
+  const BilinmeyenDeger(super.mesaj);
+}
+
 /// Fiyat değişiminin yönü (`yon`).
 enum Yon {
   zam,
@@ -26,7 +37,7 @@ enum Yon {
   static Yon oku(Object? deger) => switch (deger) {
         'zam' => Yon.zam,
         'indirim' => Yon.indirim,
-        _ => throw YayinBicimHatasi('bilinmeyen yön: $deger'),
+        _ => throw BilinmeyenDeger('yön: $deger'),
       };
 }
 
@@ -40,7 +51,7 @@ enum BeklentiDurumu {
         'beklenen' => BeklentiDurumu.beklenen,
         'gerceklesti' => BeklentiDurumu.gerceklesti,
         'yansimadi' => BeklentiDurumu.yansimadi,
-        _ => throw YayinBicimHatasi('bilinmeyen beklenti durumu: $deger'),
+        _ => throw BilinmeyenDeger('beklenti durumu: $deger'),
       };
 }
 
@@ -52,7 +63,7 @@ enum AkisTuru {
   static AkisTuru oku(Object? deger) => switch (deger) {
         'gerceklesti' => AkisTuru.gerceklesti,
         'beklenen' => AkisTuru.beklenen,
-        _ => throw YayinBicimHatasi('bilinmeyen akış türü: $deger'),
+        _ => throw BilinmeyenDeger('akış türü: $deger'),
       };
 }
 
@@ -159,8 +170,8 @@ class YayinOzeti {
     _surumuDenetle(j);
     return YayinOzeti(
       olusturma: _tarih(j, 'olusturma'),
-      zamAkisi: _liste(j, 'zam_akisi').map(PiyasaOlayi.fromJson).toList(),
-      beklentiler: _liste(j, 'beklentiler').map(Beklenti.fromJson).toList(),
+      zamAkisi: _bilinenler(_liste(j, 'zam_akisi'), PiyasaOlayi.fromJson),
+      beklentiler: _bilinenler(_liste(j, 'beklentiler'), Beklenti.fromJson),
       iller: _nesne(j, 'iller').map(
           (il, bilgi) => MapEntry(il, _metin(_nesneDegeri(bilgi, il), 'ad'))),
     );
@@ -168,7 +179,8 @@ class YayinOzeti {
 
   final DateTime olusturma;
 
-  /// Bütün olaylar, şüpheliler dahil; kullanıcıya [gosterilecekOlaylar].
+  /// Bütün olaylar, şüpheliler dahil. Ekranlar bunu değil
+  /// [gosterilecekOlaylar]'ı kullanır.
   final List<PiyasaOlayi> zamAkisi;
   final List<Beklenti> beklentiler;
 
@@ -199,7 +211,6 @@ class MarkaFiyati {
     required this.marka,
     required this.fiyat,
     required this.istasyon,
-    required this.taze,
     this.sonDogrulama,
     this.sonDegisim,
     this.enDusuk,
@@ -210,11 +221,6 @@ class MarkaFiyati {
         marka: _metin(j, 'marka'),
         fiyat: _sayi(j, 'fiyat'),
         istasyon: _tamsayi(j, 'istasyon'),
-        taze: switch (j['durum']) {
-          'fresh' => true,
-          'stale' => false,
-          final d => throw YayinBicimHatasi('bilinmeyen fiyat durumu: $d'),
-        },
         sonDogrulama: _tarihYaDaBos(j, 'son_dogrulama'),
         sonDegisim: j['son_degisim'] == null
             ? null
@@ -228,14 +234,13 @@ class MarkaFiyati {
   /// İldeki istasyonların alt medyanı: her zaman gerçek bir istasyonun fiyatı.
   final double fiyat;
 
-  /// Fiyatın dayandığı istasyon sayısı.
+  /// Fiyatı bu özete giren istasyon sayısı. Fiyatlar bölge listesinden
+  /// kopyalandığı için bağımsız gözlem sayısı değildir.
   final int istasyon;
 
-  /// Veritabanının "fresh" durumu; değilse "stale" (eski ama gösterilen).
-  final bool taze;
-
-  /// Satırların en yeni doğrulama anı. Tazelik bundan hesaplanır, fiyatın
-  /// değiştiği andan değil.
+  /// Satırların en yeni doğrulama anı; bilinmiyorsa boş. Tazelik bundan
+  /// hesaplanır. Yayındaki `durum` (fresh/stale) okunmaz: üretim anını anlatır,
+  /// önbellekten saatler sonra gösterildiğinde yanlış olurdu.
   final DateTime? sonDogrulama;
   final SonDegisim? sonDegisim;
 
@@ -305,6 +310,8 @@ class AkisKaydi {
   final AkisTuru tur;
   final String yakit;
   final Yon yon;
+
+  /// TL, işaretsiz; yönü [yon] söyler. Bilinmiyorsa boş.
   final double? tutar;
   final String baslik;
   final String metin;
@@ -327,7 +334,7 @@ class BildirimAkisi {
     _surumuDenetle(j);
     return BildirimAkisi(
       guncelleme: _tarih(j, 'guncelleme'),
-      bildirimler: _liste(j, 'bildirimler').map(AkisKaydi.fromJson).toList(),
+      bildirimler: _bilinenler(_liste(j, 'bildirimler'), AkisKaydi.fromJson),
     );
   }
 
@@ -392,3 +399,17 @@ Iterable<Map<String, Object?>> _listeDegeri(Object? deger, String alan) =>
 
 Iterable<Map<String, Object?>> _liste(Map<String, Object?> j, String alan) =>
     _listeDegeri(j[alan], alan);
+
+/// Kayıtları çözer; bu sürümün bilmediği değeri taşıyanı atlar.
+List<T> _bilinenler<T>(Iterable<Map<String, Object?>> kayitlar,
+    T Function(Map<String, Object?>) coz) {
+  final sonuc = <T>[];
+  for (final kayit in kayitlar) {
+    try {
+      sonuc.add(coz(kayit));
+    } on BilinmeyenDeger {
+      continue;
+    }
+  }
+  return sonuc;
+}

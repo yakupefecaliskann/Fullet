@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
@@ -69,6 +70,24 @@ void main() {
     expect(yeniAcilis.onbellektekiIl('ANKARA'), isNull);
   });
 
+  test('önbellekte yalnızca son getirilen il kalır; özet ve akış silinmez',
+      () async {
+    final depo = await _depo(_SahteSunucu({
+      'ozet.json': ornekOzet(),
+      'bildirimler.json': ornekAkis(),
+      'il/istanbul.json': ornekIl(),
+      'il/ankara.json': {...ornekIl(), 'il': 'ANKARA', 'ad': 'Ankara'},
+    }));
+    await depo.ozetiGetir();
+    await depo.akisiGetir();
+    await depo.iliGetir('ISTANBUL');
+    await depo.iliGetir('ANKARA');
+    expect(depo.onbellektekiIl('ISTANBUL'), isNull);
+    expect(depo.onbellektekiIl('ANKARA')!.ad, 'Ankara');
+    expect(depo.onbellektekiOzet(), isNotNull);
+    expect(depo.onbellektekiAkis(), isNotNull);
+  });
+
   test('CDN eski kopya verirse eldeki yeni veri kalır', () async {
     final yeniDepo = await _depo(_SahteSunucu({'ozet.json': ornekOzet()}));
     await yeniDepo.ozetiGetir();
@@ -87,7 +106,7 @@ void main() {
   });
 
   group('hatalar', () {
-    test('özet 404: henüz yayın yok', () async {
+    test('özet 404: veri yayında değil', () async {
       final depo = await _depo(_SahteSunucu({}));
       await expectLater(
           depo.ozetiGetir(),
@@ -104,6 +123,11 @@ void main() {
       for (final (ad, istemci) in [
         ('503', MockClient((_) async => http.Response('', 503))),
         ('ağ', MockClient((_) => throw http.ClientException('bağlantı yok'))),
+        (
+          'TLS',
+          MockClient(
+              (_) => throw const HandshakeException('sertifika geçersiz'))
+        ),
         ('zaman aşımı', MockClient((_) => Completer<http.Response>().future)),
       ]) {
         final depo = YayinDeposu(
@@ -136,6 +160,16 @@ void main() {
             reason: govde);
         expect(depo.onbellektekiOzet(), isNull, reason: govde);
       }
+    });
+
+    test('UTF-8 olmayan yanıt da biçim hatasıdır', () async {
+      SharedPreferences.setMockInitialValues({});
+      final depo = YayinDeposu(
+          istemci: MockClient(
+              (_) async => http.Response.bytes([0x7b, 0xff, 0x7d], 200)),
+          tercihler: await SharedPreferences.getInstance(),
+          kok: _kok);
+      await expectLater(depo.ozetiGetir(), throwsA(isA<YayinBicimHatasi>()));
     });
 
     test('önbellekteki bozuk kayıt yok sayılır ve silinir', () async {

@@ -47,16 +47,13 @@ void main() {
     expect(il.yakitlar.keys, ['Motorin', 'LPG']);
 
     final [opet, tp] = il.yakitlar['Motorin']!;
-    expect((opet.marka, opet.fiyat, opet.istasyon, opet.taze),
-        ('Opet', 61.89, 412, true));
+    expect((opet.marka, opet.fiyat, opet.istasyon), ('Opet', 61.89, 412));
     expect(opet.sonDogrulama, DateTime.utc(2026, 12, 22, 3, 24, 41));
     expect((opet.sonDegisim!.fark, opet.sonDegisim!.tarih),
         (1.2, DateTime.utc(2026, 12, 20, 21)));
     expect((opet.enDusuk, opet.enYuksek), (61.79, 61.89));
 
-    // Fiyat 61.5 JSON'da 61.5; doğrulama izi yoksa boş, durum stale.
-    expect((tp.taze, tp.sonDogrulama, tp.sonDegisim, tp.enDusuk),
-        (false, null, null, null));
+    expect((tp.sonDogrulama, tp.sonDegisim, tp.enDusuk), (null, null, null));
   });
 
   test('BildirimAkisi: kayıtlar kimlik ve karar anıyla okunur', () {
@@ -70,6 +67,31 @@ void main() {
     expect((beklenen.tur, beklenen.yon, beklenen.tutar),
         (AkisTuru.beklenen, Yon.indirim, null));
     expect(BildirimAkisi.bos.bildirimler, isEmpty);
+  });
+
+  test('bu sürümün bilmediği değeri taşıyan kayıt atlanır, gerisi okunur', () {
+    Map<String, Object?> degisik(
+            Map<String, Object?> dosya, String liste, String alan) =>
+        _jsonDan({
+          ...dosya,
+          liste: [
+            {...(dosya[liste]! as List).first as Map, alan: 'yeni_deger'},
+            (dosya[liste]! as List).last,
+          ],
+        });
+    final olaylar =
+        YayinOzeti.fromJson(degisik(ornekOzet(), 'zam_akisi', 'yon')).zamAkisi;
+    expect(olaylar.map((o) => o.yakit), ['Kursunsuz 95']);
+    for (final alan in ['yon', 'durum']) {
+      final ozet =
+          YayinOzeti.fromJson(degisik(ornekOzet(), 'beklentiler', alan));
+      expect(ozet.beklentiler.map((b) => b.yakit), ['LPG'], reason: alan);
+    }
+    for (final alan in ['yon', 'tur']) {
+      final akis =
+          BildirimAkisi.fromJson(degisik(ornekAkis(), 'bildirimler', alan));
+      expect(akis.bildirimler.map((k) => k.yakit), ['LPG'], reason: alan);
+    }
   });
 
   group('bozuk yayın YayinBicimHatasi verir', () {
@@ -92,34 +114,6 @@ void main() {
         'ad: String bekleniyordu, alan yok', IlFiyatlari.fromJson);
     hatali('saat dilimsiz tarih', ornekOzet(olusturma: '2026-12-22T03:31:05'),
         'UTC ISO-8601 değil', YayinOzeti.fromJson);
-    hatali(
-        'bilinmeyen yön',
-        {
-          ...ornekOzet(),
-          'zam_akisi': [
-            {
-              ...(ornekOzet()['zam_akisi']! as List).first as Map,
-              'yon': 'sabit'
-            }
-          ],
-        },
-        'bilinmeyen yön: sabit',
-        YayinOzeti.fromJson);
-    hatali(
-        'bilinmeyen fiyat durumu',
-        {
-          ...ornekIl(),
-          'yakitlar': {
-            'LPG': [
-              {
-                ...(ornekIl()['yakitlar']! as Map)['LPG'].first as Map,
-                'durum': 'expired'
-              }
-            ],
-          },
-        },
-        'bilinmeyen fiyat durumu: expired',
-        IlFiyatlari.fromJson);
     hatali('liste yerine nesne', {...ornekAkis(), 'bildirimler': {}},
         'bildirimler: List<Object?> bekleniyordu', BildirimAkisi.fromJson);
     hatali(
