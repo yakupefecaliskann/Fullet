@@ -6,6 +6,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../features/harita/harita_dugmeleri.dart';
+import '../features/harita/harita_filtreleri.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
 import '../models/news_item.dart';
@@ -871,179 +873,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     }
   }
 
-  Widget _buildFuelChipBar(UserPreferencesProvider prefs) {
-    const fuels = [
-      ('Benzin', 'Kursunsuz 95'),
-      ('Motorin', 'Motorin'),
-      ('LPG', 'LPG'),
-      // 'Şarj' (Elektrik) çipi 1.0.6'da kaldırıldı: hiçbir bot şarj fiyatı
-      // toplamıyor ve backend_health_check Elektrik satırını geçersiz sayıyor.
-      // Çip her zaman boş harita döndürüyordu (24 Kasım 2026 denetimi).
-    ];
-    final isDark = _currentIsDark;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: fuels.map((fuel) {
-          final (label, fuelKey) = fuel;
-          final isSelected = prefs.selectedFuel == fuelKey;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                prefs.setSelectedFuel(fuelKey);
-                unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
-                setState(() => _visibleStation = null);
-                _updateCalculationsAndMarkers(forceMarkerRefresh: true);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? FulColors.primary
-                      : (isDark
-                          ? FulColors.darkSurface.withValues(alpha: 0.95)
-                          : Colors.white.withValues(alpha: 0.95)),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected
-                        ? FulColors.primary
-                        : (isDark
-                            ? FulColors.darkBorder
-                            : FulColors.lightBorder),
-                    width: 1.2,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: FulColors.primary.withValues(alpha: 0.4),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
-                      : [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          )
-                        ],
-                ),
-                child: Center(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Outfit',
-                      fontSize: 12,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
-                      color: isSelected
-                          ? Colors.white
-                          : (isDark ? FulColors.darkText : FulColors.lightText),
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildBrandFilterBar() {
-    final isDark = _currentIsDark;
-
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: brandOptions.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(width: 7),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _BrandFilterChip(
-              label: 'Tümü',
-              isSelected: _selectedBrands.isEmpty,
-              isDark: isDark,
-              onTap: _clearBrandFilters,
-            );
-          }
-          final brand = brandOptions[index - 1];
-          return _BrandFilterChip(
-            label: brand.displayLabel,
-            isSelected: _selectedBrands.contains(brand.key),
-            isDark: isDark,
-            isUnavailable:
-                isBrandDataUnavailable(brand.key, _availableBrandKeys),
-            onTap: () => _toggleBrandFilter(brand.key),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildFabButton({
-    IconData? icon,
-    bool loading = false,
-    required VoidCallback onTap,
-    VoidCallback? onLongPress,
-    bool active = false,
-    Color activeColor = FulColors.primary,
-  }) {
-    final isDark = _currentIsDark;
-    final bg =
-        active ? activeColor : (isDark ? FulColors.darkSurface : Colors.white);
-    final iconColor = active
-        ? Colors.white
-        : (isDark ? FulColors.darkText : FulColors.lightText);
-
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: 46,
-        height: 46,
-        decoration: BoxDecoration(
-          color: bg,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: active
-                ? activeColor
-                : (isDark ? FulColors.darkBorder : const Color(0xFFE2E8F0)),
-            width: 1.4,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: active
-                  ? activeColor.withValues(alpha: 0.4)
-                  : Colors.black.withValues(alpha: 0.15),
-              offset: const Offset(0, 4),
-              blurRadius: 12,
-            ),
-          ],
-        ),
-        child: Center(
-          child: loading
-              ? SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: active ? Colors.white : FulColors.primary,
-                  ),
-                )
-              : Icon(icon, color: iconColor, size: 22),
-        ),
-      ),
-    );
-  }
-
   String? get _statusMessage {
     if (_stationLoadError != null) return _stationLoadError;
     if (_drivingError != null) return _drivingError;
@@ -1237,6 +1066,13 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         ),
       ),
     );
+  }
+
+  void _selectFuel(String fuelKey) {
+    context.read<UserPreferencesProvider>().setSelectedFuel(fuelKey);
+    unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
+    setState(() => _visibleStation = null);
+    _updateCalculationsAndMarkers(forceMarkerRefresh: true);
   }
 
   void _retryStationFetch() {
@@ -1617,9 +1453,19 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 ),
                 const SizedBox(height: 8),
                 // Yakıt tipi chip bar — Trugo tarzı
-                _buildFuelChipBar(prefs),
+                YakitSecimCubugu(
+                  selectedFuel: prefs.selectedFuel,
+                  isDark: _currentIsDark,
+                  onFuelSelected: _selectFuel,
+                ),
                 const SizedBox(height: 8),
-                _buildBrandFilterBar(),
+                MarkaFiltreCubugu(
+                  selectedBrands: _selectedBrands,
+                  availableBrandKeys: _availableBrandKeys,
+                  isDark: _currentIsDark,
+                  onClear: _clearBrandFilters,
+                  onToggle: _toggleBrandFilter,
+                ),
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 8),
                   _buildStatusBanner(),
@@ -1658,7 +1504,8 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Dark mode toggle
-                _buildFabButton(
+                HaritaDugmesi(
+                  isDark: _currentIsDark,
                   icon: _currentIsDark
                       ? Icons.light_mode_rounded
                       : Icons.dark_mode_rounded,
@@ -1681,7 +1528,8 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 ),
                 const SizedBox(height: 10),
                 // Konumuma git
-                _buildFabButton(
+                HaritaDugmesi(
+                  isDark: _currentIsDark,
                   icon: Icons.my_location_rounded,
                   onTap: () {
                     if (_mapController != null) {
@@ -1696,7 +1544,8 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                 ),
                 const SizedBox(height: 10),
                 // Sürüş takibi
-                _buildFabButton(
+                HaritaDugmesi(
+                  isDark: _currentIsDark,
                   icon:
                       _isStartingDrivingMode ? null : Icons.navigation_rounded,
                   loading: _isStartingDrivingMode,
@@ -1726,7 +1575,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
           Positioned(
             left: 12,
             bottom: (_visibleStation != null ? 290 : 100) + bottomInset,
-            child: _buildMarkerLegend(),
+            child: IsaretciLejanti(isDark: _currentIsDark),
           ),
 
           Consumer<UserPreferencesProvider>(
@@ -1852,153 +1701,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _buildMarkerLegend() {
-    final isDark = _currentIsDark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark
-            ? FulColors.darkSurface.withValues(alpha: 0.92)
-            : Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? FulColors.darkBorder : FulColors.lightBorder,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: const Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _LegendItem(color: FulColors.logical, label: 'En mantıklı'),
-          SizedBox(height: 4),
-          _LegendItem(color: FulColors.cheapest, label: 'En ucuz'),
-          SizedBox(height: 4),
-          _LegendItem(color: FulColors.primary, label: 'Diğer'),
-        ],
-      ),
-    );
-  }
-}
-
-class _BrandFilterChip extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  /// Markanın şu anda hiç verisi yok. Çip GİZLENMİYOR, soluklaştırılıyor:
-  /// gizlemek "Shell nereye gitti?" sorusunu cevapsız bırakır, soluk çip ise
-  /// durumu dokunmadan önce anlatır. Dokunulduğunda sebep SnackBar'da söylenir
-  /// ve filtre uygulanmaz (bkz. `_toggleBrandFilter`).
-  final bool isUnavailable;
-
-  const _BrandFilterChip({
-    required this.label,
-    required this.isSelected,
-    required this.isDark,
-    required this.onTap,
-    this.isUnavailable = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final baseTextColor = isSelected
-        ? Colors.white
-        : (isDark ? FulColors.darkText : FulColors.lightText);
-    // Soluk ama okunur: 0.38 Material'in "disabled" opaklığı ve her iki temada
-    // kontrast eşiğini geçiyor. Tamamen devre dışı bir görünüm vermiyoruz
-    // çünkü çip HÂLÂ dokunulabilir — dokunmak açıklamayı getiriyor.
-    final textColor =
-        isUnavailable ? baseTextColor.withValues(alpha: 0.38) : baseTextColor;
-    final border = isSelected
-        ? FulColors.primary
-        : (isDark ? FulColors.darkBorder : FulColors.lightBorder)
-            .withValues(alpha: isUnavailable ? 0.45 : 1.0);
-
-    // Soluklaştırma GÖRSEL bir sinyal; ekran okuyucu kullanan biri için hiçbir
-    // anlam taşımaz. Durum bu yüzden ayrıca sözle söyleniyor.
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      label: isUnavailable ? '$label, şu anda veri yok' : label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected
-                ? FulColors.primary
-                : (isDark
-                    ? FulColors.darkSurface.withValues(alpha: 0.94)
-                    : Colors.white.withValues(alpha: 0.94)),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: border, width: 1.1),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 5,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Outfit',
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: textColor,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LegendItem extends StatelessWidget {
-  final Color color;
-  final String label;
-
-  const _LegendItem({
-    required this.color,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'Outfit',
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
-        ),
-      ],
     );
   }
 }
