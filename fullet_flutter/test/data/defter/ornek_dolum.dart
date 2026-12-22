@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fullet_flutter/data/defter/dolum.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,7 +23,7 @@ Dolum ornekDolum(
       marka: marka,
     );
 
-/// Yeri dolabilen telefon. Gerçek SharedPreferences gibi yazamadığı değeri de
+/// Yeri dolabilen, [bekle] doluyken yavaş yazan telefon. Gerçek SharedPreferences gibi yazamadığı değeri de
 /// bellekte tutar; [disk] yalnızca gerçekten yazılanlardır.
 class DolabilenTercihler implements SharedPreferences {
   DolabilenTercihler([Map<String, Object> ilk = const {}])
@@ -31,9 +33,11 @@ class DolabilenTercihler implements SharedPreferences {
   final Map<String, Object> disk;
   final Map<String, Object> _bellek;
   bool dolu = false;
+  Completer<void>? bekle;
 
   Future<bool> _yaz(String anahtar, Object deger) async {
     _bellek[anahtar] = deger;
+    await bekle?.future;
     if (!dolu) disk[anahtar] = deger;
     return !dolu;
   }

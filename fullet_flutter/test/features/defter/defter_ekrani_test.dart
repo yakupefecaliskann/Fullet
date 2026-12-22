@@ -77,6 +77,7 @@ void main() {
     await tester.tap(find.text('Geri al'));
     await tester.pumpAndSettle();
     expect(defter.dolumlar.map((d) => d.kimlik), ['a', 'b', 'c']);
+    expect(iceren('Geri alınamadı'), findsNothing);
   });
 
   testWidgets('geri alma süresi dolunca bildirim kapanır', (tester) async {

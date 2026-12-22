@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/defter/dolum.dart';
@@ -180,6 +182,8 @@ void main() {
     expect(tester.widget<TextField>(_litre).focusNode!.hasFocus, isTrue);
     expect(defter.dolumlar, isEmpty);
     await _yaz(tester, _litre, '40');
+    await _kaydet(tester);
+    expect(defter.dolumlar, isEmpty, reason: 'km sessizce atılmaz');
     await _yaz(tester, _km, '84.250');
     await _kaydet(tester);
     expect(defter.dolumlar.single.km, 84250);
@@ -271,6 +275,32 @@ void main() {
     expect(defter.dolumlar, isEmpty);
     tercihler.dolu = false;
     await _kaydet(tester);
+    expect(defter.dolumlar, hasLength(1));
+  });
+
+  testWidgets('hesaplanamayan öneri için açıklama yazılmaz', (tester) async {
+    await _formuAc(tester);
+    await _yaz(tester, _litre, '40');
+    expect(iceren('Öneri: '), findsOneWidget);
+    await _yaz(tester, _litre, '0');
+    expect(_metin(tester, _tutar), '');
+    expect(iceren('Öneri: '), findsNothing);
+  });
+
+  testWidgets('yazma sürerken yeniden dokunma ikinci dolum eklemez',
+      (tester) async {
+    final tercihler = DolabilenTercihler();
+    final defter = await _formuAc(tester, tercihler: tercihler);
+    await _yaz(tester, _litre, '40');
+    await tester.ensureVisible(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    tercihler.bekle = Completer();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    tercihler.bekle!.complete();
+    await tester.pumpAndSettle();
     expect(defter.dolumlar, hasLength(1));
   });
 
