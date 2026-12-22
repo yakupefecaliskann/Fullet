@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
 import '../models/news_item.dart';
 import '../models/station.dart';
@@ -111,7 +112,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   String _calcSignatureFor(UserPreferencesProvider p) =>
       '${p.selectedFuel}|${p.tankCapacity}|${p.fuelConsumption}';
 
-  /// Favoriler marker SEÇİMİNİ etkiliyor (`_stationsForZoom` favorileri
+  /// Favoriler marker SEÇİMİNİ etkiliyor (`seyreltilmisIstasyonlar` favorileri
   /// önceliklendiriyor), bu yüzden marker imzasında yer alıyor — ama fiyat/tüketim
   /// hesabını etkilemedikleri için `_calcSignature`'da yoklar.
   String _markerSignatureFor(UserPreferencesProvider p) {
@@ -382,7 +383,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
       latitude: center.latitude,
       longitude: center.longitude,
       maxDistMeters: maxDistMeters,
-      maxResults: maxResults ?? _maxResultsForZoom(_currentZoom),
+      maxResults: maxResults ?? cekilecekEnFazlaIstasyon(_currentZoom),
       brandKeys: selectedBrandKeys,
     );
     if (!mounted || requestId != _stationFetchSerial) return;
@@ -687,7 +688,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     Duration delay = Duration.zero,
   }) {
     if (!mounted) return;
-    final nextBucket = _markerZoomBucket(_currentZoom);
+    final nextBucket = isaretciKovasi(_currentZoom);
     if (!force && nextBucket == _renderedZoomBucket) return;
 
     _markerDebouncer?.cancel();
@@ -710,10 +711,12 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     final markerFutures = <Future<Marker>>[];
 
     if (zoom < 11.0 && displayStations.length > 25) {
-      final clusters = _clustersForZoom(
+      final clusters = istasyonKumeleri(
         stations: displayStations,
         fuelType: selectedFuel,
         zoom: zoom,
+        currentLocation: _currentLocation,
+        focusMode: _focusMode,
       );
       for (final cluster in clusters) {
         // zoom < 11: tüm cluster'lar (tek istasyonlu dahil) cluster marker olarak göster
@@ -724,11 +727,14 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         ));
       }
     } else {
-      final visibleStations = _stationsForZoom(
+      final visibleStations = seyreltilmisIstasyonlar(
         stations: displayStations,
         fuelType: selectedFuel,
         zoom: zoom,
         favoriteStationIds: prefs.favoriteStationIds,
+        selectedBrands: _selectedBrands,
+        currentLocation: _currentLocation,
+        focusMode: _focusMode,
       );
       final useCompactMarkers = zoom < 13;
       for (final station in visibleStations) {
@@ -744,7 +750,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
 
     final markerList = await Future.wait(markerFutures);
     if (!mounted || buildId != _markerBuildSerial) return;
-    _renderedZoomBucket = _markerZoomBucket(zoom);
+    _renderedZoomBucket = isaretciKovasi(zoom);
     _markersNotifier.value = markerList.toSet();
   }
 
@@ -802,7 +808,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   }
 
   Future<Marker> _clusterMarkerFor({
-    required _StationCluster cluster,
+    required IstasyonKumesi cluster,
     required String selectedFuel,
     required double zoom,
   }) async {
@@ -825,165 +831,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         );
       },
     );
-  }
-
-  List<Station> _stationsForZoom({
-    required List<Station> stations,
-    required String fuelType,
-    required double zoom,
-    required Set<String> favoriteStationIds,
-  }) {
-    if (zoom >= 13.2 || stations.length <= 8) {
-      return stations;
-    }
-
-    // Marka filtresi aktifken ve az istasyon varsa declutter bypass et.
-    // Kullanıcı belirli bir markayı seçtiyse o markanın tüm istasyonlarını görmek ister.
-    if (_selectedBrands.isNotEmpty && stations.length <= 50) {
-      return stations;
-    }
-
-    final config = _declutterConfigForZoom(zoom);
-    final byCell = <String, _StationCandidate>{};
-
-    for (final station in stations) {
-      final latitude = station.latitude;
-      final longitude = station.longitude;
-      if (latitude == null || longitude == null) continue;
-
-      final latCell = (latitude / config.cellDegrees).floor();
-      final lngCell = (longitude / config.cellDegrees).floor();
-      final key = '$latCell:$lngCell';
-      // S2-2: declutter önceliği de haritanın gösterdiği havuzu kullanır.
-      final price = station.priceValueFor(fuelType);
-      final distanceKm = getDistanceKm(
-            _currentLocation.latitude,
-            _currentLocation.longitude,
-            latitude,
-            longitude,
-          ) ??
-          999;
-      var score = _markerPriorityScore(price, distanceKm);
-      if (favoriteStationIds.contains(station.id)) {
-        score -= 12;
-      }
-      final candidate = _StationCandidate(station: station, score: score);
-      final existing = byCell[key];
-      if (existing == null || candidate.score < existing.score) {
-        byCell[key] = candidate;
-      }
-    }
-
-    final candidates = byCell.values.toList()
-      ..sort((a, b) => a.score.compareTo(b.score));
-    return candidates
-        .take(config.maxMarkers)
-        .map((candidate) => candidate.station)
-        .toList();
-  }
-
-  List<_StationCluster> _clustersForZoom({
-    required List<Station> stations,
-    required String fuelType,
-    required double zoom,
-  }) {
-    final config = _declutterConfigForZoom(zoom);
-    final byCell = <String, List<Station>>{};
-
-    for (final station in stations) {
-      final latitude = station.latitude;
-      final longitude = station.longitude;
-      if (latitude == null || longitude == null) continue;
-
-      final latCell = (latitude / config.cellDegrees).floor();
-      final lngCell = (longitude / config.cellDegrees).floor();
-      byCell.putIfAbsent('$latCell:$lngCell', () => []).add(station);
-    }
-
-    final clusters = byCell.entries
-        .map((entry) => _StationCluster.fromStations(entry.key, entry.value))
-        .toList()
-      ..sort((a, b) => _clusterPriorityScore(a, fuelType)
-          .compareTo(_clusterPriorityScore(b, fuelType)));
-
-    return clusters.take(config.maxMarkers).toList(growable: false);
-  }
-
-  _DeclutterConfig _declutterConfigForZoom(double zoom) {
-    if (zoom < 7.8) {
-      return const _DeclutterConfig(cellDegrees: 0.55, maxMarkers: 8);
-    }
-    if (zoom < 8.5) {
-      return const _DeclutterConfig(cellDegrees: 0.38, maxMarkers: 12);
-    }
-    if (zoom < 9.5) {
-      return const _DeclutterConfig(cellDegrees: 0.24, maxMarkers: 20);
-    }
-    if (zoom < 10.5) {
-      return const _DeclutterConfig(cellDegrees: 0.14, maxMarkers: 35);
-    }
-    if (zoom < 11.5) {
-      return const _DeclutterConfig(cellDegrees: 0.075, maxMarkers: 65);
-    }
-    return const _DeclutterConfig(cellDegrees: 0.04, maxMarkers: 110);
-  }
-
-  int _markerZoomBucket(double zoom) {
-    if (zoom >= 13.2) return 7;
-    if (zoom >= 12.2) return 6;
-    if (zoom >= 11.5) return 5;
-    if (zoom >= 10.5) return 4;
-    if (zoom >= 9.5) return 3;
-    if (zoom >= 8.5) return 2;
-    if (zoom >= 7.8) return 1;
-    return 0;
-  }
-
-  int _maxResultsForZoom(double zoom) {
-    if (zoom < 8.5) return 120;
-    if (zoom < 10.5) return 180;
-    if (zoom < 12.2) return 240;
-    if (zoom < 13.5) return 260;
-    return 180;
-  }
-
-  bool _shouldFetchRegion(LatLng center, double radiusMeters) {
-    final previousCenter = _lastFetchCenter;
-    final previousRadius = _lastFetchRadiusMeters;
-    if (previousCenter == null || previousRadius == null) return true;
-
-    final movedKm = getDistanceKm(
-      previousCenter.latitude,
-      previousCenter.longitude,
-      center.latitude,
-      center.longitude,
-    );
-    if (movedKm == null) return true;
-
-    final movedMeters = movedKm * 1000;
-    final radiusBase = previousRadius <= 1 ? 1.0 : previousRadius;
-    final radiusDelta = (radiusMeters - previousRadius).abs() / radiusBase;
-    return movedMeters > radiusMeters * 0.35 || radiusDelta > 0.35;
-  }
-
-  double _markerPriorityScore(double? price, double distanceKm) {
-    if (_focusMode == MapFocusMode.nearest) return distanceKm;
-    if (price == null) return 10000 + distanceKm;
-    if (_focusMode == MapFocusMode.cheapest) return price;
-    return price + (distanceKm * 0.03);
-  }
-
-  double _clusterPriorityScore(_StationCluster cluster, String fuelType) {
-    final minPrice = cluster.minPriceFor(fuelType);
-    final distanceKm = getDistanceKm(
-          _currentLocation.latitude,
-          _currentLocation.longitude,
-          cluster.center.latitude,
-          cluster.center.longitude,
-        ) ??
-        999;
-    return _markerPriorityScore(minPrice, distanceKm) -
-        (cluster.stations.length * 0.01);
   }
 
   @override
@@ -1396,7 +1243,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     _fetchStationsForRegion(
       _lastFetchCenter ?? _currentLocation,
       maxDistMeters: _lastFetchRadiusMeters ?? 20000,
-      maxResults: _maxResultsForZoom(_currentZoom),
+      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
       brandKeys: _selectedBrands,
     );
   }
@@ -1413,7 +1260,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     unawaited(_fetchStationsForRegion(
       center,
       maxDistMeters: radius,
-      maxResults: _maxResultsForZoom(_currentZoom),
+      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
       brandKeys: const {},
     ));
   }
@@ -1455,7 +1302,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     unawaited(_fetchStationsForRegion(
       center,
       maxDistMeters: radius,
-      maxResults: _maxResultsForZoom(_currentZoom),
+      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
       brandKeys: next,
     ));
   }
@@ -1690,9 +1537,9 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                   _mapController = controller;
                 },
                 onCameraMove: (position) {
-                  final previousBucket = _markerZoomBucket(_currentZoom);
+                  final previousBucket = isaretciKovasi(_currentZoom);
                   _currentZoom = position.zoom;
-                  if (_markerZoomBucket(position.zoom) != previousBucket) {
+                  if (isaretciKovasi(position.zoom) != previousBucket) {
                     _scheduleMarkerRefresh(
                       force: true,
                       delay: const Duration(milliseconds: 80),
@@ -1724,8 +1571,15 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
                       20;
                   final maxDistMeters =
                       (radiusKm * 1400).clamp(3000, 100000).toDouble();
-                  final maxResults = _maxResultsForZoom(_currentZoom);
-                  if (!_shouldFetchRegion(center, maxDistMeters)) return;
+                  final maxResults = cekilecekEnFazlaIstasyon(_currentZoom);
+                  if (!bolgeYenidenCekilmeli(
+                    center,
+                    maxDistMeters,
+                    lastFetchCenter: _lastFetchCenter,
+                    lastFetchRadiusMeters: _lastFetchRadiusMeters,
+                  )) {
+                    return;
+                  }
 
                   _fetchDebouncer?.cancel();
                   _fetchDebouncer =
@@ -2146,68 +2000,5 @@ class _LegendItem extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-class _DeclutterConfig {
-  final double cellDegrees;
-  final int maxMarkers;
-
-  const _DeclutterConfig({
-    required this.cellDegrees,
-    required this.maxMarkers,
-  });
-}
-
-class _StationCandidate {
-  final Station station;
-  final double score;
-
-  const _StationCandidate({
-    required this.station,
-    required this.score,
-  });
-}
-
-class _StationCluster {
-  final String id;
-  final LatLng center;
-  final List<Station> stations;
-
-  const _StationCluster({
-    required this.id,
-    required this.center,
-    required this.stations,
-  });
-
-  factory _StationCluster.fromStations(String id, List<Station> stations) {
-    var latTotal = 0.0;
-    var lngTotal = 0.0;
-    var count = 0;
-    for (final station in stations) {
-      final latitude = station.latitude;
-      final longitude = station.longitude;
-      if (latitude == null || longitude == null) continue;
-      latTotal += latitude;
-      lngTotal += longitude;
-      count += 1;
-    }
-
-    return _StationCluster(
-      id: id,
-      center: LatLng(latTotal / count, lngTotal / count),
-      stations: stations,
-    );
-  }
-
-  double? minPriceFor(String fuelType) {
-    double? best;
-    for (final station in stations) {
-      // S2-2: cluster rozeti de aynı havuzdan okur.
-      final price = station.priceValueFor(fuelType);
-      if (price == null) continue;
-      if (best == null || price < best) best = price;
-    }
-    return best;
   }
 }
