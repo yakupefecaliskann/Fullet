@@ -30,8 +30,8 @@ DECLARE
   eski CONSTANT text := $eski$
 
 BEGIN
-  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat THEN
-    NEW.son_guncelleme := NOW();
+  -- Eski fiyat varsa ve yeni fiyat eskisinden farklıysa çalışır (Gerçekten zam/indirim oldu mu?)
+  IF (OLD.fiyat IS DISTINCT FROM NEW.fiyat) THEN
     INSERT INTO fiyat_gecmisi (
       istasyon_id,
       yakit_tipi,
@@ -44,39 +44,39 @@ BEGIN
       OLD.yakit_tipi,
       OLD.fiyat,
       NEW.fiyat,
-      ROUND(NEW.fiyat - OLD.fiyat, 2),
+      ROUND(NEW.fiyat - OLD.fiyat, 2), -- Fark pozitifse ZAM, negatifse İNDİRİM olarak geçmişe düşecek.
       NOW()
     );
   END IF;
+
   RETURN NEW;
 END;
 $eski$;
   yeni CONSTANT text := $yeni$
 
 BEGIN
-  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat THEN
-    NEW.son_guncelleme := NOW();
-    -- Kullanıcıya gösterilmeyen (unknown) fiyatın yenilenmesi bir değişim
-    -- değildir: aradaki fark haftalarca birikmiş olabilir ve gerçek bir anı
-    -- yoktur. Yazılırsa uygulama "↓ -3,00 TL · 0 saat önce" gösterir.
-    IF OLD.price_status IS DISTINCT FROM 'unknown' THEN
-      INSERT INTO fiyat_gecmisi (
-        istasyon_id,
-        yakit_tipi,
-        eski_fiyat,
-        yeni_fiyat,
-        fiyat_farki,
-        degisim_tarihi
-      ) VALUES (
-        OLD.istasyon_id,
-        OLD.yakit_tipi,
-        OLD.fiyat,
-        NEW.fiyat,
-        ROUND(NEW.fiyat - OLD.fiyat, 2),
-        NOW()
-      );
-    END IF;
+  -- Kullanıcıya gösterilmeyen (unknown) fiyatın yenilenmesi bir değişim
+  -- değildir: aradaki fark haftalarca birikmiş olabilir ve gerçek bir anı
+  -- yoktur. Yazılırsa uygulama "↓ -3,00 TL · 0 saat önce" gösterir.
+  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat
+     AND OLD.price_status IS DISTINCT FROM 'unknown' THEN
+    INSERT INTO fiyat_gecmisi (
+      istasyon_id,
+      yakit_tipi,
+      eski_fiyat,
+      yeni_fiyat,
+      fiyat_farki,
+      degisim_tarihi
+    ) VALUES (
+      OLD.istasyon_id,
+      OLD.yakit_tipi,
+      OLD.fiyat,
+      NEW.fiyat,
+      ROUND(NEW.fiyat - OLD.fiyat, 2), -- Fark pozitifse ZAM, negatifse İNDİRİM olarak geçmişe düşecek.
+      NOW()
+    );
   END IF;
+
   RETURN NEW;
 END;
 $yeni$;

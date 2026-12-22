@@ -11,8 +11,11 @@
 --
 -- Kural: önceki fiyat kullanıcıya gösteriliyorduysa (fresh, stale ya da boş
 -- durum; uygulama boşu fresh sayar) değişim yazılır. `unknown` iken yazılmaz.
--- son_guncelleme her durumda ilerler: fiyat gerçekten değişti. Bedeli: kesinti
--- sırasında olan gerçek bir değişim de geçmişe yazılmaz.
+-- Bedeli: kesinti sırasında olan gerçek bir değişim de geçmişe yazılmaz.
+--
+-- Gövde canlıdaki tanımdan gelir (22 Aralık 2026'da okundu); 20260505195000'deki
+-- canlıya hiç uygulanmamış. Orada tetikleyici BEFORE UPDATE'ti ve son_guncelleme'yi
+-- de yazıyordu; canlıda AFTER UPDATE ve o alanı botlar yazıyor.
 --
 -- search_path sabit: canlıdaki diğer fonksiyonlar gibi (bkz. 20261124120000).
 -- Canlıya database/b9_canliya_hazirlik.sql ile uygulanır: canlı tanımı ve
@@ -25,29 +28,28 @@ SET search_path = public
 AS $$
 
 BEGIN
-  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat THEN
-    NEW.son_guncelleme := NOW();
-    -- Kullanıcıya gösterilmeyen (unknown) fiyatın yenilenmesi bir değişim
-    -- değildir: aradaki fark haftalarca birikmiş olabilir ve gerçek bir anı
-    -- yoktur. Yazılırsa uygulama "↓ -3,00 TL · 0 saat önce" gösterir.
-    IF OLD.price_status IS DISTINCT FROM 'unknown' THEN
-      INSERT INTO fiyat_gecmisi (
-        istasyon_id,
-        yakit_tipi,
-        eski_fiyat,
-        yeni_fiyat,
-        fiyat_farki,
-        degisim_tarihi
-      ) VALUES (
-        OLD.istasyon_id,
-        OLD.yakit_tipi,
-        OLD.fiyat,
-        NEW.fiyat,
-        ROUND(NEW.fiyat - OLD.fiyat, 2),
-        NOW()
-      );
-    END IF;
+  -- Kullanıcıya gösterilmeyen (unknown) fiyatın yenilenmesi bir değişim
+  -- değildir: aradaki fark haftalarca birikmiş olabilir ve gerçek bir anı
+  -- yoktur. Yazılırsa uygulama "↓ -3,00 TL · 0 saat önce" gösterir.
+  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat
+     AND OLD.price_status IS DISTINCT FROM 'unknown' THEN
+    INSERT INTO fiyat_gecmisi (
+      istasyon_id,
+      yakit_tipi,
+      eski_fiyat,
+      yeni_fiyat,
+      fiyat_farki,
+      degisim_tarihi
+    ) VALUES (
+      OLD.istasyon_id,
+      OLD.yakit_tipi,
+      OLD.fiyat,
+      NEW.fiyat,
+      ROUND(NEW.fiyat - OLD.fiyat, 2), -- Fark pozitifse ZAM, negatifse İNDİRİM olarak geçmişe düşecek.
+      NOW()
+    );
   END IF;
+
   RETURN NEW;
 END;
 $$;

@@ -23,8 +23,8 @@ SET search_path = public
 AS $$
 
 BEGIN
-  IF OLD.fiyat IS DISTINCT FROM NEW.fiyat THEN
-    NEW.son_guncelleme := NOW();
+  -- Eski fiyat varsa ve yeni fiyat eskisinden farklıysa çalışır (Gerçekten zam/indirim oldu mu?)
+  IF (OLD.fiyat IS DISTINCT FROM NEW.fiyat) THEN
     INSERT INTO fiyat_gecmisi (
       istasyon_id,
       yakit_tipi,
@@ -37,10 +37,11 @@ BEGIN
       OLD.yakit_tipi,
       OLD.fiyat,
       NEW.fiyat,
-      ROUND(NEW.fiyat - OLD.fiyat, 2),
+      ROUND(NEW.fiyat - OLD.fiyat, 2), -- Fark pozitifse ZAM, negatifse İNDİRİM olarak geçmişe düşecek.
       NOW()
     );
   END IF;
+
   RETURN NEW;
 END;
 $$;
