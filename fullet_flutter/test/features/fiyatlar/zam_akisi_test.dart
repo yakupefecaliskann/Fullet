@@ -29,7 +29,7 @@ void main() {
     });
     // Şüpheli değişim (Aytemiz -3) ve gerçekleşen beklenti yok.
     expect([
-      for (final o in zamAkisiOgeleri(ozet)) (o.baslik, o.durum, o.ayrinti)
+      for (final o in zamAkisiOgeleri(ozet)) (o.baslik, o.durum.ad, o.ayrinti)
     ], [
       (
         "LPG'ye indirim bekleniyor",
@@ -41,12 +41,13 @@ void main() {
     ]);
   });
 
-  ZamAkisiOgesi oge(int gun) => ZamAkisiOgesi(
-      an: DateTime.utc(2026, 12, gun),
-      yon: Yon.zam,
-      baslik: 'öge $gun',
-      durum: 'Gerçekleşti',
-      ayrinti: 'Opet');
+  ZamAkisiOgesi oge(int gun, [AkisDurumu durum = AkisDurumu.gerceklesti]) =>
+      ZamAkisiOgesi(
+          an: DateTime.utc(2026, 12, gun),
+          yon: Yon.zam,
+          baslik: 'öge $gun',
+          durum: durum,
+          ayrinti: 'Opet');
 
   Future<void> kur(WidgetTester tester, List<ZamAkisiOgesi> ogeler) =>
       tester.pumpWidget(MaterialApp(
@@ -67,5 +68,22 @@ void main() {
     expect(find.text('Tümü'), findsNothing);
     await kur(tester, []);
     expect(find.text('Son günlerde zam ya da indirim yok.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'kesinleşmediği yalnızca beklenen varken yazılır; yansımayan soluk',
+      (tester) async {
+    await kur(tester, [oge(9), oge(8, AkisDurumu.yansimadi)]);
+    expect(find.textContaining('kesinleşmemiştir'), findsNothing);
+    expect([
+      for (final ikon
+          in tester.widgetList<Icon>(find.byIcon(Icons.trending_up_rounded)))
+        ikon.color
+    ], [
+      PanoRenkleri.acik.zam,
+      PanoRenkleri.acik.soluk
+    ]);
+    await kur(tester, [oge(9, AkisDurumu.beklenen)]);
+    expect(find.textContaining('kesinleşmemiştir'), findsOneWidget);
   });
 }

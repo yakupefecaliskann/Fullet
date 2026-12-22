@@ -4,6 +4,16 @@ import '../../data/yayin/yayin_modelleri.dart';
 import '../../theme/pano.dart';
 import '../../utils/turkce_bicim.dart';
 
+enum AkisDurumu {
+  gerceklesti('Gerçekleşti'),
+  beklenen('Beklenen'),
+  yansimadi('Yansımadı');
+
+  const AkisDurumu(this.ad);
+
+  final String ad;
+}
+
 /// Akıştaki bir satır: gerçekleşen ya da haberden beklenen değişim.
 class ZamAkisiOgesi {
   const ZamAkisiOgesi({
@@ -19,7 +29,7 @@ class ZamAkisiOgesi {
         yon: olay.yon,
         baslik: '${yakitaMetni(olay.yakit)} ${tlMetni(olay.fark.abs())} TL '
             '${_yonAdi(olay.yon)}',
-        durum: 'Gerçekleşti',
+        durum: AkisDurumu.gerceklesti,
         ayrinti: veIleSirala(olay.markalar.keys.toList()..sort()),
       );
 
@@ -36,7 +46,7 @@ class ZamAkisiOgesi {
         _yonAdi(beklenti.yon),
         yansimadi ? 'haberi' : 'bekleniyor',
       ].join(' '),
-      durum: yansimadi ? 'Yansımadı' : 'Beklenen',
+      durum: yansimadi ? AkisDurumu.yansimadi : AkisDurumu.beklenen,
       ayrinti: [
         '${beklenti.kaynakSayisi} haber kaynağı',
         if (karsi > 0) '$karsi kaynak tersini yazıyor',
@@ -48,7 +58,7 @@ class ZamAkisiOgesi {
   final DateTime an;
   final Yon yon;
   final String baslik;
-  final String durum;
+  final AkisDurumu durum;
   final String ayrinti;
 }
 
@@ -110,12 +120,14 @@ class ZamAkisiKarti extends StatelessWidget {
               Text('Son günlerde zam ya da indirim yok.',
                   style: yazilar.bodyMedium),
             for (final oge in ogeler.take(gosterilen)) ZamAkisiSatiri(oge: oge),
-            const SizedBox(height: PanoOlcu.bosluk),
-            Text(
-              'Beklenen değişim en az iki haber kaynağı yazınca görünür; '
-              'kesinleşmemiştir.',
-              style: yazilar.bodySmall,
-            ),
+            if (ogeler.any((o) => o.durum == AkisDurumu.beklenen)) ...[
+              const SizedBox(height: PanoOlcu.bosluk),
+              Text(
+                'Beklenen değişim en az iki haber kaynağı yazınca görünür; '
+                'kesinleşmemiştir.',
+                style: yazilar.bodySmall,
+              ),
+            ],
           ],
         ),
       ),
@@ -154,6 +166,13 @@ class ZamAkisiSatiri extends StatelessWidget {
     final pano = context.pano;
     final yazilar = Theme.of(context).textTheme;
     final zam = oge.yon == Yon.zam;
+    // Yansımayan haber fiyatı değiştirmedi: zam ya da indirim renginde değil.
+    final yansimadi = oge.durum == AkisDurumu.yansimadi;
+    final (zemin, renk) = switch (oge.yon) {
+      _ when yansimadi => (pano.bolum, pano.soluk),
+      Yon.zam => (pano.bolum, pano.zam),
+      Yon.indirim => (pano.indirimZemin, pano.indirim),
+    };
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: PanoOlcu.bosluk),
@@ -164,12 +183,12 @@ class ZamAkisiSatiri extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: zam ? pano.bolum : pano.indirimZemin,
+                  color: zemin,
                   borderRadius: BorderRadius.circular(PanoOlcu.koseKucuk),
                 ),
                 child: Icon(
                   zam ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                  color: zam ? pano.zam : pano.indirim,
+                  color: renk,
                 ),
               ),
             ),
@@ -181,7 +200,7 @@ class ZamAkisiSatiri extends StatelessWidget {
                   Text(oge.baslik, style: yazilar.titleSmall),
                   const SizedBox(height: 2),
                   Text(
-                    '${oge.durum} · ${gunMetni(oge.an)} · ${oge.ayrinti}',
+                    '${oge.durum.ad} · ${gunMetni(oge.an)} · ${oge.ayrinti}',
                     style: yazilar.bodySmall,
                   ),
                 ],
