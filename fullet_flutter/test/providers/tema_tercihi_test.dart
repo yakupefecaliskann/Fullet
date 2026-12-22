@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/providers/tema_tercihi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
@@ -11,6 +12,27 @@ Future<TemaTercihi> _yukle(Map<String, Object> kayit) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('açılış ekranı açılışta ve her seçimde haberdar edilir', () async {
+    final gidenler = <Object?>[];
+    final mesajci =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    mesajci.setMockMethodCallHandler(TemaTercihi.kanal, (cagri) async {
+      gidenler.add(cagri.arguments);
+      if (cagri.arguments == 'light') throw PlatformException(code: 'hata');
+      return null;
+    });
+    addTearDown(
+        () => mesajci.setMockMethodCallHandler(TemaTercihi.kanal, null));
+
+    final tercih = await _yukle({TemaTercihi.anahtar: true});
+    await tercih.ayarla(ThemeMode.light);
+    await tercih.ayarla(ThemeMode.system);
+    await pumpEventQueue();
+    expect(gidenler, ['dark', 'light', 'system']);
+  });
+
   test('1.0.x kaydını okur: yok telefon, true koyu, false açık, bozuk telefon',
       () async {
     expect((await _yukle({})).mod, ThemeMode.system);

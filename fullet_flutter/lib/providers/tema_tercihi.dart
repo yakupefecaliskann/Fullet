@@ -1,13 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Uygulamanın açık/koyu tercihi: varsayılan telefonun teması. Haritadaki
-/// ay/güneş düğmesi elle seçer, düğmeye uzun basmak telefona geri döndürür.
-///
-/// 1.0.x'te bu seçim yalnızca harita ekranındaydı, uygulamanın teması ise
-/// telefonu izliyordu. İkisi ayrışınca rengini haritadan alan eski ekranlarla
-/// rengini temadan alan bileşenler karışıyordu: arama kutusu 1,1:1 kontrastla
-/// okunmaz oluyordu (F2 ön yüz kapısı). Tercih artık `MaterialApp.themeMode`.
+import '../utils/app_log.dart';
+
+/// Uygulamanın açık/koyu tercihi: varsayılan telefonun teması, Ayarlar'dan elle
+/// seçilir.
 ///
 /// Anahtar ve değerler 1.0.x ile aynı (true koyu, false açık, yok telefon):
 /// kullanıcının önceki seçimi korunur.
@@ -15,6 +15,9 @@ class TemaTercihi extends ChangeNotifier {
   TemaTercihi._(this._depo, this._mod);
 
   static const anahtar = 'mapDarkModeOverride';
+
+  @visibleForTesting
+  static const kanal = MethodChannel('fullet/tema');
 
   final SharedPreferences _depo;
   ThemeMode _mod;
@@ -30,6 +33,7 @@ class TemaTercihi extends ChangeNotifier {
       false => ThemeMode.light,
       _ => ThemeMode.system,
     };
+    unawaited(_acilisEkraninaBildir(mod));
     return TemaTercihi._(depo, mod);
   }
 
@@ -37,6 +41,7 @@ class TemaTercihi extends ChangeNotifier {
     if (mod == _mod) return;
     _mod = mod;
     notifyListeners();
+    unawaited(_acilisEkraninaBildir(mod));
     switch (mod) {
       case ThemeMode.system:
         await _depo.remove(anahtar);
@@ -44,6 +49,16 @@ class TemaTercihi extends ChangeNotifier {
         await _depo.setBool(anahtar, true);
       case ThemeMode.light:
         await _depo.setBool(anahtar, false);
+    }
+  }
+
+  /// Android'in açılış ekranı uygulamadan önce çizilir ve seçimi bilmez: koyu
+  /// temada her açılışta beyaz bir ekran parlardı (MainActivity.kt).
+  static Future<void> _acilisEkraninaBildir(ThemeMode mod) async {
+    try {
+      await kanal.invokeMethod<void>('sec', mod.name);
+    } on Exception catch (e) {
+      appLog('Açılış ekranının teması ayarlanamadı: $e');
     }
   }
 }
