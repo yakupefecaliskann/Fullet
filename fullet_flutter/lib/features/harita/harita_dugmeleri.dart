@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/tema_tercihi.dart';
 import '../../theme/ful_theme.dart';
 
 /// Haritanın sağındaki yuvarlak düğme (tema, konumum, sürüş). Etkinken
@@ -71,6 +75,37 @@ class HaritaDugmesi extends StatelessWidget {
               : Icon(icon, color: iconColor, size: 22),
         ),
       ),
+    );
+  }
+}
+
+/// Ay/güneş düğmesi: dokununca açık ile koyu arasında geçer, uzun basınca
+/// telefonun temasına döner. Seçim bütün uygulamanın temasıdır (TemaTercihi).
+class TemaDugmesi extends StatelessWidget {
+  const TemaDugmesi({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return HaritaDugmesi(
+      isDark: isDark,
+      icon: isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+      onTap: () {
+        unawaited(context
+            .read<TemaTercihi>()
+            .ayarla(isDark ? ThemeMode.light : ThemeMode.dark));
+      },
+      onLongPress: () {
+        // M4: Telefonun temasına geri dönüş yolu.
+        unawaited(context.read<TemaTercihi>().ayarla(ThemeMode.system));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tema telefonun ayarını takip ediyor'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      },
+      active: isDark,
     );
   }
 }

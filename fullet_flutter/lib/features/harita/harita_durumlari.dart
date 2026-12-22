@@ -2,6 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../../theme/ful_theme.dart';
 import '../../utils/brand_utils.dart';
+import 'harita_konumu.dart';
+
+/// Durum şeridinin metni; öncelik veri hatası, sürüş hatası, sonra konum.
+/// Gösterilecek bir şey yoksa `null`. Yaklaşık konum (`fallback`) sessiz
+/// geçer: harita yine kullanıcının çevresini gösteriyor.
+String? haritaDurumMesaji({
+  required String? stationLoadError,
+  required String? drivingError,
+  required KonumDurumu locationState,
+}) {
+  if (stationLoadError != null) return stationLoadError;
+  if (drivingError != null) return drivingError;
+  switch (locationState) {
+    case KonumDurumu.serviceOff:
+      return 'Konum servisi kapalı — haritayı kaydırarak istasyon ara.';
+    case KonumDurumu.denied:
+      return 'Konum izni verilmedi — haritayı kaydırarak istasyon ara.';
+    case KonumDurumu.fallback:
+      return null;
+    case KonumDurumu.checking:
+    case KonumDurumu.precise:
+      return null;
+  }
+}
 
 /// Üst paneldeki durum şeridi: konum izni ya da servis kapalıyken bilgi,
 /// veri veya canlı konum alınamazken hata. Hatada "Tekrar dene" görünür.

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../features/harita/harita_dugmeleri.dart';
 import '../features/harita/harita_durumlari.dart';
@@ -20,7 +19,6 @@ import '../models/map_focus_mode.dart';
 import '../services/analytics_service.dart';
 import '../services/supabase_service.dart';
 import '../services/smart_station_service.dart';
-import '../providers/tema_tercihi.dart';
 import '../providers/user_preferences_provider.dart';
 import '../widgets/garage_modal.dart';
 import '../widgets/station_bottom_sheet.dart';
@@ -345,48 +343,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     _scheduleMarkerRefresh(force: forceMarkerRefresh);
   }
 
-  Station? _drivingTargetStation(String fuelType) {
-    return enYakinIstasyon(
-        fiyatliIstasyonlar(_stations, fuelType), _currentLocation);
-  }
-
-  double? _distanceToStation(Station? station) {
-    if (station == null) return null;
-    return getDistanceKm(
-      _currentLocation.latitude,
-      _currentLocation.longitude,
-      station.latitude,
-      station.longitude,
-    );
-  }
-
-  Future<void> _openDirectionsToStation(Station station) async {
-    unawaited(AnalyticsService.logDirectionsRequested(
-      stationId: station.id,
-      brand: station.brand,
-    ));
-    final latitude = station.latitude;
-    final longitude = station.longitude;
-    if (latitude == null || longitude == null) return;
-
-    final uri = Uri.parse('google.navigation:q=$latitude,$longitude&mode=d');
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-        return;
-      }
-      final webUri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude',
-      );
-      await launchUrl(webUri, mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Yol tarifi açılamadı.')),
-      );
-    }
-  }
-
   void _scheduleMarkerRefresh({
     bool force = false,
     Duration delay = Duration.zero,
@@ -513,22 +469,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     }
   }
 
-  String? get _statusMessage {
-    if (_stationLoadError != null) return _stationLoadError;
-    if (_surusModu.hata != null) return _surusModu.hata;
-    switch (_locationState) {
-      case KonumDurumu.serviceOff:
-        return 'Konum servisi kapalı — haritayı kaydırarak istasyon ara.';
-      case KonumDurumu.denied:
-        return 'Konum izni verilmedi — haritayı kaydırarak istasyon ara.';
-      case KonumDurumu.fallback:
-        return null;
-      case KonumDurumu.checking:
-      case KonumDurumu.precise:
-        return null;
-    }
-  }
-
   void _selectFuel(String fuelKey) {
     context.read<UserPreferencesProvider>().setSelectedFuel(fuelKey);
     unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
@@ -536,15 +476,30 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     _updateCalculationsAndMarkers(forceMarkerRefresh: true);
   }
 
+  String? get _statusMessage => haritaDurumMesaji(
+        stationLoadError: _stationLoadError,
+        drivingError: _surusModu.hata,
+        locationState: _locationState,
+      );
+
+  /// Sürüş hedefi fiyatlı istasyonlardan seçilir: fiyatı bilinmeyen konum
+  /// istasyonu "en yakın" diye gösterilmez.
   Widget _buildDrivingBanner(UserPreferencesProvider prefs) {
-    final station = _drivingTargetStation(prefs.selectedFuel);
+    final station = enYakinIstasyon(
+        fiyatliIstasyonlar(_stations, prefs.selectedFuel), _currentLocation);
     return SurusSeridi(
       targetStation: station,
-      distanceKm: _distanceToStation(station),
+      distanceKm: getDistanceKm(_currentLocation.latitude,
+          _currentLocation.longitude, station?.latitude, station?.longitude),
       selectedFuel: prefs.selectedFuel,
       isFetchingStations: _isFetchingStations,
       onStationTap: (station) => _selectStation(station, animate: true),
-      onDirections: _openDirectionsToStation,
+      onDirections: (station) => yolTarifiniAc(station, acilamadi: () {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Yol tarifi açılamadı.')),
+        );
+      }),
       onClose: _surusModu.durdur,
     );
   }
@@ -720,15 +675,11 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
   Widget build(BuildContext context) {
     final prefs = context.watch<UserPreferencesProvider>();
     // Alta sabitlenen kontroller altlarındaki çubuğun arkasında kalmasın diye
-    // ofsetler bu değer kadar yukarı kayar; üst çubuk `padding.top` kullanır.
-    // Ekran AnaKabuk'un içinde: Scaffold, `bottomNavigationBar` varken gövdeyi
-    // çubuğun üst kenarında bitirir ve gövdeye verdiği MediaQuery'den alt
-    // dolguyu düşürür (padding.bottom 0, viewPadding.bottom = viewPadding −
-    // padding; scaffold.dart `_addIfNonNull`, `MediaQueryData.removePadding`).
-    // Sistem çubuğunun payını NavigationBar kendi SafeArea'sıyla alır. Yani
-    // burada değer 0 olur ve ofsetler gezinme çubuğundan ölçülür. Klavye
-    // açıkken padding 0 olduğu için viewPadding korunur, 1.0.x'teki gibi.
-    // Kabuksuz (edge-to-edge, API 35+) değer sistem çubuğunun yüksekliğidir.
+    // bu değer kadar yukarı kayar. AnaKabuk'un içinde değer 0: Scaffold,
+    // `bottomNavigationBar` varken gövdeyi çubuğun üstünde bitirir ve gövdenin
+    // MediaQuery'sinden alt dolguyu düşürür; sistem çubuğunun payını
+    // NavigationBar kendi SafeArea'sıyla alır. Klavye açıkken viewPadding
+    // korunur (1.0.x'teki gibi); kabuksuz değer sistem çubuğunun yüksekliği.
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     return Scaffold(
@@ -879,29 +830,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Dark mode toggle
-                HaritaDugmesi(
-                  isDark: _currentIsDark,
-                  icon: _currentIsDark
-                      ? Icons.light_mode_rounded
-                      : Icons.dark_mode_rounded,
-                  onTap: () {
-                    unawaited(context.read<TemaTercihi>().ayarla(
-                        _currentIsDark ? ThemeMode.light : ThemeMode.dark));
-                  },
-                  onLongPress: () {
-                    // M4: Telefonun temasına geri dönüş yolu.
-                    unawaited(
-                        context.read<TemaTercihi>().ayarla(ThemeMode.system));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Tema telefonun ayarını takip ediyor'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                  active: _currentIsDark,
-                ),
+                const TemaDugmesi(),
                 const SizedBox(height: 10),
                 // Konumuma git
                 HaritaDugmesi(
