@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ana ekran widget'ının renkleri: lib/theme/pano.dart. Test eşitliği denetler. -->
+<resources>
+    <color name="pano_yuzey">#FFFFFF</color>
+    <color name="pano_murekkep">#111111</color>
+    <color name="pano_soluk">#5C5C57</color>
+    <color name="pano_zam">#B83E0B</color>
+    <color name="pano_indirim">#1D4ED8</color>
+</resources>

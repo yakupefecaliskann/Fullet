@@ -146,4 +146,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar'daki org.json birim testte boş gövdelidir.
+    testImplementation 'org.json:json:20240303'
 }
