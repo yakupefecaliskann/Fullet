@@ -25,7 +25,9 @@ function sahteGetir(dosyalar) {
 const OLUSTURMA = new Date(SIMDI - 2 * 36e5).toISOString();
 const YAYIN = {
   'ozet.json': { surum: 1, olusturma: OLUSTURMA, iller: { ANKARA: {}, IZMIR: {} } },
-  'bildirimler.json': { surum: 1, guncelleme: OLUSTURMA, bildirimler: [{ kimlik: 'a' }, { kimlik: 'b' }, { kimlik: 'c' }] },
+  'bildirimler.json': { surum: 1, guncelleme: OLUSTURMA, bildirimler: [
+    { kimlik: 'a', gonderim: 'planlandi' }, { kimlik: 'b', gonderim: 'kuru' }, { kimlik: 'c', gonderim: 'ilk_kurulum' },
+  ] },
 };
 
 beforeEach(() => vi.stubGlobal('fetch', sahteGetir(YAYIN)));
@@ -93,7 +95,8 @@ describe('durumuYukle', () => {
     expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
-    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: 3 });
+    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 3, gonderilen: 1 } });
+    expect(globalThis.fetch.mock.calls.every(([, secenek]) => secenek.signal instanceof AbortSignal)).toBe(true);
     expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
     // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
     const limitler = Object.fromEntries(istemci.cagrilar.filter((c) => c.tablo === 'bot_runs')
@@ -152,7 +155,8 @@ describe('yayinOku (uygulama verisi)', () => {
   it('sitenin kökünden okur, tarayıcı önbelleğini atlar, zaman aşımına bağlı', async () => {
     const getir = sahteGetir(YAYIN);
     const sinyal = AbortSignal.timeout(1000);
-    expect(await yayinOku(getir, KOK, sinyal)).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: 3 });
+    expect(await yayinOku(getir, KOK, sinyal))
+      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 3, gonderilen: 1 } });
     expect(getir.mock.calls.map(([url]) => String(url)).sort()).toEqual([
       'https://ornek.test/Fullet/veri/v1/bildirimler.json',
       'https://ornek.test/Fullet/veri/v1/ozet.json',
@@ -160,7 +164,7 @@ describe('yayinOku (uygulama verisi)', () => {
     expect(getir.mock.calls.every(([, secenek]) => secenek.signal === sinyal && secenek.cache === 'no-store')).toBe(true);
   });
 
-  it('özet yoksa henüz yayın yok; akış yoksa akış null', async () => {
+  it('özet yoksa yayında yok; akış yoksa akış null', async () => {
     expect(await yayinOku(sahteGetir({}), KOK)).toEqual({ yok: true });
     expect(await yayinOku(sahteGetir({ 'ozet.json': YAYIN['ozet.json'] }), KOK))
       .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: null });
@@ -169,6 +173,14 @@ describe('yayinOku (uygulama verisi)', () => {
   it('404 dışındaki her yanıt okuma hatasıdır', async () => {
     await expect(yayinOku(sahteGetir({ ...YAYIN, 'ozet.json': 503 }), KOK)).rejects.toThrow('ozet.json: HTTP 503');
     await expect(yayinOku(sahteGetir({ ...YAYIN, 'bildirimler.json': 500 }), KOK)).rejects.toThrow('bildirimler.json: HTTP 500');
+  });
+
+  it('JSON olmayan yanıt anlaşılır hata, başka hata olduğu gibi', async () => {
+    const yanitla = (json) => vi.fn(async () => ({ ok: true, status: 200, json }));
+    const html = yanitla(async () => JSON.parse('<!doctype html>'));
+    await expect(yayinOku(html, KOK)).rejects.toThrow('ozet.json: yanıt JSON değil');
+    const kesildi = yanitla(async () => { throw new DOMException('signal timed out', 'TimeoutError'); });
+    await expect(yayinOku(kesildi, KOK)).rejects.toThrow('signal timed out');
   });
 
   it('okunamazsa yalnızca uygulama verisi bölümü okunamadı olur', async () => {

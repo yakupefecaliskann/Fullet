@@ -15,6 +15,7 @@ import requests
 
 import bildirim as b
 from freshness import iso_utc
+from is_akisi_metni import alt_blok, is_blogu, oku
 
 SIMDI = datetime(2026, 12, 22, 6, 0, tzinfo=timezone.utc)
 
@@ -583,43 +584,25 @@ class UctanUcaTest(unittest.TestCase):
 class IsAkisiSozlesmesiTest(unittest.TestCase):
     """bildirim.py ile iş akışları arasındaki elle tutulan sözleşmeler (YAML ayrıştırıcısı olmadan)."""
 
-    KOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows")
-
-    def _oku(self, ad):
-        with open(os.path.join(self.KOK, ad), encoding="utf-8") as f:
-            return f.read()
-
     def test_onbellek_anahtari_akis_surumunu_tasir(self):
         # Sürüm değişince eski akış hiç okunmaz (ilk kurulum); okunsaydı her koşu kararı düşürürdü.
         onek = f"yayin-v1-s{b.SURUM}-"
         for ad in ("otopilot.yml", "admin-panel-pages.yml"):
-            metin = self._oku(ad)
+            metin = oku(ad)
             self.assertTrue(f"key: {onek}" in metin and f"restore-keys: {onek}" in metin, ad)
             self.assertNotRegex(metin.replace(onek, ""), r"yayin-v1-", ad)
 
-    @staticmethod
-    def _blok(metin, baslik, girinti):
-        """`baslik` satırının altındaki, `girinti`den derin satırlar (YAML ayrıştırıcısız)."""
-        satirlar = metin[metin.index(baslik) + len(baslik):].split("\n")[1:]
-        blok = []
-        for satir in satirlar:
-            if satir.strip() and not satir.startswith(" " * (girinti + 1)):
-                break
-            if satir.strip() and not satir.strip().startswith("#"):
-                blok.append(satir.strip())
-        return blok
-
     def test_cagrilan_is_akisi_cagiranin_izinlerini_ve_sirlarini_asmaz(self):
         # Aşarsa GitHub otopilot'u hiç başlatmaz: botlar, sağlık kontrolü ve alarm da koşmaz.
-        pages = self._oku("admin-panel-pages.yml")
-        oto = self._oku("otopilot.yml")
-        pages_isi = oto[oto.index("\n  pages:\n"):]
-        cagiran = set(self._blok(pages_isi, "\n    permissions:", 4))
-        cagrilan = set(self._blok(pages, "\npermissions:", 0))
+        pages = oku("admin-panel-pages.yml")
+        oto = oku("otopilot.yml")
+        pages_isi = is_blogu(oto, "pages")
+        cagiran = set(alt_blok(pages_isi, "\n    permissions:", 4))
+        cagrilan = set(alt_blok(pages, "\npermissions:", 0))
         self.assertTrue(cagiran and cagrilan, "izin blokları bulunamadı")
         self.assertTrue(cagrilan <= cagiran, f"fazla izin: {sorted(cagrilan - cagiran)}")
-        gonder_isi = pages[pages.index("\n  gonder:\n"):]
-        self.assertTrue(set(self._blok(gonder_isi, "\n    permissions:", 4)) <= cagrilan, "gonder izinleri")
+        gonder_isi = is_blogu(pages, "gonder")
+        self.assertTrue(set(alt_blok(gonder_isi, "\n    permissions:", 4)) <= cagrilan, "gonder izinleri")
         sirlar = pages[pages.index("    secrets:\n"):pages.index("\npermissions:")]
         zorunlu = re.findall(r"\n      ([A-Z_]+):\n        required: true", sirlar)
         self.assertTrue(zorunlu, "zorunlu sır bulunamadı")
@@ -628,15 +611,15 @@ class IsAkisiSozlesmesiTest(unittest.TestCase):
 
     def test_kararla_gonderim_ayni_deneme_numarasini_verir(self):
         for ad in ("otopilot.yml", "admin-panel-pages.yml"):
-            self.assertTrue('--deneme "${{ github.run_attempt }}"' in self._oku(ad), ad)
+            self.assertTrue('--deneme "${{ github.run_attempt }}"' in oku(ad), ad)
 
     def test_firebase_anahtari_yalnizca_gonderim_isinde(self):
-        metin = self._oku("admin-panel-pages.yml")
+        metin = oku("admin-panel-pages.yml")
         gonder_isi = metin.index("\n  gonder:\n")
         self.assertNotIn("FIREBASE_SERVICE_ACCOUNT }}", metin[metin.index("\njobs:\n"):gonder_isi])
         self.assertIn("secrets.FIREBASE_SERVICE_ACCOUNT }}", metin[gonder_isi:])
         self.assertNotIn("npm", metin[gonder_isi:])
-        self.assertNotIn("secrets: inherit", self._oku("otopilot.yml"))
+        self.assertNotIn("secrets: inherit", oku("otopilot.yml"))
 
 
 if __name__ == "__main__":

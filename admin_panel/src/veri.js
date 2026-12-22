@@ -1,4 +1,5 @@
-// Canlı veritabanından salt okuma. Telefon için sayımlar sunucuda yapılır
+// Canlı veritabanından ve aynı sitedeki yayın dosyalarından (yayinOku) salt
+// okuma. Telefon için sayımlar sunucuda yapılır
 // (count + head): eski panel 17 bin fiyat ve 8 bin istasyon satırını tek tek
 // indiriyordu, mobil bağlantıda megabaytlarca veri demekti. Tek istisna sürüm
 // dağılımıdır (son 30 günün cihaz satırları, en çok SATIR_TAVANI).
@@ -141,24 +142,36 @@ export function yetkiBosluguYakala(veri, hatalar) {
 }
 
 // B8 yayın verisi aynı Pages sitesinde durur: Supabase'e ve oturuma bağlı
-// değildir. 404 "henüz yayınlanmadı" (bildirim akışında "karar düştü")
-// demektir; başka her yanıt okuma hatasıdır. CDN 10 dakikaya kadar eski verebilir.
+// değildir. 404 "yayında yok" (bildirim akışında "karar verilemedi") demektir;
+// başka her yanıt okuma hatasıdır. CDN 10 dakikaya kadar eski verebilir.
 export async function yayinOku(getir, kok, sinyal) {
   const oku = async (ad) => {
     const yanit = await getir(new URL(`veri/v1/${ad}`, kok), { signal: sinyal, cache: 'no-store' });
     if (yanit.status === 404) return null;
     if (!yanit.ok) throw new Error(`${ad}: HTTP ${yanit.status}`);
-    return yanit.json();
+    try {
+      return await yanit.json();
+    } catch (hata) {
+      // Vite'ın geliştirme sunucusu olmayan dosyaya 200 ile index.html döner.
+      if (hata instanceof SyntaxError) throw new Error(`${ad}: yanıt JSON değil`);
+      throw hata;
+    }
   };
   const [ozet, akis] = await Promise.all([oku('ozet.json'), oku('bildirimler.json')]);
   if (!ozet) return { yok: true };
+  const bildirimler = akis?.bildirimler;
   return {
     olusturma: ozet.olusturma ?? null,
     ilSayisi: Object.keys(ozet.iller ?? {}).length,
-    akis: Array.isArray(akis?.bildirimler) ? akis.bildirimler.length : null,
+    // Akıştaki her kayıt gönderilmiş değildir: Firebase anahtarı yokken "kuru",
+    // ilk kurulumda "ilk_kurulum" yazılır (bildirim.py).
+    akis: Array.isArray(bildirimler)
+      ? { toplam: bildirimler.length, gonderilen: bildirimler.filter((b) => b.gonderim === 'planlandi').length }
+      : null,
   };
 }
 
+// localhost yalnızca Node'daki testler için: orada `location` yoktur.
 const SITE_KOKU = new URL(import.meta.env.BASE_URL, globalThis.location?.origin ?? 'http://localhost/');
 
 // Her bölüm ayrı yüklenir: biri okunamazsa diğerleri yine görünür.

@@ -1,71 +1,131 @@
-"""B8 yayınının alarmları: karar, yayın, kayıt ya da gönderim düşerse alarm açar.
+"""B8 yayınının alarmları: üretim, karar, yayın ya da gönderim düşerse alarm açar.
 
-otopilot'un `yayin_alarmi` işi her veri yayınından sonra çağırır (yayın verisi
-üretilmediyse çağrılmaz). Alarmlar ops_report'unkilerle aynı yere gider:
+otopilot'un `yayin_alarmi` işi, yayın verisinin üretilmeye çalışıldığı her
+koşudan sonra çağırır. Alarmlar ops_report'unkilerle aynı yere gider:
 `system_alerts` tablosu (Fullet Durum'da görünür) ve Discord. Discord'a yalnızca
 alarm YENİ açıldığında mesaj gider (telemetry.create_system_alert); aynı hata
 her koşuda tekrarlarsa kanal dolmaz. Adım düzelince alarm kapanır.
 
-İki alarm, iki ayrı karar:
-- "Bildirim kararı verilemedi" (uyarı): önceki akış okunamadı ya da bozuk.
-  Fiyat verisi bildirimsiz yayınlandı; sonraki koşu ilk kurulum gibi davranır.
-- "Yayın ya da bildirim gönderimi düştü" (hata): Pages iş akışının bir işi
-  (yayın, önbellek kaydı, gönderim) kırmızı. Site önceki veriyle kalmış ya da
-  bildirimler gitmemiş olabilir; ayrıntı koşunun günlüğünde.
+Her adımın kendi alarmı var; bir adımın sonucu yalnızca kendi alarmını açar ya
+da kapatır:
+- "Yayın verisi üretilemedi" (hata): yayin_verisi.py ya da artifact yüklemesi
+  düştü. Site önceki veriyle kaldı, karar verilmedi.
+- "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayına gönderildi;
+  sonraki koşu ilk kurulum gibi karar verir.
+- "Uygulama verisi yayınlanamadı" (hata): Pages iş akışının deploy işi düştü
+  (yayın ya da önbellek kaydı).
+- "Bildirim gönderimi düştü" (hata): gonder işi düştü ya da süresi doldu.
 
-Sonucu "skipped" ya da "cancelled" olan adıma dokunulmaz: o koşu hakkında bir
-şey söylemez, açık alarm bir sonraki gerçek sonuca kadar açık kalır.
+Sonucu "skipped" ya da boş olan adıma dokunulmaz: o koşu hakkında bir şey
+söylemez, açık alarm bir sonraki gerçek sonuca kadar açık kalır. "cancelled"
+yalnızca gönderimde hatadır: gonder'in sırası yok, iptali ancak zaman aşımıdır.
+deploy'un iptali bilinçlidir (sırada bekleyen yayın daha yenisiyle değişir,
+kararı sonraki koşu yeniden verir); deploy'un zaman aşımı da iptal görünür ve
+alarm açmaz, onu Fullet Durum'daki tazelik yakalar. Bu iş, iptal edilen koşuda
+hiç koşmaz.
 
 Kullanım (yalnızca otomasyonda; yerelde çalıştırmayın, canlıya alarm yazar):
-  python yayin_alarmi.py --karar success --yayin failure --kosu <koşu adresi>
+  python yayin_alarmi.py --uretim success --yukleme success --karar success \\
+      --pages success --yayin success --gonderim skipped --kosu <koşu adresi>
 """
 from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import dataclass
 from typing import Callable
 
+# system_alerts'te alarmın kimliği (source, title): açık alarm bunlarla bulunup
+# kapatılır. Değişirse canlıdaki açık alarm hiç kapanmaz; eskisini elle kapatın.
 KAYNAK = "yayin"
+URETIM_BASLIGI = "Yayın verisi üretilemedi"
 KARAR_BASLIGI = "Bildirim kararı verilemedi"
-YAYIN_BASLIGI = "Yayın ya da bildirim gönderimi düştü"
+YAYIN_BASLIGI = "Uygulama verisi yayınlanamadı"
+GONDERIM_BASLIGI = "Bildirim gönderimi düştü"
+
 SONUCLAR = ("success", "failure", "cancelled", "skipped")
 
 
-def denetle(karar: str, yayin: str, kosu: str, alarm_ac: Callable[..., None],
+@dataclass(frozen=True)
+class Kural:
+    baslik: str
+    seviye: str
+    mesaj: str
+    acilir: bool
+    kapanir: bool
+
+
+def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, gonderim: str) -> list[Kural]:
+    """Adım sonuçlarından her alarmın açılıp açılmayacağı ya da kapanıp kapanmayacağı."""
+    # Pages iş akışı hiç başlayamadıysa (ör. geçersiz dosya) iş sonuçları boş
+    # gelir; o zaman çağıran işin sonucu yayının sonucudur.
+    if pages == "failure" and not yayin and not gonderim:
+        yayin = "failure"
+    return [
+        Kural(URETIM_BASLIGI, "error",
+              "Uygulama verisi (/veri/v1) üretilemedi ya da artifact'ı yüklenemedi. Site önceki "
+              "veriyle kaldı; bildirim kararı verilmedi.",
+              acilir="failure" in (uretim, yukleme), kapanir=yukleme == "success"),
+        Kural(KARAR_BASLIGI, "warning",
+              "Bildirim kararı düştü (ör. önceki akış ya da yayın dosyaları okunamadı). Veri "
+              "bildirimsiz yayına gönderildi; sonraki koşu ilk kurulum gibi karar verir.",
+              acilir=karar == "failure", kapanir=karar == "success"),
+        Kural(YAYIN_BASLIGI, "error",
+              "Pages iş akışının deploy işi düştü. Kırmızı adım yayınsa site önceki veriyle kaldı; "
+              "kayıt doğrulamasıysa site yeni veriyle yayında ama sonraki yayın eskisini geri "
+              "koyabilir (runbook B8).",
+              acilir=yayin == "failure", kapanir=yayin == "success"),
+        Kural(GONDERIM_BASLIGI, "error",
+              "Bildirim gönderimi düştü ya da süresi doldu. Bildirimlerin bir kısmı gitmiş olabilir; "
+              "kalanlar yeniden gönderilmez (runbook B8).",
+              acilir=gonderim in ("failure", "cancelled"), kapanir=gonderim == "success"),
+    ]
+
+
+def denetle(kurallar_: list[Kural], kosu: str, alarm_ac: Callable[..., None],
             alarm_kapat: Callable[..., None]) -> list[str]:
-    """Sonuçlara göre alarm açar ya da kapatır; yapılanları döner."""
-    yapilan = []
-    if karar == "failure":
-        alarm_ac(severity="warning", source=KAYNAK, title=KARAR_BASLIGI,
-                 message=f"Önceki bildirim akışı okunamadı; fiyat verisi bildirimsiz yayınlandı, "
-                         f"bu koşunun bildirimleri gitmedi. Sonraki koşu ilk kurulum gibi karar verir. {kosu}",
-                 metadata={"kosu": kosu})
-        yapilan.append(f"açıldı: {KARAR_BASLIGI}")
-    elif karar == "success":
-        alarm_kapat(source=KAYNAK, title=KARAR_BASLIGI)
-        yapilan.append(f"kapatıldı: {KARAR_BASLIGI}")
-    if yayin == "failure":
-        alarm_ac(severity="error", source=KAYNAK, title=YAYIN_BASLIGI,
-                 message=f"Pages yayını, önbellek kaydı ya da bildirim gönderimi düştü. Site önceki veriyle "
-                         f"kalmış ya da bildirimler gitmemiş olabilir (runbook B8). {kosu}",
-                 metadata={"kosu": kosu})
-        yapilan.append(f"açıldı: {YAYIN_BASLIGI}")
-    elif yayin == "success":
-        alarm_kapat(source=KAYNAK, title=YAYIN_BASLIGI)
-        yapilan.append(f"kapatıldı: {YAYIN_BASLIGI}")
-    return yapilan
+    """Alarmları açar ya da kapatır; günlük satırlarını döner.
+
+    Önce açmalar: Supabase askıda kalıp iş süresi dolarsa en azından alarm (ya
+    da telemetry'nin Discord yedeği) gitmiş olsun.
+    """
+    satirlar = []
+    for kural in (k for k in kurallar_ if k.acilir):
+        alarm_ac(severity=kural.seviye, source=KAYNAK, title=kural.baslik,
+                 message=f"{kural.mesaj} {kosu}", metadata={"kosu": kosu})
+        satirlar.append(f"açık: {kural.baslik}")
+    for kural in (k for k in kurallar_ if k.kapanir):
+        alarm_kapat(source=KAYNAK, title=kural.baslik)
+        satirlar.append(f"kapalı (açıksa kapatıldı): {kural.baslik}")
+    return satirlar
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = None,
+         alarm_kapat: Callable[..., None] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    # Boş değer: karar adımı hiç koşmadıysa (ör. yayın verisi üretilmediyse) çıktı boştur.
-    ap.add_argument("--karar", choices=(*SONUCLAR, ""), required=True)
-    ap.add_argument("--yayin", choices=SONUCLAR, required=True)
+    for ad, bos_olabilir, yardim in (
+        ("uretim", False, "Build published data adımının sonucu"),
+        ("yukleme", False, "Upload published data adımının sonucu"),
+        ("karar", False, "Decide notifications adımının sonucu"),
+        ("pages", False, "pages işinin (çağrılan iş akışının tamamı) sonucu"),
+        # pages atlandıysa çıktıları boştur.
+        ("yayin", True, "Pages iş akışının deploy işinin sonucu"),
+        ("gonderim", True, "Pages iş akışının gonder işinin sonucu"),
+    ):
+        # Adım sonucu boş gelemez (atlanan adım "skipped" döner); boşsa adım id'si
+        # değişmiştir ve iş, alarmı sessizce bırakmak yerine kırmızı biter.
+        secenekler = (*SONUCLAR, "") if bos_olabilir else SONUCLAR
+        ap.add_argument(f"--{ad}", choices=secenekler, required=True, help=yardim)
     ap.add_argument("--kosu", required=True, help="koşunun Actions adresi")
     args = ap.parse_args(argv)
-    from telemetry import create_system_alert, resolve_system_alerts
+    if alarm_ac is None or alarm_kapat is None:
+        # telemetry içe aktarılınca config .env'i yükleyip canlı Supabase
+        # istemcisini kurar: yalnızca burada; testler kendi fonksiyonlarını verir.
+        from telemetry import create_system_alert, resolve_system_alerts
+        alarm_ac, alarm_kapat = create_system_alert, resolve_system_alerts
 
-    for satir in denetle(args.karar, args.yayin, args.kosu, create_system_alert, resolve_system_alerts):
+    secilen = kurallar(args.uretim, args.yukleme, args.karar, args.pages, args.yayin, args.gonderim)
+    for satir in denetle(secilen, args.kosu, alarm_ac, alarm_kapat):
         print(f"[OK] {satir}")
     return 0
 

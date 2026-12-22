@@ -43,7 +43,8 @@ sayılır, "0 alarm" değil.
 Uygulama verisi (`/veri/v1/ozet.json` ve `bildirimler.json`) Supabase'den değil
 aynı Pages sitesinden okunur. Fiyat koşusunun eşikleriyle eskir (12 sa uyarı,
 18 sa müdahale). Bildirim akışı yoksa o koşuda bildirim kararı düşmüştür. Özet
-404 ise henüz yayın yoktur. CDN 10 dakikaya kadar eski kopya verebilir.
+404 ise veri yayında değildir. `npm run dev` bu dosyaları sunmaz; bölüm orada
+"okunamadı" görünür. CDN 10 dakikaya kadar eski kopya verebilir.
 
 ## Geliştirme
 
@@ -57,7 +58,7 @@ Oturum açmadan örnek veriyle görmek için (yalnızca `npm run dev`, üretim
 derlemesine girmez):
 
 - `http://localhost:5173/?ornek`: sağlıklı gün
-- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu
+- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu, eski uygulama verisi
 - `http://localhost:5173/?ornek=okunamadi`: bir bölüm okunamadı
 - `http://localhost:5173/?ornek=baglanti`: hiçbir bölüm okunamadı (çevrimdışı)
 

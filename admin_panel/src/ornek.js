@@ -3,6 +3,7 @@
 // Sayılar 21 Aralık 2026 canlı okumasına yakındır. Metinler sistemin gerçekten
 // ürettiği kalıplardır: koşu özeti run_all_bots ("<bot> <durum> in <sn>s"),
 // alarm başlık ve mesajları ops_report ve run_all_bots'taki gibi.
+import { BOLUMLER } from './ozet.js';
 import { CEVRIMDISI } from './veri.js';
 
 const SAAT = 36e5;
@@ -98,12 +99,11 @@ function alarmlar(simdi, sorun) {
 }
 
 // tur: boş = sağlıklı gün; 'sorun' = başarısız bot, eksik kapsam, eski haber,
-// duran istasyon botu; 'okunamadi' = markalar bölümü okunamadı; 'baglanti' =
+// duran istasyon botu, bildirim akışı olmayan eski uygulama verisi; 'okunamadi' = markalar bölümü okunamadı; 'baglanti' =
 // hiçbir bölüm okunamadı (çevrimdışı).
 export function ornekYuk(simdi, tur) {
   if (tur === 'baglanti') {
-    const bolumler = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber', 'yayin'];
-    return { veri: {}, hatalar: bolumler.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };
+    return { veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: simdi };
   }
   const sorun = tur === 'sorun';
   const okunamadi = tur === 'okunamadi';
@@ -119,7 +119,7 @@ export function ornekYuk(simdi, tur) {
         kesildi: false,
       },
       haber: { sonHaber: new Date(simdi - (sorun ? 74 : 3.2) * SAAT).toISOString(), gunluk: sorun ? 0 : 9 },
-      yayin: { olusturma: new Date(simdi - (sorun ? 20 : 1.6) * SAAT).toISOString(), ilSayisi: 81, akis: sorun ? null : 4 },
+      yayin: { olusturma: new Date(simdi - (sorun ? 20 : 1.6) * SAAT).toISOString(), ilSayisi: 81, akis: sorun ? null : { toplam: 4, gonderilen: 0 } },
     },
     hatalar: okunamadi ? [{ bolum: 'markalar', mesaj: 'canceling statement due to statement timeout' }] : [],
     okunma: simdi,

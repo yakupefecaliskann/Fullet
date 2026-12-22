@@ -14,6 +14,7 @@ import {
   sayiMetni,
 } from './bilesenler.jsx';
 import {
+  AKIS_GUN,
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
   GOSTERILEN_SURUM_SAYISI,
@@ -41,7 +42,7 @@ function GenelKart({ genel }) {
           ))}
         </ul>
       ) : (
-        <p className="genel-alt">Alarmlar, fiyat koşuları, markalar, haber ve istasyon koşuları temiz.</p>
+        <p className="genel-alt">Alarmlar, fiyat koşuları, uygulama verisi, markalar, haber ve istasyon koşuları temiz.</p>
       )}
       {genel.hata ? <p className="genel-hata">İlk hata: {genel.hata}</p> : null}
     </section>
@@ -237,16 +238,38 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   );
 }
 
-function yayinMetni(yayin, simdi) {
-  if (yayin.yok) return 'Henüz yayınlanmadı';
-  if (!yayin.olusturma) return 'Üretim zamanı yok';
-  const akis = yayin.akis === null ? 'akış yok' : `${sayiMetni(yayin.akis)} bildirim`;
-  return `${onceMetni(yayin.olusturma, simdi)} üretildi · ${sayiMetni(yayin.ilSayisi)} il · ${akis}`;
+function akisMetni(akis) {
+  if (!akis) return 'Bildirim akışı yok';
+  if (!akis.toplam) return `${AKIS_GUN} günde bildirim yok`;
+  const gonderim = akis.gonderilen ? `${sayiMetni(akis.gonderilen)} tanesi gönderime verildi` : 'hiçbiri gönderilmedi';
+  return `${AKIS_GUN} günde ${sayiMetni(akis.toplam)} bildirim, ${gonderim}`;
 }
 
-function Diger({ diger, haber, yayin, okunamadi, eskiVeri, simdi }) {
+function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
+  const zamani = yayin && !yayin.yok
+    ? (yayin.yas === null ? 'üretim zamanı yok' : `${onceMetni(yayin.olusturma, simdi)} üretildi`)
+    : null;
   return (
-    <Bolum id="diger" baslik="Haber, istasyon koşuları ve uygulama verisi">
+    <Bolum id="yayin" baslik="Uygulama verisi" ek={zamani}>
+      {okunamadi ? <OkunamadiNotu bolum="Uygulama verisi" eski={eski} simdi={simdi} /> : null}
+      {yayin ? (
+        <ul className="liste">
+          <li className="satir">
+            <div className="satir-ana">
+              <DurumIsareti ton={yayin.ton} />
+              <span className="satir-ad">{yayin.yok ? 'Yayında yok' : `${sayiMetni(yayin.ilSayisi)} il yayında`}</span>
+            </div>
+            {yayin.yok ? null : <div className="satir-alt"><span className="satir-not">{akisMetni(yayin.akis)}</span></div>}
+          </li>
+        </ul>
+      ) : null}
+    </Bolum>
+  );
+}
+
+function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
+  return (
+    <Bolum id="diger" baslik="Haber ve istasyon koşuları">
       {okunamadi('haber') ? <OkunamadiNotu bolum="Haberler" eski={eskiVeri.haber} simdi={simdi} /> : null}
       {haber ? (
         <p className="satir-not haber-ozet">
@@ -255,17 +278,7 @@ function Diger({ diger, haber, yayin, okunamadi, eskiVeri, simdi }) {
         </p>
       ) : null}
       {okunamadi('kosular') ? <OkunamadiNotu bolum="Koşular" eski={eskiVeri.kosular} simdi={simdi} /> : null}
-      {okunamadi('yayin') ? <OkunamadiNotu bolum="Uygulama verisi" eski={eskiVeri.yayin} simdi={simdi} /> : null}
       <ul className="liste sik">
-        {yayin ? (
-          <li className="satir">
-            <div className="satir-ana">
-              <DurumIsareti ton={yayin.ton} boyut="kucuk" />
-              <span className="satir-ad">Uygulama verisi</span>
-              <span className="satir-deger">{yayinMetni(yayin, simdi)}</span>
-            </div>
-          </li>
-        ) : null}
         {diger.map((kosu) => (
           <li key={kosu.bot} className="satir">
             <div className="satir-ana">
@@ -292,12 +305,12 @@ export default function Durum({ yuk, simdi }) {
       <GenelKart genel={durum.genel} />
       <Alarmlar alarmlar={durum.alarmlar} {...bolumDurumu('alarmlar')} />
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
+      <UygulamaVerisi yayin={durum.yayin} {...bolumDurumu('yayin')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
       <Diger
         diger={durum.diger}
         haber={durum.haber}
-        yayin={durum.yayin}
         okunamadi={okunamadi}
         eskiVeri={durum.eskiVeri}
         simdi={simdi}

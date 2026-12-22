@@ -199,17 +199,25 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   başlamamasına** yol açar; botlar, sağlık kontrolü ve alarm da koşmaz. O
   dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 
-Alarmlar (`scraper/yayin_alarmi.py`, otopilot'un `yayin_alarmi` işi): her
-veri yayınından sonra karar ve Pages iş akışının sonucuna bakar.
+Alarmlar (`scraper/yayin_alarmi.py`, otopilot'un `yayin_alarmi` işi): yayın
+verisinin üretilmeye çalışıldığı her koşudan sonra dört adımın sonucuna bakar.
 `system_alerts`'e (kaynak `yayin`) yazar; Fullet Durum'da görünür, Discord'a
-yalnızca alarm yeni açıldığında düşer. Adım düzelince alarm kendiliğinden kapanır.
+yalnızca alarm yeni açıldığında düşer. Her adımın kendi alarmı var ve o adım
+düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
 
-- "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayınlandı; sonraki
-  koşu ilk kurulum gibi karar verir. Tekrarlıyorsa önbellek kaydına bakın
-  (aşağıda Kurtarma).
-- "Yayın ya da bildirim gönderimi düştü" (hata): alarm mesajındaki koşuyu açın.
-  Kırmızı iş deploy ise site önceki veriyle kalmıştır; gonder ise o koşunun
-  bildirimleri gitmemiştir ve yeniden gönderilmez.
+- "Yayın verisi üretilemedi" (hata): veri üretilemedi (ör. 78'den az il) ya da
+  artifact yüklenemedi. Site önceki veriyle kaldı, karar verilmedi.
+- "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayına gönderildi. O
+  yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir. Tekrarlıyorsa
+  önbellek kaydına bakın (aşağıda Kurtarma).
+- "Uygulama verisi yayınlanamadı" (hata): Pages iş akışının `deploy` işi düştü.
+  - Kırmızı adım yayından (deploy-pages) önce ya da yayının kendisiyse site
+    önceki veriyle kaldı.
+  - Kırmızı adım kayıt doğrulamasıysa site YENİ veriyle yayında ama önbellekte
+    kaydı yok: sonraki `admin_panel` push'u eski veriyi geri koyar. Bir sonraki
+    başarılı fiyat koşusu düzeltir; o zamana kadar push yayını yapmayın.
+- "Bildirim gönderimi düştü" (hata): `gonder` işi düştü ya da süresi doldu.
+  Bildirimlerin bir kısmı gitmiş olabilir; kalanlar yeniden gönderilmez.
 
 Bilinen sınırlar:
 
@@ -223,6 +231,8 @@ Bilinen sınırlar:
   uygulama bildirime dokunulunca bunu hesaba katmalı.
 - Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
   açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir (B12 zamanlayıcı planı).
+- `deploy` işinin zaman aşımı GitHub'da "cancelled" görünür ve sırada
+  değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
 
 Kurtarma:
 
@@ -234,6 +244,10 @@ Kurtarma:
   Pages iş akışına dokunduğu için push yayınını kendisi tetikler: site eski iş
   akışıyla `/veri`'siz yayınlanır, `/veri/v1` hemen kalkar. Uygulama
   `/veri/v1`'i okumaya başladıktan sonra geri alma uygulamayı bozar.
+- Alarm işi geri alınırsa açık kalmış `yayin` alarmlarını kapatacak kimse
+  kalmaz. SQL Editor'de kapatın:
+  `update public.system_alerts set status = 'resolved', resolved_at = now()
+  where source = 'yayin' and status = 'open';`
 
 Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
