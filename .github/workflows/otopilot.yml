@@ -43,6 +43,8 @@ jobs:
     outputs:
       # Yayın verisi hazırsa Pages işi yayınlar (bildirim kararı düşse de).
       yayin: ${{ steps.yukle.outcome == 'success' && 'hazir' || 'yok' }}
+      # Bildirim kararının sonucu (success/failure; koşmadıysa boş): yayin_alarmi okur.
+      karar: ${{ steps.karar.outcome }}
     # shell_bot tek başına 2100 sn'ye (35 dk) kadar sürebilir (280 hedef,
     # bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN). Diğer fiyat botları API
     # tabanlı ve toplamda birkaç dakika. 45 dk bu senaryoda çok dardı —
@@ -325,3 +327,45 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+  # Yayın alarmı (scraper/yayin_alarmi.py): karar ya da Pages iş akışının bir
+  # işi (yayın, önbellek kaydı, gönderim) düşerse system_alerts'e ve Discord'a
+  # alarm açar, düzelince kapatır. Bu hatalar başka türlü yalnızca Actions'ta
+  # kırmızı görünürdü. Firebase anahtarı bu işe girmez.
+  yayin_alarmi:
+    needs: [scrape, pages]
+    if: ${{ !cancelled() && needs.scrape.outputs.yayin == 'hazir' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scraper
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: scraper/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r scraper/requirements.txt
+
+      - name: Raise or resolve publish alerts
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python yayin_alarmi.py --karar "${{ needs.scrape.outputs.karar }}" --yayin "${{ needs.pages.result }}" \
+            --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

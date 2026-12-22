@@ -199,6 +199,18 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   başlamamasına** yol açar; botlar, sağlık kontrolü ve alarm da koşmaz. O
   dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 
+Alarmlar (`scraper/yayin_alarmi.py`, otopilot'un `yayin_alarmi` işi): her
+veri yayınından sonra karar ve Pages iş akışının sonucuna bakar.
+`system_alerts`'e (kaynak `yayin`) yazar; Fullet Durum'da görünür, Discord'a
+yalnızca alarm yeni açıldığında düşer. Adım düzelince alarm kendiliğinden kapanır.
+
+- "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayınlandı; sonraki
+  koşu ilk kurulum gibi karar verir. Tekrarlıyorsa önbellek kaydına bakın
+  (aşağıda Kurtarma).
+- "Yayın ya da bildirim gönderimi düştü" (hata): alarm mesajındaki koşuyu açın.
+  Kırmızı iş deploy ise site önceki veriyle kalmıştır; gonder ise o koşunun
+  bildirimleri gitmemiştir ve yeniden gönderilmez.
+
 Bilinen sınırlar:
 
 - Bildirimdeki fiyat aralığı olayın markalarının ildeki güncel fiyatıdır; il
@@ -209,9 +221,8 @@ Bilinen sınırlar:
 - İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
-- Yeni hata yolları (karar, kayıt, gönderim) yalnızca Actions'ta kırmızıdır;
-  `system_alerts`/Discord'a düşmez ve `/veri/v1` tazeliği izlenmez. Uygulama
-  /veri/v1'i okumaya başlamadan önce eklenecek (TAKIP: B8 koşulları).
+- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
+  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir (B12 zamanlayıcı planı).
 
 Kurtarma:
 
