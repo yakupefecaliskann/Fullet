@@ -61,7 +61,8 @@ Kurallar:
   markalı benzin ve motorin olaylarının hepsinde teyit aynı koşuda geldi.
 
 bildirimler.json (sürüm SURUM; değişirse otopilot ve Pages iş akışlarındaki
-önbellek anahtarı `yayin-v1-s<SURUM>-` de değişmeli, test_bildirim denetler): `surum`, `guncelleme`, `bildirimler` (en yeni
+önbellek anahtarı `yayin-v1-s<SURUM>-` de değişmeli, test_bildirim denetler):
+`surum`, `guncelleme`, `bildirimler` (en yeni
 önce, en çok AKIS_UZUNLUGU kayıt ve AKIS_SURESI). Her kayıtta `kimlik`, `tur`
 (gerceklesti | beklenen), `yakit`, `yon`, `tutar` (TL, işaretsiz; bilinmiyorsa
 boş), `baslik`, `metin`, `olay_zamani`, `karar`, `konu_sayisi` ve `gonderim`
@@ -75,6 +76,7 @@ deneme numarası) ve `mesajlar`.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import sys
@@ -338,12 +340,16 @@ def fcm_mesaji(mesaj: Mapping[str, str]) -> dict[str, Any]:
 
 
 def erisim_belirteci(hesap: Mapping[str, Any]) -> str:
-    """Servis hesabından FCM erişim belirteci (google-auth yalnızca burada gerekir)."""
+    """Servis hesabından FCM erişim belirteci (google-auth yalnızca burada gerekir).
+
+    google-auth belirteç isteğine zaman aşımı vermez (varsayılan 120 sn, 3
+    deneme); asılı bir uç nokta gonder işinin süresini tek başına doldururdu.
+    """
     from google.auth.transport.requests import Request
     from google.oauth2 import service_account
 
     kimlik = service_account.Credentials.from_service_account_info(hesap, scopes=[FCM_KAPSAMI])
-    kimlik.refresh(Request())
+    kimlik.refresh(functools.partial(Request(), timeout=ISTEK_ZAMAN_ASIMI))
     return kimlik.token
 
 
@@ -353,15 +359,18 @@ def gonder(
     belirtec: str,
     oturum: requests.Session | None = None,
     saat: Callable[[], float] = time.monotonic,
+    son: float | None = None,
 ) -> list[tuple[str, str]]:
     """Mesajları sırayla gönderir; başarısızları [(konu, neden)] olarak döner.
 
-    GONDERIM_SURESI dolunca kalan mesajlar gönderilmez, başarısız sayılır.
+    `son` (saat() cinsinden) geçince kalan mesajlar gönderilmez, başarısız
+    sayılır; verilmezse şimdiden GONDERIM_SURESI sonrasıdır.
     """
     oturum = oturum or _oturum()
     adres = f"https://fcm.googleapis.com/v1/projects/{proje}/messages:send"
     basliklar = {"Authorization": f"Bearer {belirtec}", "Content-Type": "application/json; charset=UTF-8"}
-    son = saat() + GONDERIM_SURESI.total_seconds()
+    if son is None:
+        son = saat() + GONDERIM_SURESI.total_seconds()
     hatalar = []
     for mesaj in mesajlar:
         if saat() > son:
@@ -422,7 +431,10 @@ def karar_komutu(args: argparse.Namespace, simdi: datetime | None = None) -> int
 
 
 def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, Any]], str] = erisim_belirteci,
-                  oturum: requests.Session | None = None, simdi: datetime | None = None) -> int:
+                  oturum: requests.Session | None = None, simdi: datetime | None = None,
+                  saat: Callable[[], float] = time.monotonic) -> int:
+    # Süre belirteç isteğini de kapsar: ikisi birlikte gonder işinin sınırına sığmalı.
+    son = saat() + GONDERIM_SURESI.total_seconds()
     dosya = _json_oku(args.dosya)
     mesajlar = dosya["mesajlar"]
     if not mesajlar:
@@ -450,7 +462,13 @@ def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, 
         print(f"[FAIL] FIREBASE_SERVICE_ACCOUNT servis hesabı JSON'u değil ya da project_id yok; "
               f"{len(mesajlar)} mesaj gönderilemedi.")
         return 1
-    hatalar = gonder(mesajlar, proje, belirtec_al(hesap), oturum)
+    try:
+        belirtec = belirtec_al(hesap)
+    except Exception as hata:  # noqa: BLE001 - google-auth'un hata türleri çok; hepsinde sonuç aynı
+        print(f"[FAIL] Firebase erişim belirteci alınamadı ({type(hata).__name__}: {str(hata)[:200]}); "
+              f"{len(mesajlar)} mesaj gönderilemedi.")
+        return 1
+    hatalar = gonder(mesajlar, proje, belirtec, oturum, saat, son)
     for konu, neden in hatalar:
         print(f"[FAIL] {konu}: {neden}")
     print(f"[{'FAIL' if hatalar else 'OK'}] {len(mesajlar) - len(hatalar)}/{len(mesajlar)} mesaj gönderildi.")

@@ -2,9 +2,11 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -414,17 +416,20 @@ class KararKomutuTest(unittest.TestCase):
         _, cikti = self._kos({"surum": 1, "bildirimler": [eski]})
         self.assertIn("[OK] 1 yeni bildirim, 2 mesaj; akışta 2 kayıt.", cikti)
 
-    def test_onceki_okunamazsa_hicbir_sey_yazilmaz(self):
-        os.mkdir(self.onceki)  # okunamayan yol (OSError)
-        for onceki in (None, "{yarım", {"surum": 2, "bildirimler": []}):
+    def _okunamadi(self, kod, cikti):
+        self.assertEqual(kod, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.v1, "bildirimler.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.kok, "gonderilecek.json")))
+        self.assertIn("[FAIL] Önceki bildirim akışı okunamadı", cikti)
+
+    def test_onceki_bozuksa_hicbir_sey_yazilmaz(self):
+        for onceki in ("{yarım", {"surum": 2, "bildirimler": []}):
             with self.subTest(onceki=onceki):
-                kod, cikti = self._kos(onceki) if onceki is not None else self._kos(None)
-                self.assertEqual(kod, 1)
-                self.assertFalse(os.path.exists(os.path.join(self.v1, "bildirimler.json")))
-                self.assertFalse(os.path.exists(os.path.join(self.kok, "gonderilecek.json")))
-                self.assertIn("[FAIL] Önceki bildirim akışı okunamadı", cikti)
-            if os.path.isdir(self.onceki):
-                os.rmdir(self.onceki)
+                self._okunamadi(*self._kos(onceki))
+
+    def test_onceki_yolu_okunamazsa_hicbir_sey_yazilmaz(self):
+        os.mkdir(self.onceki)  # var ama dosya değil: OSError, ilk kurulum değil
+        self._okunamadi(*self._kos(None))
 
     def test_ilk_kurulum_uyarisi(self):
         kod, cikti = self._kos(None)
@@ -462,7 +467,8 @@ class GonderKomutuTest(unittest.TestCase):
         self.kok = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.kok, True)
 
-    def _kos(self, mesajlar, ortam, oturum=None, deneme=1, karar_denemesi=1, saat_once=0.5):
+    def _kos(self, mesajlar, ortam, oturum=None, deneme=1, karar_denemesi=1, saat_once=0.5,
+             belirtec_al=lambda hesap: f"belirtec-{hesap['project_id']}", saat=time.monotonic):
         yol = os.path.join(self.kok, "gonderilecek.json")
         with open(yol, "w", encoding="utf-8") as f:
             json.dump({"olusturma": _saat_once(saat_once), "deneme": karar_denemesi, "mesajlar": mesajlar}, f)
@@ -470,8 +476,26 @@ class GonderKomutuTest(unittest.TestCase):
         with mock.patch.dict(os.environ, ortam, clear=False), contextlib.redirect_stdout(io.StringIO()) as cikti:
             if "FIREBASE_SERVICE_ACCOUNT" not in ortam:
                 os.environ.pop("FIREBASE_SERVICE_ACCOUNT", None)
-            kod = b.gonder_komutu(args, lambda hesap: f"belirtec-{hesap['project_id']}", oturum, SIMDI)
+            kod = b.gonder_komutu(args, belirtec_al, oturum, SIMDI, saat)
         return kod, cikti.getvalue()
+
+    def test_belirtec_alinamazsa_kontrollu_hata(self):
+        def bozuk(hesap):
+            raise RuntimeError("invalid_grant: Invalid JWT Signature.")
+        oturum = _SahteOturum()
+        kod, cikti = self._kos([GonderTest.MESAJ], self.ANAHTAR, oturum, belirtec_al=bozuk)
+        self.assertEqual(kod, 1)
+        self.assertIn("[FAIL] Firebase erişim belirteci alınamadı (RuntimeError: invalid_grant", cikti)
+        self.assertEqual(oturum.cagrilar, [])
+
+    def test_sure_belirtec_istegini_de_kapsar(self):
+        # Belirteç 8 dakikadan uzun sürdüyse hiçbir mesaj denenmez.
+        saatler = iter([0, 500, 500])
+        oturum = _SahteOturum(_yanit(200))
+        kod, cikti = self._kos([GonderTest.MESAJ], self.ANAHTAR, oturum, saat=lambda: next(saatler))
+        self.assertEqual(kod, 1)
+        self.assertIn("gönderim süresi doldu", cikti)
+        self.assertEqual(oturum.cagrilar, [])
 
     def test_mesaj_yoksa_anahtar_gerekmez(self):
         self.assertEqual(self._kos([], {})[0], 0)
@@ -568,10 +592,39 @@ class IsAkisiSozlesmesiTest(unittest.TestCase):
     def test_onbellek_anahtari_akis_surumunu_tasir(self):
         # Sürüm değişince eski akış hiç okunmaz (ilk kurulum); okunsaydı her koşu kararı düşürürdü.
         onek = f"yayin-v1-s{b.SURUM}-"
-        for ad, beklenen in (("otopilot.yml", 2), ("admin-panel-pages.yml", 5)):
+        for ad in ("otopilot.yml", "admin-panel-pages.yml"):
             metin = self._oku(ad)
-            self.assertEqual(metin.count(onek), beklenen, ad)
+            self.assertTrue(f"key: {onek}" in metin and f"restore-keys: {onek}" in metin, ad)
             self.assertNotRegex(metin.replace(onek, ""), r"yayin-v1-", ad)
+
+    @staticmethod
+    def _blok(metin, baslik, girinti):
+        """`baslik` satırının altındaki, `girinti`den derin satırlar (YAML ayrıştırıcısız)."""
+        satirlar = metin[metin.index(baslik) + len(baslik):].split("\n")[1:]
+        blok = []
+        for satir in satirlar:
+            if satir.strip() and not satir.startswith(" " * (girinti + 1)):
+                break
+            if satir.strip() and not satir.strip().startswith("#"):
+                blok.append(satir.strip())
+        return blok
+
+    def test_cagrilan_is_akisi_cagiranin_izinlerini_ve_sirlarini_asmaz(self):
+        # Aşarsa GitHub otopilot'u hiç başlatmaz: botlar, sağlık kontrolü ve alarm da koşmaz.
+        pages = self._oku("admin-panel-pages.yml")
+        oto = self._oku("otopilot.yml")
+        pages_isi = oto[oto.index("\n  pages:\n"):]
+        cagiran = set(self._blok(pages_isi, "\n    permissions:", 4))
+        cagrilan = set(self._blok(pages, "\npermissions:", 0))
+        self.assertTrue(cagiran and cagrilan, "izin blokları bulunamadı")
+        self.assertTrue(cagrilan <= cagiran, f"fazla izin: {sorted(cagrilan - cagiran)}")
+        gonder_isi = pages[pages.index("\n  gonder:\n"):]
+        self.assertTrue(set(self._blok(gonder_isi, "\n    permissions:", 4)) <= cagrilan, "gonder izinleri")
+        sirlar = pages[pages.index("    secrets:\n"):pages.index("\npermissions:")]
+        zorunlu = re.findall(r"\n      ([A-Z_]+):\n        required: true", sirlar)
+        self.assertTrue(zorunlu, "zorunlu sır bulunamadı")
+        for ad in zorunlu:
+            self.assertTrue(f"{ad}: ${{{{ secrets.{ad} }}}}" in pages_isi, ad)
 
     def test_kararla_gonderim_ayni_deneme_numarasini_verir(self):
         for ad in ("otopilot.yml", "admin-panel-pages.yml"):

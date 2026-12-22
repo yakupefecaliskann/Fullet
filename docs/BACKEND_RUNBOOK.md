@@ -219,17 +219,19 @@ Kurtarma:
   `gh cache list --key yayin-v1-` ile bakın, `gh cache delete <anahtar>` ile
   silin. Sonraki koşu ilk kurulum gibi davranır; push yayını o koşuya kadar
   durur (canlıda veri var, önbellekte yok).
-- Geri alma: bu değişikliğin birleştirme commit'ini `git revert` edin. Canlıdaki
-  `/veri/v1` dosyaları bir sonraki push yayınına kadar kalır; uygulama onları
-  okumuyorsa zararsızdır.
+- Geri alma: bu değişikliğin birleştirme commit'ini `git revert` edin. Revert
+  Pages iş akışına dokunduğu için push yayınını kendisi tetikler: site eski iş
+  akışıyla `/veri`'siz yayınlanır, `/veri/v1` hemen kalkar. Uygulama
+  `/veri/v1`'i okumaya başladıktan sonra geri alma uygulamayı bozar.
 
 Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
 ```powershell
 cd scraper
 python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
-curl.exe -s -o ..\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
-python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\onceki.json
+# -f: canlıda akış yoksa 404 sayfası dosyaya yazılmaz, karar ilk kurulum olur
+curl.exe -sf -o ..\yayin\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
+python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\yayin\onceki.json
 ```
 
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)

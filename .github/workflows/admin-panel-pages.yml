@@ -31,6 +31,8 @@ on:
         description: "Aynı koşudaki yayın verisi artifact'ının adı (v1/ ve gonderilecek.json)"
         type: string
         required: true
+    # otopilot.yml `pages` işi her zorunlu sırrı açıkça geçirmeli; geçirmezse
+    # otopilot HİÇ başlamaz (test_bildirim denetler).
     secrets:
       SUPABASE_URL:
         required: true
@@ -40,6 +42,9 @@ on:
       FIREBASE_SERVICE_ACCOUNT:
         required: false
 
+# otopilot.yml `pages` işinin izinlerini aşmamalı; aşarsa otopilot HİÇ
+# başlamaz: botlar, sağlık kontrolü ve alarm da koşmaz (test_bildirim denetler).
+# Bu dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 permissions:
   contents: read
   pages: write
@@ -59,7 +64,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     outputs:
-      adet: ${{ steps.kayit.outputs.adet }}
+      adet: ${{ steps.kayit_denetimi.outputs.adet }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -195,8 +200,8 @@ jobs:
           key: yayin-v1-s1-${{ github.run_id }}-${{ github.run_attempt }}
           lookup-only: true
 
-      - name: Count notifications
-        id: kayit
+      - name: Verify save and count notifications
+        id: kayit_denetimi
         if: ${{ inputs.yayin_artifact }}
         shell: bash
         env:

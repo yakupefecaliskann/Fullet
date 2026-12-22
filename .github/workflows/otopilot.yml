@@ -298,6 +298,9 @@ jobs:
           path: yayin/
           retention-days: 7
           if-no-files-found: error
+          # "Re-run all jobs": önceki denemenin artifact'ı aynı koşuda durur;
+          # yeni karar onun yerine geçmeli (gonder deneme numarasıyla eşler).
+          overwrite: true
 
   # Yayın: durum uygulaması + veri + bildirim gönderimi (admin-panel-pages.yml).
   # Bu iş otopilot'un concurrency sırasının içinde: sonraki koşunun kararı bu
