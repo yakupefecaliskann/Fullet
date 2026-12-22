@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../screens/modern_map_screen.dart';
+import '../defter/defter_ekrani.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
-import 'yer_tutucu_ekran.dart';
 
 /// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
 /// Fiyatlar · Harita · Defter).
@@ -96,9 +96,6 @@ class _AnaKabukState extends State<AnaKabuk> {
   Widget _icerik(KabukSekmesi sekme) => switch (sekme) {
         KabukSekmesi.fiyatlar => const FiyatlarEkrani(),
         KabukSekmesi.harita => widget.harita,
-        KabukSekmesi.defter => const YerTutucuEkran(
-            baslik: 'Defter',
-            aciklama: 'Dolum kayıtların ve aylık harcama özetin burada olacak.',
-          ),
+        KabukSekmesi.defter => const DefterEkrani(),
       };
 }

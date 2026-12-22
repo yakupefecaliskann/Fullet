@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fullet_flutter/data/defter/dolum_deposu.dart';
 import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
+import 'package:fullet_flutter/features/defter/defter_denetleyicisi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'package:fullet_flutter/features/kabuk/ana_kabuk.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
@@ -39,8 +41,7 @@ class _SahteHaritaState extends State<_SahteHarita> {
 String _icerikMetni(KabukSekmesi sekme) => switch (sekme) {
       KabukSekmesi.fiyatlar => 'Zam akışı',
       KabukSekmesi.harita => 'sahte harita',
-      KabukSekmesi.defter =>
-        'Dolum kayıtların ve aylık harcama özetin burada olacak.',
+      KabukSekmesi.defter => 'Henüz dolum yok',
     };
 
 Finder _cubukta(String etiket) => find.descendant(
@@ -61,6 +62,8 @@ Future<void> _pompala(WidgetTester tester, Widget kabuk) async {
           tercihler: prefs,
         ),
       ),
+      ChangeNotifierProvider(
+          create: (_) => DefterDenetleyicisi(depo: DolumDeposu(prefs))),
     ],
     child: MaterialApp(theme: PanoTema.acik(), home: kabuk),
   ));
