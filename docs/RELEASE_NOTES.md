@@ -1,5 +1,36 @@
 # Fullet — Sürüm Notları
 
+## 1.1.0 (versionCode 11)
+
+### 📋 Play Console "Yenilikler" alanına yapıştırılacak metin
+
+```text
+Fullet baştan yazıldı.
+• Yeni açılış ekranı: ilindeki benzin, motorin ve LPG fiyatları, son zam ve ne zaman doğrulandığı.
+• Zam ve indirim bildirimi: ilini ve yakıtını seç, değişince haber verelim.
+• Haberlerde beklenen zam ve indirimler.
+• Defter: dolumlarını yaz, aylık harcamanı ve yaklaşık tüketimini gör. Kayıtlar telefonunda kalır.
+• Ana ekran widget'ı.
+• Hesap açma ve istasyon alarmı kaldırıldı.
+```
+
+### 🎯 Uzun sürüm (iç kullanım)
+
+- Üç sekme: Fiyatlar (açılış), Harita, Defter. Pano teması, yeni ikon.
+- Fiyatlar ve zam akışı GitHub Pages'teki yayından (`/veri/v1/`) okunur; son
+  okunan kopya telefonda kalır, internetsiz de görünür.
+- Bildirimler Firebase konularına aboneliktir (il × yakıt). Google girişi,
+  istasyon fiyat alarmı, premium düğmesi, haber listesi, garaj ve akıllı skor
+  kalktı. 1.0.x'in kurulu hatırlatıcıları ilk açılışta silinir.
+- Analytics'in reklam kimliği izinleri kaldırıldı. Ayarlar'da kurulum kimliği
+  var; veri silme talebi onunla eşlenir.
+
+**Yayından önce şart:** GitHub'da `FIREBASE_SERVICE_ACCOUNT` sırrı (yoksa hiçbir
+bildirim gitmez), yayının (`ozet.json`) canlıda olması, Play veri güvenliği
+formuna bildirim kimliğinin eklenmesi, gizlilik sayfalarının yayında olması.
+
+---
+
 ## 1.0.7 (versionCode 10) — Kasım 2026
 
 ### 📋 Play Console "Yenilikler" alanına yapıştırılacak metin

@@ -27,13 +27,21 @@ Her yayın adayında bu liste bitmeden paket yüklenmez.
 
 ## Cihaz Smoke Test
 
-- Uygulama ilk açılışta haritayı ve yakıt seçiciyi gösteriyor.
-- Benzin, Motorin, LPG geçişleri markerları yeniliyor.
+- 1.0.x üstüne güncelleme: uygulama açılıyor, seçili yakıt ve favoriler duruyor,
+  eski hatırlatıcı çalmıyor (`adb shell dumpsys alarm`).
+- İlk açılış: il listeden ve konumdan seçiliyor, "Başla" bildirim iznini soruyor.
+- Fiyatlar: il ve yakıt değişiyor; uçak modunda son fiyatlar ve uyarı görünüyor.
+- Bildirimler: türler ve yakıtlar açılıp kapanıyor; gelen bildirime dokununca
+  "Son bildirimler" açılıyor.
+- Defter: ekleme, düzenleme, silme ve geri alma, dışa aktarma ve geri yükleme.
+- Widget: ekleniyor, il ya da yakıt değişince uyuyor, dokununca uygulama açılıyor.
+- Ayarlar: tema bütün uygulamaya ve açılış ekranına uygulanıyor.
+- Harita: Benzin, Motorin, LPG geçişleri işaretçileri yeniliyor.
 - Harita uzaklaştırılınca clusterlar sadece istasyon sayısı gösteriyor.
 - Yakınlaşınca tek istasyon markerlarında gerçek fiyat görünüyor.
 - Arama açılıyor, sonuç listesi geliyor, istasyon seçince panel açılıyor.
-- Favori yıldızı çalışıyor; favori/son bakılan istasyon aramada öne geliyor.
-- Filtre paneli açılıyor; marka ve sıralama seçimleri haritaya yansıyor.
+- Favori çalışıyor; favori ve son bakılan istasyon aramada öne geliyor.
+- Marka çipleri haritayı süzüyor.
 - Konum izni reddedilirse anlaşılır bilgi gösteriliyor.
 - Bağlantı/veri hatasında tekrar dene akışı gösteriliyor.
 - Yol tarifi butonu harici harita uygulamasını açıyor.
@@ -45,9 +53,8 @@ doğru raporlamıyor. Hem **jest navigasyonu** hem **3 düğmeli navigasyon** il
 
 - İstasyon detay paneli açıkken en alttaki buton (Yol tarifi) navigasyon çubuğunun
   ÜSTÜNDE; çubuk paneli kesmiyor.
-- Panelin bulanık zemini çubuğun arkasına kadar uzanıyor (altta harita görünen boşluk yok).
-- Yan menü sonuna kadar kaydırıldığında son öğe çubuğun altında kalmıyor.
-- Sağdaki FAB yığını (tema, konumum, sürüş) ve sol alttaki lejant çubukla çakışmıyor.
+- Panelin zemini çubuğun arkasına kadar uzanıyor (altta harita görünen boşluk yok).
+- Alt gezinme çubuğu ve sağdaki düğmeler (konumum, sürüş) sistem çubuğuyla çakışmıyor.
 - Üst arama çubuğu durum çubuğunun altında kalmıyor.
 - Klavye açılıp kapandığında panel yukarı zıplamıyor / çubuğun altına kaymıyor.
 - Koyu ve açık temada durum çubuğu ikonları okunabilir (zemine göre kontrast doğru).
@@ -78,6 +85,6 @@ Yayın canlıya çıktıktan sonra, uygulamayı cihazdan **tamamen kaldır** ve
 **Play Store'dan indir**; ardından:
 
 - Harita karoları geliyor (boş/gri/beyaz değil) — *app signing SHA-1 kontrolü*
-- Google ile giriş çalışıyor — *OAuth istemcisi app signing SHA-1'iyle eşleşiyor mu*
+- Zam bildirimi geliyor (Firebase konsolundan `il_<il>_<yakit>` konusuna deneme)
 - İstasyon ve fiyat verisi yükleniyor
 - Yol tarifi butonu harici harita uygulamasını açıyor
