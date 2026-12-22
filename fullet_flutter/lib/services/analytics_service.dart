@@ -86,9 +86,6 @@ class AnalyticsService {
 
   static Future<void> logOnboardingCompleted() => _log('onboarding_completed');
 
-  static Future<void> logOnboardingSkipped(int step) =>
-      _log('onboarding_skipped', {'at_step': step});
-
   static Future<void> logSmartSelectionSeen({
     required String messageType,
   }) =>

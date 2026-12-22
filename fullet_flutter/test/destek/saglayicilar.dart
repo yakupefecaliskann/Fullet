@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
+import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart';
 import 'package:fullet_flutter/features/bildirimler/konu_aboneligi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
@@ -28,8 +29,10 @@ Future<Widget> saglayicilarla(
   DateTime Function() saat = DateTime.now,
   KonuAboneligi? abonelik,
   SahteIzin? izin,
+  bool ilkAcilisTamam = true,
 }) async {
-  SharedPreferences.setMockInitialValues(tercihler);
+  SharedPreferences.setMockInitialValues(
+      {if (ilkAcilisTamam) ilkAcilisAnahtari: true, ...tercihler});
   final prefs = await SharedPreferences.getInstance();
   final depo = YayinDeposu(istemci: istemci, tercihler: prefs, kok: ornekKok);
   final telefon = izin ?? SahteIzin();

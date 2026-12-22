@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
+import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +30,8 @@ void main() {
         'seciliIl': 'ISTANBUL',
         'defaultFuel': 'LPG',
       }]) async {
-    SharedPreferences.setMockInitialValues(tercihler);
+    SharedPreferences.setMockInitialValues(
+        {ilkAcilisAnahtari: true, ...tercihler});
     final prefs = await SharedPreferences.getInstance();
     fiyatlar = FiyatlarDenetleyicisi(
       depo: YayinDeposu(
@@ -69,12 +71,29 @@ void main() {
     expect(d.davetGoster, isTrue);
 
     expect(await d.izinIste(), isTrue);
+    await pumpEventQueue();
     expect(abonelik.aboneler, hasLength(2));
     expect(d.davetGoster, isFalse);
 
     izin = false;
     await d.yenile();
     expect(abonelik.aboneler, isEmpty);
+  });
+
+  test('izin baştan verili olsa da ilk açılış bitmeden abone olunmaz',
+      () async {
+    final d = await kur(const {ilkAcilisAnahtari: false});
+    await d.yenile();
+    expect(abonelik.istekler, isEmpty);
+  });
+
+  test('izin, aboneliğin ağ yanıtını beklemeden döner', () async {
+    izin = false;
+    final d = await kur();
+    abonelik.bekle = Completer();
+    expect(await d.izinIste(), isTrue);
+    expect(d.izinli, isTrue);
+    abonelik.bekle!.complete();
   });
 
   test('tür ve yakıt seçimi abonelikleri değiştirir', () async {

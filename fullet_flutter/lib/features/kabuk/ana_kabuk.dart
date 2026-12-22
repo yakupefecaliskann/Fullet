@@ -25,32 +25,22 @@ class AnaKabuk extends StatefulWidget {
   /// (PRD v2 karar 2).
   static const anaSekme = KabukSekmesi.fiyatlar;
 
-  /// [openGarageOnStart]: araç formu açık gelsin. Form haritanın üstünde
-  /// açıldığı için o durumda ilk sekme Harita'dır.
-  AnaKabuk({super.key, bool openGarageOnStart = false})
-      : harita = ModernMapScreen(openGarageOnStart: openGarageOnStart),
-        ilkSekme = openGarageOnStart ? KabukSekmesi.harita : anaSekme;
-
-  /// Harita sekmesine başka bir ekran koyar. [ModernMapScreen] testte
-  /// kurulamıyor (Firebase, Supabase, Google Maps); kabuk testi onun yerine
-  /// basit bir widget verir.
-  @visibleForTesting
-  const AnaKabuk.haritayla(
-      {super.key, required this.harita, this.ilkSekme = anaSekme});
+  /// [harita] yalnızca testte değişir: [ModernMapScreen] orada kurulamıyor
+  /// (Firebase, Supabase, Google Maps).
+  const AnaKabuk({super.key, this.harita = const ModernMapScreen()});
 
   final Widget harita;
-  final KabukSekmesi ilkSekme;
 
   @override
   State<AnaKabuk> createState() => _AnaKabukState();
 }
 
 class _AnaKabukState extends State<AnaKabuk> {
-  late KabukSekmesi _secili = widget.ilkSekme;
+  KabukSekmesi _secili = AnaKabuk.anaSekme;
 
   /// En az bir kez açılan sekmeler. Harita kurulunca konum izni ister ve
   /// istasyonları indirir; kullanıcı ona geçmeden bunlar olmaz.
-  late final _acilanlar = {widget.ilkSekme};
+  final _acilanlar = {AnaKabuk.anaSekme};
 
   void _sec(KabukSekmesi sekme) => setState(() {
         _secili = sekme;

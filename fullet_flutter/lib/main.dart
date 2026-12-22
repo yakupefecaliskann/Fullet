@@ -16,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
 import 'data/yayin/yayin_deposu.dart';
+import 'features/acilis/acilis_ekrani.dart';
+import 'features/acilis/ilk_acilis.dart';
 import 'features/bildirimler/bildirim_denetleyicisi.dart';
 import 'features/bildirimler/bildirimler_ekrani.dart';
 import 'features/bildirimler/gelen_bildirimler.dart';
@@ -24,7 +26,6 @@ import 'features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'features/kabuk/ana_kabuk.dart';
 import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
-import 'screens/onboarding_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/app_heartbeat_service.dart';
 import 'services/notification_service.dart';
@@ -234,9 +235,8 @@ class _FulletAppState extends State<FulletApp> {
 
 Future<Widget> _getInitialScreen() async {
   final prefs = await SharedPreferences.getInstance();
-  final onboardingDone = prefs.getBool('onboarding_done') ?? false;
-  if (onboardingDone) return AnaKabuk();
-  return const OnboardingScreen();
+  final goruldu = prefs.getBool(ilkAcilisAnahtari) ?? false;
+  return goruldu ? const AnaKabuk() : const AcilisEkrani();
 }
 
 class _StartupSplash extends StatelessWidget {

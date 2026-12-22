@@ -38,12 +38,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/app_version.dart';
 
 class ModernMapScreen extends StatefulWidget {
-  final bool openGarageOnStart;
-
-  const ModernMapScreen({
-    super.key,
-    this.openGarageOnStart = false,
-  });
+  const ModernMapScreen({super.key});
 
   @override
   State<ModernMapScreen> createState() => _ModernMapScreenState();
@@ -128,12 +123,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
         unawaited(_handleSignIn(user));
       }
     });
-    if (widget.openGarageOnStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _openGarage();
-      });
-    }
     _surusModu = SurusModuDenetleyicisi(
       konumIzniniSagla: _ensureLocationPermission,
       turkiyeKonumu: turkiyeKonumu,

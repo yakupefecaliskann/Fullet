@@ -50,14 +50,16 @@ Future<void> _pompala(WidgetTester tester, Widget kabuk) async {
   await tester.pumpAndSettle();
 }
 
-Future<int Function()> _kur(WidgetTester tester,
-    {KabukSekmesi ilkSekme = AnaKabuk.anaSekme}) async {
+Future<int Function()> _kur(WidgetTester tester) async {
   var kurulum = 0;
   await _pompala(
-      tester,
-      AnaKabuk.haritayla(
-          harita: _SahteHarita(kuruldu: () => kurulum++), ilkSekme: ilkSekme));
+      tester, AnaKabuk(harita: _SahteHarita(kuruldu: () => kurulum++)));
   return () => kurulum;
+}
+
+Future<void> _gec(WidgetTester tester, KabukSekmesi sekme) async {
+  await tester.tap(_cubukta(sekme.etiket));
+  await tester.pumpAndSettle();
 }
 
 void _yalnizcaGorunen(KabukSekmesi sekme) {
@@ -95,24 +97,16 @@ void main() {
       KabukSekmesi.fiyatlar,
       KabukSekmesi.harita,
     ]) {
-      await tester.tap(_cubukta(sekme.etiket));
-      await tester.pumpAndSettle();
+      await _gec(tester, sekme);
       _yalnizcaGorunen(sekme);
     }
     expect(kurulum(), 1);
   });
 
-  testWidgets('araç formu isteniyorsa Harita ile açılır', (tester) async {
-    expect(AnaKabuk().ilkSekme, KabukSekmesi.fiyatlar);
-    expect(AnaKabuk(openGarageOnStart: true).ilkSekme, KabukSekmesi.harita);
-    final kurulum = await _kur(tester, ilkSekme: KabukSekmesi.harita);
-    _yalnizcaGorunen(KabukSekmesi.harita);
-    expect(kurulum(), 1);
-  });
-
   testWidgets('geri tuşu önce Fiyatlar\'a döner, oradan uygulamadan çıkar',
       (tester) async {
-    await _kur(tester, ilkSekme: KabukSekmesi.harita);
+    await _kur(tester);
+    await _gec(tester, KabukSekmesi.harita);
     final cikislar = <MethodCall>[];
     tester.binding.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (cagri) async {
@@ -141,8 +135,7 @@ void main() {
     late EdgeInsets haritaninGorduguDolgu;
     await _pompala(
       tester,
-      AnaKabuk.haritayla(
-        ilkSekme: KabukSekmesi.harita,
+      AnaKabuk(
         harita: Builder(builder: (context) {
           haritaninGorduguDolgu = MediaQuery.viewPaddingOf(context);
           return const SizedBox.expand(key: Key('harita'));
@@ -150,6 +143,7 @@ void main() {
       ),
     );
 
+    await _gec(tester, KabukSekmesi.harita);
     expect(haritaninGorduguDolgu.bottom, 0);
     final cubuk = find.byType(NavigationBar);
     expect(tester.getBottomLeft(find.byKey(const Key('harita'))).dy,

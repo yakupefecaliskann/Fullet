@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/app_log.dart';
+import '../acilis/ilk_acilis.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'bildirim_konulari.dart';
 import 'konu_aboneligi.dart';
@@ -75,7 +78,10 @@ class BildirimDenetleyicisi extends ChangeNotifier {
       _izinli == false && !(_tercihler.getBool(_davetAnahtari) ?? false);
 
   Set<String> get _istenenKonular => {
-        if (_izinli ?? false)
+        // Android 12 ve öncesinde izin baştan verilidir; kullanıcı ilk
+        // açılışta seçimini yapmadan abone olunmaz.
+        if ((_izinli ?? false) &&
+            (_tercihler.getBool(ilkAcilisAnahtari) ?? false))
           for (final yakit in yakitlar) ...[
             if (gerceklesen)
               if (_il case final il?) ilKonusu(il, yakit),
@@ -95,7 +101,10 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   /// reddettiyse pencere çıkmaz ve sonuç `false`'tur.
   Future<bool> izinIste() async {
     final verildi = await _izinSor();
-    await yenile();
+    _izinli = await _izinVarMi();
+    _bildir();
+    // Abonelik ağ bekler; izni isteyen ekran beklemesin.
+    unawaited(_esitle());
     return verildi;
   }
 
@@ -122,7 +131,7 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   void _ilDegistiMi() {
     if (_fiyatlar.il == _il) return;
     _il = _fiyatlar.il;
-    _esitle();
+    unawaited(_esitle());
   }
 
   /// Aynı anda tek eşitleme koşar; koşarken gelen değişiklik için bir tur
