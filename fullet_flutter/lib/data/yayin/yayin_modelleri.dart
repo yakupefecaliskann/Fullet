@@ -143,7 +143,7 @@ class Beklenti {
   final String yakit;
   final Yon yon;
 
-  /// Haberdeki tutar (TL); haber tutar vermediyse boş.
+  /// Haberdeki tutar (TL, işaretsiz); haber tutar vermediyse boş.
   final double? tutar;
   final int kaynakSayisi;
   final int karsiKaynakSayisi;
@@ -170,8 +170,8 @@ class YayinOzeti {
     _surumuDenetle(j);
     return YayinOzeti(
       olusturma: _tarih(j, 'olusturma'),
-      zamAkisi: _bilinenler(_liste(j, 'zam_akisi'), PiyasaOlayi.fromJson),
-      beklentiler: _bilinenler(_liste(j, 'beklentiler'), Beklenti.fromJson),
+      zamAkisi: _kayitlar(j, 'zam_akisi', PiyasaOlayi.fromJson),
+      beklentiler: _kayitlar(j, 'beklentiler', Beklenti.fromJson),
       iller: _nesne(j, 'iller').map(
           (il, bilgi) => MapEntry(il, _metin(_nesneDegeri(bilgi, il), 'ad'))),
     );
@@ -264,10 +264,10 @@ class IlFiyatlari {
       olusturma: _tarih(j, 'olusturma'),
       il: _metin(j, 'il'),
       ad: _metin(j, 'ad'),
-      yakitlar: _nesne(j, 'yakitlar').map((yakit, kayitlar) => MapEntry(
-            yakit,
-            _listeDegeri(kayitlar, yakit).map(MarkaFiyati.fromJson).toList(),
-          )),
+      yakitlar: {
+        for (final yakit in _nesne(j, 'yakitlar').keys)
+          yakit: _kayitlar(_nesne(j, 'yakitlar'), yakit, MarkaFiyati.fromJson),
+      },
     );
   }
 
@@ -334,7 +334,7 @@ class BildirimAkisi {
     _surumuDenetle(j);
     return BildirimAkisi(
       guncelleme: _tarih(j, 'guncelleme'),
-      bildirimler: _bilinenler(_liste(j, 'bildirimler'), AkisKaydi.fromJson),
+      bildirimler: _kayitlar(j, 'bildirimler', AkisKaydi.fromJson),
     );
   }
 
@@ -352,7 +352,8 @@ void _surumuDenetle(Map<String, Object?> j) {
 
 T _tur<T>(Object? deger, String alan) {
   if (deger is T) return deger;
-  final gelen = deger == null ? 'alan yok' : '${deger.runtimeType} geldi';
+  final gelen =
+      deger == null ? 'alan boş ya da yok' : '${deger.runtimeType} geldi';
   throw YayinBicimHatasi('$alan: $T bekleniyordu, $gelen');
 }
 
@@ -378,7 +379,7 @@ DateTime _tarih(Map<String, Object?> j, String alan) {
   final metin = _metin(j, alan);
   final tarih = DateTime.tryParse(metin);
   if (tarih == null || !tarih.isUtc) {
-    throw YayinBicimHatasi('$alan: UTC ISO-8601 değil: $metin');
+    throw YayinBicimHatasi('$alan: saat dilimli ISO-8601 değil: $metin');
   }
   return tarih;
 }
@@ -392,23 +393,19 @@ Map<String, Object?> _nesneDegeri(Object? deger, String alan) =>
 Map<String, Object?> _nesne(Map<String, Object?> j, String alan) =>
     _nesneDegeri(j[alan], alan);
 
-Iterable<Map<String, Object?>> _listeDegeri(Object? deger, String alan) =>
-    _tur<List<Object?>>(deger, alan)
-        .indexed
-        .map((e) => _nesneDegeri(e.$2, '$alan[${e.$1}]'));
-
-Iterable<Map<String, Object?>> _liste(Map<String, Object?> j, String alan) =>
-    _listeDegeri(j[alan], alan);
-
-/// Kayıtları çözer; bu sürümün bilmediği değeri taşıyanı atlar.
-List<T> _bilinenler<T>(Iterable<Map<String, Object?>> kayitlar,
-    T Function(Map<String, Object?>) coz) {
+/// `alan` listesinin kayıtlarını çözer. Bu sürümün bilmediği değeri taşıyan
+/// kayıt atlanır; bozuk kayıt sırasıyla birlikte söylenir (`zam_akisi[3]: …`).
+List<T> _kayitlar<T>(
+    Map<String, Object?> j, String alan, T Function(Map<String, Object?>) coz) {
   final sonuc = <T>[];
-  for (final kayit in kayitlar) {
+  for (final (i, oge) in _tur<List<Object?>>(j[alan], alan).indexed) {
+    final kayit = _nesneDegeri(oge, '$alan[$i]');
     try {
       sonuc.add(coz(kayit));
     } on BilinmeyenDeger {
       continue;
+    } on YayinBicimHatasi catch (hata) {
+      throw YayinBicimHatasi('$alan[$i]: ${hata.mesaj}');
     }
   }
   return sonuc;

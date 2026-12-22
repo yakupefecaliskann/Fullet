@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../utils/app_log.dart';
 import 'yayin_modelleri.dart';
 
 /// Yayın dosyası okunamadı (ağ, zaman aşımı ya da 200 dışı yanıt).
@@ -16,8 +17,8 @@ class YayinOkumaHatasi implements Exception {
   /// HTTP durumu; ağ hatası ya da zaman aşımında boş.
   final int? durum;
 
-  /// Özet için 404: veri yayında değil.
-  bool get yayinYok => durum == 404;
+  /// Dosya yayında yok; özet için bu, verinin hiç yayında olmaması demektir.
+  bool get bulunamadi => durum == 404;
 
   @override
   String toString() => 'YayinOkumaHatasi($dosya): $neden';
@@ -71,7 +72,7 @@ class YayinDeposu {
   BildirimAkisi? onbellektekiAkis() =>
       _onbellekten(akisDosyasi, BildirimAkisi.fromJson);
 
-  /// Özet. 404 [YayinOkumaHatasi.yayinYok] verir.
+  /// Özet. 404 [YayinOkumaHatasi.bulunamadi] verir.
   Future<YayinOzeti> ozetiGetir() => _getir(
         ozetDosyasi,
         YayinOzeti.fromJson,
@@ -103,10 +104,11 @@ class YayinDeposu {
       return await _getir(
         akisDosyasi,
         BildirimAkisi.fromJson,
-        uretim: (a) => a.guncelleme,
+        // Yalnızca BildirimAkisi.bos'ta boş; okunan dosyada zorunlu alan.
+        uretim: (a) => a.guncelleme!,
       );
     } on YayinOkumaHatasi catch (hata) {
-      if (hata.durum != 404) rethrow;
+      if (!hata.bulunamadi) rethrow;
       return onbellektekiAkis() ?? BildirimAkisi.bos;
     }
   }
@@ -116,8 +118,9 @@ class YayinDeposu {
     if (metin == null) return null;
     try {
       return coz(_jsonNesnesi(metin));
-    } on Object {
+    } on Object catch (hata) {
       // Önceki bir uygulama sürümünün yazdığı ya da bozulmuş kayıt: yok say.
+      appLog('Önbellekteki $dosya okunamadı, silindi: $hata');
       unawaited(_tercihler.remove('$_onek$dosya'));
       return null;
     }
@@ -126,7 +129,7 @@ class YayinDeposu {
   Future<T> _getir<T>(
     String dosya,
     T Function(Map<String, Object?>) coz, {
-    required DateTime? Function(T) uretim,
+    required DateTime Function(T) uretim,
   }) async {
     final http.Response yanit;
     try {
@@ -154,15 +157,11 @@ class YayinDeposu {
       yeni = coz(_jsonNesnesi(metin));
     } on FormatException catch (hata) {
       throw YayinBicimHatasi('$dosya: JSON değil (${hata.message})');
+    } on YayinBicimHatasi catch (hata) {
+      throw YayinBicimHatasi('$dosya: ${hata.mesaj}');
     }
     final eldeki = _onbellekten(dosya, coz);
-    final eldekiAn = eldeki == null ? null : uretim(eldeki);
-    final yeniAn = uretim(yeni);
-    if (eldeki != null &&
-        eldekiAn != null &&
-        (yeniAn == null || yeniAn.isBefore(eldekiAn))) {
-      return eldeki;
-    }
+    if (eldeki != null && uretim(yeni).isBefore(uretim(eldeki))) return eldeki;
     await _tercihler.setString('$_onek$dosya', metin);
     return yeni;
   }

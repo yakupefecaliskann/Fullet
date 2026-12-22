@@ -111,9 +111,21 @@ void main() {
     hatali('sürüm yok', {...ornekAkis()}..remove('surum'), 'sürüm null',
         BildirimAkisi.fromJson);
     hatali('zorunlu alan yok', {...ornekIl()}..remove('ad'),
-        'ad: String bekleniyordu, alan yok', IlFiyatlari.fromJson);
+        'ad: String bekleniyordu, alan boş ya da yok', IlFiyatlari.fromJson);
     hatali('saat dilimsiz tarih', ornekOzet(olusturma: '2026-12-22T03:31:05'),
-        'UTC ISO-8601 değil', YayinOzeti.fromJson);
+        'saat dilimli ISO-8601 değil', YayinOzeti.fromJson);
+    hatali(
+        'bozuk kayıt sırasıyla söylenir',
+        {
+          ...ornekOzet(),
+          'zam_akisi': [
+            (ornekOzet()['zam_akisi']! as List).first,
+            {...(ornekOzet()['zam_akisi']! as List).last as Map}
+              ..remove('fark'),
+          ],
+        },
+        'zam_akisi[1]: fark: num bekleniyordu',
+        YayinOzeti.fromJson);
     hatali('liste yerine nesne', {...ornekAkis(), 'bildirimler': {}},
         'bildirimler: List<Object?> bekleniyordu', BildirimAkisi.fromJson);
     hatali(

@@ -13,9 +13,8 @@ import 'ornek_yayin.dart';
 
 final _kok = Uri.parse('https://ornek.test/Fullet/veri/v1/');
 
-/// Dosya → yanıt. Değer Map ise Content-Type'sız JSON gövde (http paketi onu
-/// latin1 sayar),
-/// int ise o HTTP durumu, Exception ise atılır. Listede olmayan dosya 404.
+/// Dosya → yanıt. Değer Map ise JSON gövde (Content-Type'sız: http paketi onu
+/// latin1 sayar), int ise o HTTP durumu. Listede olmayan dosya 404.
 class _SahteSunucu {
   _SahteSunucu(this.dosyalar);
   final Map<String, Object> dosyalar;
@@ -28,7 +27,6 @@ class _SahteSunucu {
       final Map<String, Object?> json =>
         http.Response.bytes(utf8.encode(jsonEncode(json)), 200),
       final int durum => http.Response('', durum),
-      final Exception hata => throw hata,
       _ => http.Response('', 404),
     };
   });
@@ -88,21 +86,36 @@ void main() {
     expect(depo.onbellektekiAkis(), isNotNull);
   });
 
-  test('CDN eski kopya verirse eldeki yeni veri kalır', () async {
-    final yeniDepo = await _depo(_SahteSunucu({'ozet.json': ornekOzet()}));
-    await yeniDepo.ozetiGetir();
-    final onbellek = {
-      for (final k in (await SharedPreferences.getInstance()).getKeys())
-        k: (await SharedPreferences.getInstance()).getString(k)!,
-    };
+  test('önbellekte kopya varken yeni yayın onun yerini alır', () async {
+    const eski = '2026-12-21T21:30:00Z';
+    const yeni = '2026-12-22T03:31:05Z';
+    Map<String, Object> dosyalar(String an) => {
+          'ozet.json': ornekOzet(olusturma: an),
+          'il/istanbul.json': ornekIl(olusturma: an),
+          'bildirimler.json': ornekAkis(guncelleme: an),
+        };
+    final sunucu = _SahteSunucu(dosyalar(eski));
+    final depo = await _depo(sunucu);
+    Future<List<DateTime?>> getir() async => [
+          (await depo.ozetiGetir()).olusturma,
+          (await depo.iliGetir('ISTANBUL')).olusturma,
+          (await depo.akisiGetir()).guncelleme,
+        ];
+    List<DateTime?> eldeki() => [
+          depo.onbellektekiOzet()!.olusturma,
+          depo.onbellektekiIl('ISTANBUL')!.olusturma,
+          depo.onbellektekiAkis()!.guncelleme,
+        ];
+    expect(await getir(), List.filled(3, DateTime.parse(eski)));
 
-    final eskiKopya = _SahteSunucu(
-        {'ozet.json': ornekOzet(olusturma: '2026-12-21T21:30:00Z')});
-    final depo = await _depo(eskiKopya, onbellek: onbellek);
-    expect((await depo.ozetiGetir()).olusturma,
-        DateTime.utc(2026, 12, 22, 3, 31, 5));
-    expect(depo.onbellektekiOzet()!.olusturma,
-        DateTime.utc(2026, 12, 22, 3, 31, 5));
+    sunucu.dosyalar.addAll(dosyalar(yeni));
+    expect(await getir(), List.filled(3, DateTime.parse(yeni)));
+    expect(eldeki(), List.filled(3, DateTime.parse(yeni)));
+
+    // CDN'in başka bir ucu eski kopyayı verdi: üçünde de eldeki kalır.
+    sunucu.dosyalar.addAll(dosyalar(eski));
+    expect(await getir(), List.filled(3, DateTime.parse(yeni)));
+    expect(eldeki(), List.filled(3, DateTime.parse(yeni)));
   });
 
   group('hatalar', () {
@@ -111,7 +124,7 @@ void main() {
       await expectLater(
           depo.ozetiGetir(),
           throwsA(isA<YayinOkumaHatasi>()
-              .having((h) => h.yayinYok, 'yayinYok', isTrue)));
+              .having((h) => h.bulunamadi, 'bulunamadi', isTrue)));
     });
 
     test('5xx, ağ hatası ve zaman aşımı okuma hatasıdır; önbellek korunur',
@@ -128,6 +141,10 @@ void main() {
           MockClient(
               (_) => throw const HandshakeException('sertifika geçersiz'))
         ),
+        (
+          'yarıda kopma',
+          MockClient((_) => throw const SocketException('bağlantı koptu'))
+        ),
         ('zaman aşımı', MockClient((_) => Completer<http.Response>().future)),
       ]) {
         final depo = YayinDeposu(
@@ -138,27 +155,31 @@ void main() {
         await expectLater(
             depo.ozetiGetir(),
             throwsA(isA<YayinOkumaHatasi>()
-                .having((h) => h.yayinYok, 'yayinYok', isFalse)),
+                .having((h) => h.bulunamadi, 'bulunamadi', isFalse)),
             reason: ad);
         expect(depo.onbellektekiOzet(), isNotNull, reason: ad);
       }
     });
 
-    test('bozuk yanıt önbelleğe yazılmaz', () async {
+    test('bozuk yanıt önbelleğe yazılmaz, eldeki korunur', () async {
       for (final govde in [
         '<html>404</html>',
         jsonEncode([1]),
         jsonEncode({...ornekOzet(), 'surum': 2})
       ]) {
-        SharedPreferences.setMockInitialValues({});
+        await (await _depo(_SahteSunucu({'ozet.json': ornekOzet()})))
+            .ozetiGetir();
         final depo = YayinDeposu(
             istemci: MockClient(
                 (_) async => http.Response.bytes(utf8.encode(govde), 200)),
             tercihler: await SharedPreferences.getInstance(),
             kok: _kok);
-        await expectLater(depo.ozetiGetir(), throwsA(isA<YayinBicimHatasi>()),
+        await expectLater(
+            depo.ozetiGetir(),
+            throwsA(isA<YayinBicimHatasi>()
+                .having((h) => h.mesaj, 'mesaj', startsWith('ozet.json: '))),
             reason: govde);
-        expect(depo.onbellektekiOzet(), isNull, reason: govde);
+        expect(depo.onbellektekiOzet(), isNotNull, reason: govde);
       }
     });
 
