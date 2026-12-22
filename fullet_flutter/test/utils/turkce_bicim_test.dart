@@ -49,4 +49,43 @@ void main() {
     expect(turkceKarsilastir('Van', 'Vanlı'), lessThan(0));
     expect(turkceKarsilastir('Van', 'Van'), 0);
   });
+
+  test('binlik ayraçlı sayılar', () {
+    expect([0.0, 999.99, 1000.0, 1234567.5].map(tutarMetni),
+        ['0,00', '999,99', '1.000,00', '1.234.567,50']);
+    expect([7, 999, 84250, 1234567].map(tamsayiMetni),
+        ['7', '999', '84.250', '1.234.567']);
+  });
+
+  test('yazılan sayı: virgül ondalık, nokta binlik; klavyede virgül yoksa nokta',
+      () {
+    expect(sayiOku('45,5'), 45.5);
+    expect(sayiOku(' 45 '), 45);
+    expect(sayiOku('45.5'), 45.5);
+    expect(sayiOku('45.75'), 45.75);
+    expect(sayiOku('1.250'), 1250);
+    expect(sayiOku('1.250,75'), 1250.75);
+    expect(sayiOku('1250.755'), 1250.755);
+    for (final sayiDegil in [
+      '', ',', '.', '-5', '+5', 'NaN', 'Infinity', '1e3', '1,2,3', '1.2.3', //
+      '1,250.75', '45,', ',5', '4 5', '0x10',
+    ]) {
+      expect(sayiOku(sayiDegil), isNull, reason: '"$sayiDegil"');
+    }
+  });
+
+  test('takvim günü Türkiye saatiyle; ay ve gün Türkçe', () {
+    expect(turkiyeGunu(DateTime.utc(2026, 12, 31, 20, 59)),
+        DateTime.utc(2026, 12, 31));
+    expect(turkiyeGunu(DateTime.utc(2026, 12, 31, 21)), DateTime.utc(2027));
+    expect(ayMetni(DateTime.utc(2026, 8)), 'Ağustos 2026');
+    expect(uzunGunMetni(DateTime.utc(2026, 12, 3)), '3 Aralık 2026');
+    expect(gunMetni(DateTime.utc(2026, 12, 3)), '3 Ara');
+  });
+
+  test('yakıt adı geri çevrilir', () {
+    for (final yakit in ['Kursunsuz 95', 'Motorin', 'LPG']) {
+      expect(yakitKodu(yakitAdi(yakit)), yakit);
+    }
+  });
 }
