@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/kabuk/ana_kabuk.dart';
 import '../services/analytics_service.dart';
 import '../theme/ful_theme.dart';
-import 'modern_map_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -52,7 +52,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => ModernMapScreen(openGarageOnStart: openGarage),
+        builder: (_) => AnaKabuk(openGarageOnStart: openGarage),
       ),
     );
   }
@@ -64,7 +64,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => const ModernMapScreen(openGarageOnStart: true),
+        builder: (_) => AnaKabuk(openGarageOnStart: true),
       ),
     );
   }

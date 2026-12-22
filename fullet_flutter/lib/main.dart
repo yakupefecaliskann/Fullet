@@ -12,9 +12,9 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
+import 'features/kabuk/ana_kabuk.dart';
 import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
-import 'screens/modern_map_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/analytics_service.dart';
 import 'services/app_heartbeat_service.dart';
@@ -182,7 +182,7 @@ class _FulletAppState extends State<FulletApp> {
 Future<Widget> _getInitialScreen() async {
   final prefs = await SharedPreferences.getInstance();
   final onboardingDone = prefs.getBool('onboarding_done') ?? false;
-  if (onboardingDone) return const ModernMapScreen();
+  if (onboardingDone) return AnaKabuk();
   return const OnboardingScreen();
 }
 
