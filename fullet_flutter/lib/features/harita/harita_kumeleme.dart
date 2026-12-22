@@ -69,7 +69,9 @@ class IstasyonKumesi {
   double? minPriceFor(String fuelType) {
     double? best;
     for (final station in stations) {
-      // S2-2: cluster rozeti de aynı havuzdan okur.
+      // S2-2: işaretçinin gösterdiği fiyatın aynısı (`priceValueFor`). Küme
+      // rozeti yalnızca sayı gösterir; en düşük fiyat yalnızca kümelerin
+      // sıralamasında (_kumeOnceligi) kullanılır.
       final price = station.priceValueFor(fuelType);
       if (price == null) continue;
       if (best == null || price < best) best = price;

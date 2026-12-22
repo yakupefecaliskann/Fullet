@@ -2,9 +2,16 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 /// Haritanın konumu nereden aldığı. Durum şeridi ve "konumum" katmanı buna
-/// göre davranır: `fallback` yaklaşık konumdur ama haritada gösterilir;
-/// `serviceOff` ve `denied` Türkiye geneline düşer ve kullanıcıya söylenir.
+/// göre davranır. `fallback` iki şey olabilir: düşük doğruluklu ya da son
+/// bilinen konum, veya hiçbir kademe sonuç vermeyince Türkiye geneli
+/// ([konumuBul] kademe 4). İkisinde de şerit çıkmaz ve "konumum" katmanı
+/// açık kalır; Türkiye geneline düşüldüğü kullanıcıya söylenmez (1.0.x
+/// davranışı). `serviceOff` ve `denied` de Türkiye geneline düşer ama
+/// kullanıcıya söylenir.
 enum KonumDurumu { checking, precise, fallback, serviceOff, denied }
+
+/// Konum bulunamayınca ya da izin yokken kameranın baktığı Türkiye merkezi.
+const LatLng turkiyeMerkezi = LatLng(39.0, 35.0);
 
 /// Kademeli aramanın sonucu: kameranın gideceği yer, konumun durumu ve
 /// yakınlaştırma (konum ne kadar kabaysa harita o kadar uzaktan bakar).
@@ -41,11 +48,19 @@ Future<KonumDurumu?> konumIzniEngeli() async {
 
 /// Konumu dört kademede arar; izin alınmış olmalı. Hiçbir kademe sonuç
 /// vermezse Türkiye'nin geneline bakılır.
-Future<BulunanKonum> konumuBul() async {
+///
+/// [anlikKonum] ve [sonBilinenKonum] testte sahte GPS vermek için; verilmezse
+/// cihazın konumu sorulur.
+Future<BulunanKonum> konumuBul({
+  Future<Position> Function(LocationAccuracy dogruluk)? anlikKonum,
+  Future<Position?> Function()? sonBilinenKonum,
+}) async {
+  final anlik = anlikKonum ?? _cihazinAnlikKonumu;
+  final sonBilinen = sonBilinenKonum ?? Geolocator.getLastKnownPosition;
+
   // Kademe 1: Medium accuracy — hem GPS hem network kullanır, daha hızlı
   try {
-    final position = await Geolocator.getCurrentPosition(
-            desiredAccuracy: LocationAccuracy.medium)
+    final position = await anlik(LocationAccuracy.medium)
         .timeout(const Duration(seconds: 5));
     final location = turkiyeKonumu(position);
     if (location != null) {
@@ -55,9 +70,8 @@ Future<BulunanKonum> konumuBul() async {
 
   // Kademe 2: Low accuracy — son bilinen konum dahil
   try {
-    final position = await Geolocator.getCurrentPosition(
-            desiredAccuracy: LocationAccuracy.low)
-        .timeout(const Duration(seconds: 4));
+    final position =
+        await anlik(LocationAccuracy.low).timeout(const Duration(seconds: 4));
     final location = turkiyeKonumu(position);
     if (location != null) {
       return BulunanKonum(location, KonumDurumu.fallback, 12);
@@ -66,7 +80,7 @@ Future<BulunanKonum> konumuBul() async {
 
   // Kademe 3: Son bilinen konum
   try {
-    final lastKnown = await Geolocator.getLastKnownPosition();
+    final lastKnown = await sonBilinen();
     if (lastKnown != null) {
       final location = turkiyeKonumu(lastKnown);
       if (location != null) {
@@ -76,9 +90,11 @@ Future<BulunanKonum> konumuBul() async {
   } catch (_) {}
 
   // Kademe 4: Türkiye genel görünümü (pes etme, harita kullanılabilir olsun)
-  return const BulunanKonum(
-      LatLng(39.0, 35.0), KonumDurumu.fallback, 6.2); // Türkiye merkezi
+  return const BulunanKonum(turkiyeMerkezi, KonumDurumu.fallback, 6.2);
 }
+
+Future<Position> _cihazinAnlikKonumu(LocationAccuracy dogruluk) =>
+    Geolocator.getCurrentPosition(desiredAccuracy: dogruluk);
 
 /// Konum Türkiye sınırları dışındaysa `null`: uygulamanın verisi yalnızca
 /// Türkiye'de, yurt dışındaki bir konum boş bir harita açardı.

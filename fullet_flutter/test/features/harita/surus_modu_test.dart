@@ -18,37 +18,86 @@ Position _konum(double lat, double lng) => Position(
       speedAccuracy: 0,
     );
 
-/// Sahte GPS ve sahte harita ile kurulmuş denetleyici; ekrana giden her
+// İstanbul'da başlangıç noktası ve ona göre ölçülü uzaklıklar (enlemde
+// 0,001 derece yaklaşık 111 metre).
+const _baslangic = LatLng(41.0, 29.0);
+const _ikiKmKuzey = LatLng(41.018, 29.0); // ~2,0 km
+const _yarimKmKuzey = LatLng(41.0045, 29.0); // ~0,5 km
+
+/// Kamerayı kaydeden sahte harita. Denetleyici haritadan yalnızca
+/// `animateCamera` kullanıyor; başka bir çağrı testi düşürür.
+class _SahteHarita implements GoogleMapController {
+  final hareketler = <CameraUpdate>[];
+
+  @override
+  Future<void> animateCamera(CameraUpdate cameraUpdate,
+      {Duration? duration}) async {
+    hareketler.add(cameraUpdate);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Sahte GPS, saat ve harita ile kurulmuş denetleyici; ekrana giden her
 /// çağrıyı kaydeder.
 class _Duzenek {
-  _Duzenek({bool izinVar = true, Future<Position>? anlik}) {
+  _Duzenek({
+    Future<bool>? izin,
+    bool izinVar = true,
+    Future<Position> Function()? anlik,
+  }) {
     akis = StreamController<Position>(
       onListen: () => dinleniyor = true,
       onCancel: () => dinleniyor = false,
     );
     denetleyici = SurusModuDenetleyicisi(
-      konumIzniniSagla: () async => izinVar,
-      // Ekrandaki kuralın sadeleştirilmişi: 30. enlemin altı Türkiye değil.
-      turkiyeKonumu: (p) =>
-          p.latitude < 30 ? null : LatLng(p.latitude, p.longitude),
+      konumIzniniSagla: () => izin ?? Future.value(izinVar),
       konumDegisti: konumlar.add,
       bolgeyiCek: (center,
           {required maxDistMeters, required maxResults}) async {
         cekimler.add((center, maxDistMeters, maxResults));
       },
-      haritaDenetleyicisi: () => null,
-      yakinlastirma: () => 12,
-      anlikKonum: () => anlik ?? Future.value(_konum(41.0, 29.0)),
+      haritaDenetleyicisi: () => harita,
+      yakinlastirma: () => yakinlik,
+      anlikKonum: () {
+        anlikSorgu++;
+        return anlik?.call() ??
+            Future.value(_konum(_baslangic.latitude, _baslangic.longitude));
+      },
       konumAkisi: (_) => akis.stream,
-    );
+      saat: () => simdi,
+    )..addListener(() => bildirimler.add((
+          denetleyici.acik,
+          denetleyici.basliyor,
+          denetleyici.hata,
+        )));
   }
 
   late final StreamController<Position> akis;
   late final SurusModuDenetleyicisi denetleyici;
+  final harita = _SahteHarita();
   bool dinleniyor = false;
+  int anlikSorgu = 0;
+  double yakinlik = 12;
+  DateTime simdi = DateTime(2026, 12, 22, 9);
   final konumlar = <LatLng>[];
   final cekimler = <(LatLng, double, int)>[];
+
+  /// Her bildirimde dinleyicinin gördüğü (acik, basliyor, hata).
+  final bildirimler = <(bool, bool, String?)>[];
+
+  Future<void> konumGelsin(LatLng konum) async {
+    akis.add(_konum(konum.latitude, konum.longitude));
+    await pumpEventQueue();
+  }
 }
+
+/// `animateCamera`'ya giden hareketin karşılaştırılabilir hâli.
+Object? _kameraHedefi(LatLng hedef, double yakinlik) =>
+    CameraUpdate.newCameraPosition(
+            CameraPosition(target: hedef, zoom: yakinlik))
+        .toJson();
 
 void main() {
   test('başlayınca konumu uygular, 30 km bölge çeker ve akışı dinler',
@@ -59,8 +108,8 @@ void main() {
     expect(d.denetleyici.acik, isTrue);
     expect(d.denetleyici.basliyor, isFalse);
     expect(d.denetleyici.hata, isNull);
-    expect(d.konumlar, [const LatLng(41.0, 29.0)]);
-    expect(d.cekimler, [(const LatLng(41.0, 29.0), 30000.0, 300)]);
+    expect(d.konumlar, [_baslangic]);
+    expect(d.cekimler, [(_baslangic, 30000.0, 300)]);
     expect(d.dinleniyor, isTrue);
     d.denetleyici.dispose();
   });
@@ -77,24 +126,12 @@ void main() {
   test('durdur aboneliği kapatır ve durumu sıfırlar', () async {
     final d = _Duzenek();
     await d.denetleyici.baslat();
-    var bildirim = 0;
-    d.denetleyici.addListener(() => bildirim++);
+    d.bildirimler.clear();
 
     d.denetleyici.durdur();
     expect(d.dinleniyor, isFalse);
     expect(d.denetleyici.acik, isFalse);
-    expect(bildirim, 1);
-    d.denetleyici.dispose();
-  });
-
-  test('izin yoksa açılmaz ve nedenini söyler', () async {
-    final d = _Duzenek(izinVar: false);
-    await d.denetleyici.baslat();
-
-    expect(d.denetleyici.acik, isFalse);
-    expect(d.denetleyici.basliyor, isFalse);
-    expect(d.denetleyici.hata, 'Konum izni olmadan sürüş takibi açılamaz.');
-    expect(d.dinleniyor, isFalse);
+    expect(d.bildirimler, [(false, false, null)]);
     d.denetleyici.dispose();
   });
 
@@ -103,28 +140,160 @@ void main() {
     final d = _Duzenek();
     await d.denetleyici.baslat();
 
-    d.akis.add(_konum(41.05, 29.05));
-    d.akis.add(_konum(10.0, 10.0));
-    await pumpEventQueue();
+    await d.konumGelsin(const LatLng(41.05, 29.05));
+    await d.konumGelsin(const LatLng(10.0, 10.0));
 
-    expect(d.konumlar, [const LatLng(41.0, 29.0), const LatLng(41.05, 29.05)]);
-    // 45 saniye dolmadan bölge yeniden çekilmez.
+    expect(d.konumlar, [_baslangic, const LatLng(41.05, 29.05)]);
+    // Saat ilerlemedi: 45 saniye dolmadan bölge yeniden çekilmez.
     expect(d.cekimler, hasLength(1));
     d.denetleyici.dispose();
   });
 
-  test('ekran kapandıktan sonra dönen konum ekrana dokunmaz', () async {
-    final anlik = Completer<Position>();
-    final d = _Duzenek(anlik: anlik.future);
-    final baslama = d.denetleyici.baslat();
-    await pumpEventQueue();
+  group('dinleyicinin gördüğü durum', () {
+    test('başlarken "başlıyor", başlayınca "açık"', () async {
+      final d = _Duzenek();
+      await d.denetleyici.baslat();
 
+      expect(d.bildirimler, [(false, true, null), (true, false, null)]);
+      d.denetleyici.dispose();
+    });
+
+    test('izin yoksa açılmaz ve nedenini söyler', () async {
+      final d = _Duzenek(izinVar: false);
+      await d.denetleyici.baslat();
+
+      expect(d.bildirimler, [
+        (false, true, null),
+        (false, false, 'Konum izni olmadan sürüş takibi açılamaz.'),
+      ]);
+      expect(d.dinleniyor, isFalse);
+      d.denetleyici.dispose();
+    });
+
+    test('anlık konum alınamazsa başlatma hatası', () async {
+      final d = _Duzenek(anlik: () => Future.error(Exception('GPS yok')));
+      await d.denetleyici.baslat();
+
+      expect(d.bildirimler, [
+        (false, true, null),
+        (false, false, 'Canlı konum başlatılamadı.'),
+      ]);
+      expect(d.dinleniyor, isFalse);
+      d.denetleyici.dispose();
+    });
+
+    test('anlık konum Türkiye dışındaysa açılmaz', () async {
+      final d = _Duzenek(anlik: () => Future.value(_konum(48.85, 2.35)));
+      await d.denetleyici.baslat();
+
+      expect(d.bildirimler.last,
+          (false, false, 'Geçerli Türkiye konumu alınamadı.'));
+      expect(d.konumlar, isEmpty);
+      d.denetleyici.dispose();
+    });
+
+    test('akış hata verince hata görünür, sonraki konum onu siler', () async {
+      final d = _Duzenek();
+      await d.denetleyici.baslat();
+
+      d.akis.addError(Exception('GPS kesildi'));
+      await pumpEventQueue();
+      expect(d.bildirimler.last,
+          (true, false, 'Canlı konum geçici olarak alınamıyor.'));
+
+      await d.konumGelsin(_yarimKmKuzey);
+      expect(d.bildirimler.last, (true, false, null));
+      d.denetleyici.dispose();
+    });
+  });
+
+  group('bölge yenileme', () {
+    test('1,2 km yol alınıp 45 saniye geçince yeniden çeker', () async {
+      final d = _Duzenek();
+      await d.denetleyici.baslat();
+
+      d.simdi = d.simdi.add(const Duration(seconds: 46));
+      await d.konumGelsin(_ikiKmKuzey);
+      expect(d.cekimler.last, (_ikiKmKuzey, 30000.0, 300));
+      expect(d.cekimler, hasLength(2));
+
+      // Ölçü artık son çekimin yerinden ve saatinden alınır.
+      d.simdi = d.simdi.add(const Duration(seconds: 46));
+      await d.konumGelsin(const LatLng(41.0225, 29.0)); // ~0,5 km öte
+      expect(d.cekimler, hasLength(2));
+      d.denetleyici.dispose();
+    });
+
+    test('süre dolsa da 1,2 km yol alınmadan çekmez', () async {
+      final d = _Duzenek();
+      await d.denetleyici.baslat();
+
+      d.simdi = d.simdi.add(const Duration(minutes: 5));
+      await d.konumGelsin(_yarimKmKuzey);
+      expect(d.konumlar.last, _yarimKmKuzey);
+      expect(d.cekimler, hasLength(1));
+      d.denetleyici.dispose();
+    });
+
+    test('yol alınsa da 45 saniye dolmadan çekmez', () async {
+      final d = _Duzenek();
+      await d.denetleyici.baslat();
+
+      d.simdi = d.simdi.add(const Duration(seconds: 44));
+      await d.konumGelsin(_ikiKmKuzey);
+      expect(d.konumlar.last, _ikiKmKuzey);
+      expect(d.cekimler, hasLength(1));
+      d.denetleyici.dispose();
+    });
+  });
+
+  test('kamera her konumda kullanıcıya gider, en az 14 yakınlıkla', () async {
+    final d = _Duzenek();
+    await d.denetleyici.baslat();
+    expect(d.harita.hareketler.map((h) => h.toJson()),
+        [_kameraHedefi(_baslangic, 14)]);
+
+    d.yakinlik = 16;
+    await d.konumGelsin(_yarimKmKuzey);
+    expect(d.harita.hareketler, hasLength(2));
+    expect(d.harita.hareketler.last.toJson(), _kameraHedefi(_yarimKmKuzey, 16));
+
+    // Türkiye dışı konumda kamera kıpırdamaz.
+    await d.konumGelsin(const LatLng(10.0, 10.0));
+    expect(d.harita.hareketler, hasLength(2));
     d.denetleyici.dispose();
-    anlik.complete(_konum(41.0, 29.0));
-    await baslama;
+  });
 
-    expect(d.konumlar, isEmpty);
-    expect(d.cekimler, isEmpty);
-    expect(d.dinleniyor, isFalse);
+  group('ekran kapandıktan sonra', () {
+    test('izin yanıtı gelirse konum istenmez', () async {
+      final izin = Completer<bool>();
+      final d = _Duzenek(izin: izin.future);
+      final baslama = d.denetleyici.baslat();
+      await pumpEventQueue();
+
+      d.denetleyici.dispose();
+      izin.complete(true);
+      await baslama;
+
+      expect(d.anlikSorgu, 0);
+      expect(d.denetleyici.acik, isFalse);
+      expect(d.dinleniyor, isFalse);
+    });
+
+    test('dönen konum ekrana dokunmaz', () async {
+      final anlik = Completer<Position>();
+      final d = _Duzenek(anlik: () => anlik.future);
+      final baslama = d.denetleyici.baslat();
+      await pumpEventQueue();
+
+      d.denetleyici.dispose();
+      anlik.complete(_konum(_baslangic.latitude, _baslangic.longitude));
+      await baslama;
+
+      expect(d.denetleyici.acik, isFalse);
+      expect(d.konumlar, isEmpty);
+      expect(d.cekimler, isEmpty);
+      expect(d.dinleniyor, isFalse);
+    });
   });
 }

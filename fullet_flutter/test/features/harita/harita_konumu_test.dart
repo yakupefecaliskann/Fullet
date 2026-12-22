@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/harita_konumu.dart';
 import 'package:geolocator/geolocator.dart';
@@ -16,6 +18,51 @@ Position _konum(double lat, double lng) => Position(
       speedAccuracy: 0,
     );
 
+const _ankara = LatLng(39.93, 32.85);
+const _izmir = LatLng(38.42, 27.14);
+const _trabzon = LatLng(41.0, 39.72);
+final _paris = _konum(48.85, 2.35);
+
+Position _yer(LatLng y) => _konum(y.latitude, y.longitude);
+
+/// Kademelere ayrı yanıt veren sahte GPS; hangi doğrulukla sorulduğunu
+/// kaydeder. Yanıtı verilmeyen doğruluk hata döner.
+class _SahteGps {
+  _SahteGps({this.orta, this.dusuk, this.sonBilinen});
+
+  final Future<Position> Function()? orta;
+  final Future<Position> Function()? dusuk;
+  final Future<Position?> Function()? sonBilinen;
+  final sorulan = <Object>[];
+
+  Future<BulunanKonum> bul() => konumuBul(
+        anlikKonum: (dogruluk) {
+          sorulan.add(dogruluk);
+          final yanit = switch (dogruluk) {
+            LocationAccuracy.medium => orta,
+            LocationAccuracy.low => dusuk,
+            _ => null,
+          };
+          return yanit?.call() ?? Future.error(Exception('konum yok'));
+        },
+        sonBilinenKonum: () {
+          sorulan.add('son bilinen');
+          return sonBilinen?.call() ?? Future.value(null);
+        },
+      );
+}
+
+void _bulunanOlmali(
+  BulunanKonum bulunan,
+  LatLng yer,
+  KonumDurumu durum,
+  double yakinlik,
+) {
+  expect(bulunan.location, yer);
+  expect(bulunan.state, durum);
+  expect(bulunan.zoom, yakinlik);
+}
+
 void main() {
   test('Türkiye kutusundaki konum doğruluğu kötü olsa da kabul edilir', () {
     expect(turkiyeKonumu(_konum(39.93, 32.85)), const LatLng(39.93, 32.85));
@@ -28,5 +75,72 @@ void main() {
     expect(turkiyeKonumu(_konum(42.51, 32.0)), isNull);
     expect(turkiyeKonumu(_konum(39.0, 25.49)), isNull);
     expect(turkiyeKonumu(_konum(39.0, 45.01)), isNull);
+  });
+
+  group('konumuBul kademeleri', () {
+    test('1: orta doğruluk yanıt verirse kesin konum, yakınlık 13', () async {
+      final gps = _SahteGps(orta: () async => _yer(_ankara));
+
+      _bulunanOlmali(await gps.bul(), _ankara, KonumDurumu.precise, 13);
+      expect(gps.sorulan, [LocationAccuracy.medium]);
+    });
+
+    test('2: orta doğruluk alınamazsa düşük doğruluk, yaklaşık ve 12',
+        () async {
+      final gps = _SahteGps(dusuk: () async => _yer(_izmir));
+
+      _bulunanOlmali(await gps.bul(), _izmir, KonumDurumu.fallback, 12);
+      expect(gps.sorulan, [LocationAccuracy.medium, LocationAccuracy.low]);
+    });
+
+    test('3: anlık konum yoksa son bilinen konum, yaklaşık ve 12', () async {
+      final gps = _SahteGps(sonBilinen: () async => _yer(_trabzon));
+
+      _bulunanOlmali(await gps.bul(), _trabzon, KonumDurumu.fallback, 12);
+      expect(gps.sorulan,
+          [LocationAccuracy.medium, LocationAccuracy.low, 'son bilinen']);
+    });
+
+    test('4: hiçbiri yoksa Türkiye geneli, yaklaşık ve 6,2', () async {
+      final gps = _SahteGps(sonBilinen: () => Future.error(Exception('yok')));
+
+      _bulunanOlmali(
+          await gps.bul(), turkiyeMerkezi, KonumDurumu.fallback, 6.2);
+      expect(turkiyeMerkezi, const LatLng(39.0, 35.0));
+    });
+
+    test('Türkiye dışı yanıt kademeyi geçersiz kılar, sonrakine inilir',
+        () async {
+      final gps = _SahteGps(
+        orta: () async => _paris,
+        dusuk: () async => _paris,
+        sonBilinen: () async => _paris,
+      );
+
+      _bulunanOlmali(
+          await gps.bul(), turkiyeMerkezi, KonumDurumu.fallback, 6.2);
+      expect(gps.sorulan, hasLength(3));
+    });
+
+    testWidgets('yanıt vermeyen kademe 5 ve 4 saniyede bırakılır',
+        (tester) async {
+      final gps = _SahteGps(
+        orta: () => Completer<Position>().future,
+        dusuk: () => Completer<Position>().future,
+        sonBilinen: () async => _yer(_trabzon),
+      );
+      BulunanKonum? bulunan;
+      unawaited(gps.bul().then((b) => bulunan = b));
+
+      await tester.pump(const Duration(milliseconds: 4999));
+      expect(gps.sorulan, [LocationAccuracy.medium]);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(gps.sorulan, [LocationAccuracy.medium, LocationAccuracy.low]);
+
+      await tester.pump(const Duration(milliseconds: 3999));
+      expect(bulunan, isNull);
+      await tester.pump(const Duration(milliseconds: 1));
+      _bulunanOlmali(bulunan!, _trabzon, KonumDurumu.fallback, 12);
+    });
   });
 }

@@ -5,8 +5,9 @@ import '../../utils/brand_utils.dart';
 import 'harita_konumu.dart';
 
 /// Durum şeridinin metni; öncelik veri hatası, sürüş hatası, sonra konum.
-/// Gösterilecek bir şey yoksa `null`. Yaklaşık konum (`fallback`) sessiz
-/// geçer: harita yine kullanıcının çevresini gösteriyor.
+/// Gösterilecek bir şey yoksa `null`. `fallback` sessiz geçer; konum hiç
+/// bulunamayıp harita Türkiye geneline düştüğünde de `fallback` döner ve
+/// şerit çıkmaz (1.0.x davranışı).
 String? haritaDurumMesaji({
   required String? stationLoadError,
   required String? drivingError,

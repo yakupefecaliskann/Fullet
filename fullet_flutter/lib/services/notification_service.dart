@@ -24,7 +24,7 @@ class NotificationService {
     // `initializeTimeZones()` yerel konumu UTC'ye KURAR (timezone 0.9.4,
     // env.dart: `_local = _UTC`). 1.0.5'e kadar bu satır yoktu ve "sabah
     // 09:30" hatırlatıcısı Türkiye'de 12:30'da çalıyordu. Uygulama yalnızca
-    // Türkiye konumlarını kabul ettiği (`_locationFromPosition`) ve Türkiye
+    // Türkiye konumlarını kabul ettiği (`turkiyeKonumu`) ve Türkiye
     // sabit UTC+3 olduğu için cihaz saat dilimini okumaya gerek yok.
     tz.setLocalLocation(tz.getLocation(appTimeZone));
 

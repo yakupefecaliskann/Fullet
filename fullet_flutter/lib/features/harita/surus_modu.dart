@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/station.dart';
 import '../../services/analytics_service.dart';
 import '../../utils/distance_calculator.dart';
+import 'harita_konumu.dart';
 
 /// Sürüş takibi: açıkken canlı konumu dinler, haritayı kullanıcının üstünde
 /// tutar ve yol aldıkça çevredeki istasyonları yeniden çeker. Hassas konum
@@ -21,25 +22,24 @@ import '../../utils/distance_calculator.dart';
 class SurusModuDenetleyicisi extends ChangeNotifier {
   SurusModuDenetleyicisi({
     required this.konumIzniniSagla,
-    required this.turkiyeKonumu,
     required this.konumDegisti,
     required this.bolgeyiCek,
     required this.haritaDenetleyicisi,
     required this.yakinlastirma,
     Future<Position> Function()? anlikKonum,
     Stream<Position> Function(LocationSettings ayar)? konumAkisi,
+    DateTime Function()? saat,
   })  : _anlikKonum = anlikKonum ?? _cihazinAnlikKonumu,
-        _konumAkisi = konumAkisi ?? _cihazinKonumAkisi;
+        _konumAkisi = konumAkisi ?? _cihazinKonumAkisi,
+        _saat = saat ?? DateTime.now;
 
-  static const double _drivingFetchRadiusMeters = 30000;
-  static const double _drivingFetchMoveMeters = 1200;
-  static const Duration _drivingFetchInterval = Duration(seconds: 45);
+  static const double _cekimYaricapiMetre = 30000;
+  static const int _cekimEnFazlaIstasyon = 300;
+  static const double _yenilemeMesafesiMetre = 1200;
+  static const Duration _yenilemeAraligi = Duration(seconds: 45);
 
   /// Konum servisini ve iznini denetler, gerekirse izin ister.
   final Future<bool> Function() konumIzniniSagla;
-
-  /// Türkiye dışındaki konum için `null` döner; o konum yok sayılır.
-  final LatLng? Function(Position position) turkiyeKonumu;
 
   /// Geçerli her yeni konumda çağrılır: ekran konumu ve hesapları günceller.
   final ValueChanged<LatLng> konumDegisti;
@@ -54,9 +54,11 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   final GoogleMapController? Function() haritaDenetleyicisi;
   final double Function() yakinlastirma;
 
-  // Testte gerçek GPS yerine sahte konum verilebilsin diye enjekte ediliyor.
+  // Testte gerçek GPS ve saat yerine sahteleri verilebilsin diye enjekte
+  // ediliyor.
   final Future<Position> Function() _anlikKonum;
   final Stream<Position> Function(LocationSettings ayar) _konumAkisi;
+  final DateTime Function() _saat;
 
   static Future<Position> _cihazinAnlikKonumu() =>
       Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
@@ -64,25 +66,25 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   static Stream<Position> _cihazinKonumAkisi(LocationSettings ayar) =>
       Geolocator.getPositionStream(locationSettings: ayar);
 
-  StreamSubscription<Position>? _drivingPositionSubscription;
-  bool _drivingModeEnabled = false;
-  bool _isStartingDrivingMode = false;
-  String? _drivingError;
-  LatLng? _lastDrivingFetchLocation;
-  DateTime? _lastDrivingFetchAt;
+  StreamSubscription<Position>? _konumAboneligi;
+  bool _acik = false;
+  bool _basliyor = false;
+  String? _hata;
+  LatLng? _sonCekimKonumu;
+  DateTime? _sonCekimZamani;
 
   // Ekran kapandıktan sonra dönen bir `await` artık ekrana dokunmamalı;
   // eski koddaki `mounted` denetiminin karşılığı.
   bool _kapandi = false;
 
-  bool get acik => _drivingModeEnabled;
-  bool get basliyor => _isStartingDrivingMode;
+  bool get acik => _acik;
+  bool get basliyor => _basliyor;
 
   /// Kullanıcıya gösterilecek sürüş hatası; yoksa `null`.
-  String? get hata => _drivingError;
+  String? get hata => _hata;
 
   Future<void> acKapat() async {
-    if (_drivingModeEnabled) {
+    if (_acik) {
       durdur();
       return;
     }
@@ -90,132 +92,132 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   }
 
   Future<void> baslat() async {
-    if (_isStartingDrivingMode) return;
-    _isStartingDrivingMode = true;
-    _drivingError = null;
+    if (_basliyor) return;
+    _basliyor = true;
+    _hata = null;
     notifyListeners();
 
-    final permissionGranted = await konumIzniniSagla();
+    final izinVar = await konumIzniniSagla();
     if (_kapandi) return;
-    if (!permissionGranted) {
-      _isStartingDrivingMode = false;
-      _drivingError = 'Konum izni olmadan sürüş takibi açılamaz.';
+    if (!izinVar) {
+      _basliyor = false;
+      _hata = 'Konum izni olmadan sürüş takibi açılamaz.';
       notifyListeners();
       return;
     }
 
     try {
-      final position = await _anlikKonum().timeout(const Duration(seconds: 6));
-      final location = turkiyeKonumu(position);
+      final gelen = await _anlikKonum().timeout(const Duration(seconds: 6));
+      final konum = turkiyeKonumu(gelen);
       if (_kapandi) return;
-      if (location == null) {
-        _isStartingDrivingMode = false;
-        _drivingError = 'Geçerli Türkiye konumu alınamadı.';
+      if (konum == null) {
+        _basliyor = false;
+        _hata = 'Geçerli Türkiye konumu alınamadı.';
         notifyListeners();
         return;
       }
 
-      _drivingModeEnabled = true;
-      _isStartingDrivingMode = false;
-      _lastDrivingFetchLocation = location;
-      _lastDrivingFetchAt = DateTime.now();
+      _acik = true;
+      _basliyor = false;
+      _sonCekimKonumu = konum;
+      _sonCekimZamani = _saat();
       notifyListeners();
-      konumDegisti(location);
+      konumDegisti(konum);
       unawaited(bolgeyiCek(
-        location,
-        maxDistMeters: _drivingFetchRadiusMeters,
-        maxResults: 300,
+        konum,
+        maxDistMeters: _cekimYaricapiMetre,
+        maxResults: _cekimEnFazlaIstasyon,
       ));
-      _followDrivingCamera(location);
-      _listenToDrivingPosition();
+      _kamerayiTasi(konum);
+      _konumuDinle();
     } catch (e) {
       if (_kapandi) return;
-      _isStartingDrivingMode = false;
-      _drivingError = 'Canlı konum başlatılamadı.';
+      _basliyor = false;
+      _hata = 'Canlı konum başlatılamadı.';
       notifyListeners();
     }
   }
 
-  void _listenToDrivingPosition() {
-    _drivingPositionSubscription?.cancel();
-    const locationSettings = LocationSettings(
+  void _konumuDinle() {
+    _konumAboneligi?.cancel();
+    const ayar = LocationSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: 100,
     );
-    _drivingPositionSubscription = _konumAkisi(locationSettings).listen(
-      _handleDrivingPosition,
+    _konumAboneligi = _konumAkisi(ayar).listen(
+      _konumGeldi,
       onError: (_) {
         if (_kapandi) return;
-        _drivingError = 'Canlı konum geçici olarak alınamıyor.';
+        _hata = 'Canlı konum geçici olarak alınamıyor.';
         notifyListeners();
       },
     );
   }
 
-  void _handleDrivingPosition(Position position) {
-    final location = turkiyeKonumu(position);
-    if (location == null || _kapandi) return;
-    _drivingError = null;
+  void _konumGeldi(Position gelen) {
+    final konum = turkiyeKonumu(gelen);
+    if (konum == null || _kapandi) return;
+    _hata = null;
     notifyListeners();
-    konumDegisti(location);
-    _followDrivingCamera(location);
-    _refreshDrivingRegionIfNeeded(location);
+    konumDegisti(konum);
+    _kamerayiTasi(konum);
+    _bolgeyiGerekirseYenile(konum);
   }
 
-  void _followDrivingCamera(LatLng location) {
-    final currentZoom = yakinlastirma();
-    final zoom = currentZoom < 14 ? 14.0 : currentZoom;
+  void _kamerayiTasi(LatLng konum) {
+    final simdikiYakinlik = yakinlastirma();
+    final yakinlik = simdikiYakinlik < 14 ? 14.0 : simdikiYakinlik;
     haritaDenetleyicisi()?.animateCamera(
       CameraUpdate.newCameraPosition(
-        CameraPosition(target: location, zoom: zoom),
+        CameraPosition(target: konum, zoom: yakinlik),
       ),
     );
   }
 
   /// Her konumda değil, en az 1,2 km yol alınıp 45 saniye geçince çeker;
   /// yoksa sürüş sırasında sunucuya her 100 metrede bir gidilirdi.
-  void _refreshDrivingRegionIfNeeded(LatLng location) {
-    final lastLocation = _lastDrivingFetchLocation;
-    final lastFetchAt = _lastDrivingFetchAt;
-    final now = DateTime.now();
-    if (lastLocation != null && lastFetchAt != null) {
-      final movedKm = getDistanceKm(
-        lastLocation.latitude,
-        lastLocation.longitude,
-        location.latitude,
-        location.longitude,
+  void _bolgeyiGerekirseYenile(LatLng konum) {
+    final sonKonum = _sonCekimKonumu;
+    final sonZaman = _sonCekimZamani;
+    final simdi = _saat();
+    if (sonKonum != null && sonZaman != null) {
+      final yolKm = getDistanceKm(
+        sonKonum.latitude,
+        sonKonum.longitude,
+        konum.latitude,
+        konum.longitude,
       );
-      final movedMeters = (movedKm ?? 0) * 1000;
-      final tooSoon = now.difference(lastFetchAt) < _drivingFetchInterval;
-      if (movedMeters < _drivingFetchMoveMeters || tooSoon) return;
+      final yolMetre = (yolKm ?? 0) * 1000;
+      final erken = simdi.difference(sonZaman) < _yenilemeAraligi;
+      if (yolMetre < _yenilemeMesafesiMetre || erken) return;
     }
 
-    _lastDrivingFetchLocation = location;
-    _lastDrivingFetchAt = now;
+    _sonCekimKonumu = konum;
+    _sonCekimZamani = simdi;
     unawaited(bolgeyiCek(
-      location,
-      maxDistMeters: _drivingFetchRadiusMeters,
-      maxResults: 300,
+      konum,
+      maxDistMeters: _cekimYaricapiMetre,
+      maxResults: _cekimEnFazlaIstasyon,
     ));
   }
 
   void durdur() {
-    _drivingPositionSubscription?.cancel();
-    _drivingPositionSubscription = null;
+    _konumAboneligi?.cancel();
+    _konumAboneligi = null;
     if (_kapandi) return;
-    _drivingModeEnabled = false;
-    _isStartingDrivingMode = false;
-    _drivingError = null;
-    _lastDrivingFetchLocation = null;
-    _lastDrivingFetchAt = null;
+    _acik = false;
+    _basliyor = false;
+    _hata = null;
+    _sonCekimKonumu = null;
+    _sonCekimZamani = null;
     notifyListeners();
   }
 
   @override
   void dispose() {
     _kapandi = true;
-    _drivingPositionSubscription?.cancel();
-    _drivingPositionSubscription = null;
+    _konumAboneligi?.cancel();
+    _konumAboneligi = null;
     super.dispose();
   }
 }

@@ -12,6 +12,7 @@ import '../features/harita/harita_istasyonlari.dart';
 import '../features/harita/harita_konumu.dart';
 import '../features/harita/harita_kumeleme.dart';
 import '../features/harita/istasyon_arama.dart';
+import '../features/harita/istasyon_paneli_yeri.dart';
 import '../features/harita/surus_modu.dart';
 import '../models/news_item.dart';
 import '../models/station.dart';
@@ -125,7 +126,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     });
     _surusModu = SurusModuDenetleyicisi(
       konumIzniniSagla: _ensureLocationPermission,
-      turkiyeKonumu: turkiyeKonumu,
       konumDegisti: _surusKonumuGeldi,
       bolgeyiCek: _fetchStationsForRegion,
       haritaDenetleyicisi: () => _mapController,
@@ -257,7 +257,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     setState(() {
       _locationState = state;
       if (state == KonumDurumu.denied || state == KonumDurumu.serviceOff) {
-        _currentLocation = const LatLng(39.0, 35.0);
+        _currentLocation = turkiyeMerkezi;
       }
     });
   }
@@ -894,10 +894,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
 
           // Alt Panel (Bottom Sheet) — İstasyon Detayları
           if (_visibleStation != null)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
+            IstasyonPaneliYeri(
               child: StationBottomSheet(
                 visibleStation: _visibleStation,
                 location: _currentLocation,

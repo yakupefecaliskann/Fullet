@@ -6,7 +6,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 /// L1: Bu sınıf eskiden `google_maps_cluster_manager_2` paketinin `ClusterItem`
 /// mixin'ini kullanıyordu. Paketin `ClusterManager` sınıfı kod tabanında hiç
-/// kullanılmıyor — kümeleme elle yazılmış (`_clustersForZoom`). Mixin yalnızca
+/// kullanılmıyor — kümeleme elle yazılmış (`istasyonKumeleri`). Mixin yalnızca
 /// aşağıdaki `location` getter'ı için duruyordu; getter zaten burada tanımlı
 /// olduğu için mixin ve paket kaldırıldı.
 class Station {

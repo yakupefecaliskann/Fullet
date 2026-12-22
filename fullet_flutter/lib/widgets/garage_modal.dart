@@ -733,7 +733,7 @@ class _FuelSelector extends StatelessWidget {
       ('Motorin', Icons.water_drop_rounded, FulColors.info),
       ('LPG', Icons.compress_rounded, FulColors.nearest),
       // Elektrik kasıtlı olarak yok: şarj fiyatı toplanmıyor (bkz.
-      // modern_map_screen _buildFuelChipBar).
+      // YakitSecimCubugu, harita_filtreleri.dart).
     ];
 
     return Row(
