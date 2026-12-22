@@ -52,6 +52,24 @@ class _SahteGps {
       );
 }
 
+/// Hiç konum vermeyen cihaz; isteklerin Google servisini atlayıp atlamadığını
+/// kaydeder.
+class _KonumServisi extends GeolocatorPlatform {
+  final googlesiz = <bool>[];
+
+  @override
+  Future<Position> getCurrentPosition(
+      {LocationSettings? locationSettings, String? requestId}) {
+    googlesiz.add((locationSettings! as AndroidSettings).forceLocationManager);
+    return Future.error(const LocationServiceDisabledException());
+  }
+
+  @override
+  Future<Position?> getLastKnownPosition(
+          {bool forceLocationManager = false}) async =>
+      null;
+}
+
 void _bulunanOlmali(
   BulunanKonum? bulunan,
   LatLng yer,
@@ -106,16 +124,14 @@ void main() {
       expect(gps.sorulan, [LocationAccuracy.medium, LocationAccuracy.low]);
     });
 
-    test('konum açılmak istenmezse yeniden sorulmaz, son bilinene inilir',
-        () async {
-      final gps = _SahteGps(
-        orta: () => Future.error(const LocationServiceDisabledException()),
-        dusuk: () async => _yer(_izmir),
-        sonBilinen: () async => _yer(_trabzon),
-      );
+    test('ikinci kademe Google servisini atlar: pencere yinelenmez', () async {
+      final servis = _KonumServisi();
+      final asil = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = servis;
+      addTearDown(() => GeolocatorPlatform.instance = asil);
 
-      _bulunanOlmali(await gps.bul(), _trabzon, KonumDurumu.fallback, 12);
-      expect(gps.sorulan, [LocationAccuracy.medium, 'son bilinen']);
+      expect(await konumuBul(), isNull);
+      expect(servis.googlesiz, [false, true]);
     });
 
     test('3: anlık konum yoksa son bilinen konum, yaklaşık ve 12', () async {

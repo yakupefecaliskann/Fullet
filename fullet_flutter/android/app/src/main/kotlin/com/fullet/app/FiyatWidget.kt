@@ -6,61 +6,24 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.Instant
 import java.util.Locale
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
-import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
  * Ana ekran widget'ı: uygulamada seçili il ve yakıtın fiyatı, son değişimi ve
- * doğrulama zamanı. Uygulama kapalıyken de yayından kendisi yenilenir
- * (res/xml/fiyat_widget.xml, üç saatte bir).
+ * doğrulama zamanı. Uygulama kapalıyken de üç saatte bir yayından yenilenir
+ * (res/xml/fiyat_widget.xml, WidgetYenileme).
  */
 class FiyatWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ciz(context)
-        val il = Tercihler(context).il ?: return
-        val bekleyen = goAsync()
-        val indirme = FutureTask { indir(il) }
-        thread { indirme.run() }
-        thread {
-            // Hatada eldeki kopya ekranda kalır; doğrulama zamanı eskiliğini söyler.
-            try {
-                if (Tercihler(context).yayiniYaz(il, indirme.get(SURE_SN, TimeUnit.SECONDS))) ciz(context)
-            } catch (hata: ExecutionException) {
-                Log.i(ETIKET, "Widget yenilenemedi: $hata")
-            } catch (hata: TimeoutException) {
-                Log.i(ETIKET, "Widget yenilenemedi: $hata")
-            } finally {
-                bekleyen.finish()
-            }
-        }
+        WidgetYenileme.planla(context)
     }
 
     companion object {
-        private const val ETIKET = "FulletWidget"
-
-        // lib/data/yayin/yayin_deposu.dart `varsayilanKok` ile aynı.
-        private const val KOK = "https://yakupefecaliskann.github.io/Fullet/veri/v1/"
-
-        /**
-         * Yayının alıcısı 10 saniyede kapanmalı (BroadcastReceiver sınırı).
-         * Bağlantının kendi zaman aşımı yetmez: ad çözümünü kapsamaz ve her
-         * IP adresi için yeniden işler.
-         */
-        private const val SURE_SN = 8L
-        private const val ZAMAN_ASIMI_MS = 4000
-
         /** Bütün widget'ları cihazdaki en yeni kopyadan çizer; ağa gitmez. */
         fun ciz(context: Context) {
             val yonetici = AppWidgetManager.getInstance(context) ?: return
@@ -116,23 +79,11 @@ class FiyatWidget : AppWidgetProvider() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
-        private fun indir(il: String): String {
-            val baglanti = URL("${KOK}il/${il.lowercase(Locale.ROOT)}.json").openConnection() as HttpURLConnection
-            try {
-                baglanti.connectTimeout = ZAMAN_ASIMI_MS
-                baglanti.readTimeout = ZAMAN_ASIMI_MS
-                if (baglanti.responseCode != 200) throw IOException("HTTP ${baglanti.responseCode}")
-                return baglanti.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            } finally {
-                baglanti.disconnect()
-            }
-        }
     }
 }
 
 /** Uygulamanın (shared_preferences) ve widget'ın kendi kayıtları. */
-private class Tercihler(context: Context) {
+internal class Tercihler(context: Context) {
     // Eklentinin dosyası ve anahtar öneki. Yalnızca okunur: uygulama açıkken
     // eklenti kendi bellekteki kopyasını kullanır.
     private val uygulama = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)

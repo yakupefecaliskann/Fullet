@@ -69,10 +69,6 @@ Future<BulunanKonum?> konumuBul({
       final position = await anlik(dogruluk).timeout(Duration(seconds: sure));
       final location = turkiyeKonumu(position);
       if (location != null) return BulunanKonum(location, durum, yakinlik);
-    } on LocationServiceDisabledException {
-      // Kullanıcı Google'ın "konumu aç" penceresine hayır dedi; sonraki kademe
-      // aynı pencereyi yeniden açardı.
-      break;
     } catch (_) {}
   }
 
@@ -92,8 +88,14 @@ Future<LatLng?> sonBilinenYer([Future<Position?> Function()? oku]) async {
   }
 }
 
+/// Google'ın konum servisi "konum doğruluğu" kapalıysa açmak için pencere
+/// çıkarır. İkinci kademe telefonun kendi servisine sorar: pencere yinelenmez,
+/// ona hayır diyenin konumu da bulunabilir.
 Future<Position> _cihazinAnlikKonumu(LocationAccuracy dogruluk) =>
-    Geolocator.getCurrentPosition(desiredAccuracy: dogruluk);
+    Geolocator.getCurrentPosition(
+      desiredAccuracy: dogruluk,
+      forceAndroidLocationManager: dogruluk == LocationAccuracy.low,
+    );
 
 /// Konum Türkiye sınırları dışındaysa `null`: uygulamanın verisi yalnızca
 /// Türkiye'de, yurt dışındaki bir konum boş bir harita açardı.

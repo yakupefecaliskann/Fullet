@@ -21,7 +21,8 @@ String _kotlin(String ad) =>
 void main() {
   test('yayın adresi ve önbellek anahtarı', () {
     final widget = _kotlin('FiyatWidget');
-    expect(widget, contains('KOK = "${YayinDeposu.varsayilanKok}"'));
+    expect(_kotlin('WidgetYenileme'),
+        contains('KOK = "${YayinDeposu.varsayilanKok}"'));
     expect(widget, contains('"flutter.yayin_v$yayinSurumu:il/'));
     expect(_kotlin('IlFiyati'), matches(RegExp('SURUM = $yayinSurumu\\b')));
   });

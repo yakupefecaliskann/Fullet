@@ -15,11 +15,7 @@ Future<String?> konumdanIl() async {
   try {
     if (await konumIzniEngeli() != null) return null;
     // İl için kaba konum yeter; son bilinen konum varsa GPS beklenmez.
-    final konum = await Geolocator.getLastKnownPosition() ??
-        await Geolocator.getCurrentPosition(
-                desiredAccuracy: LocationAccuracy.low)
-            .timeout(const Duration(seconds: 8));
-    final yer = turkiyeKonumu(konum);
+    final yer = await sonBilinenYer() ?? (await konumuBul())?.location;
     if (yer == null) return null;
     final istasyonlar = await SupabaseService.fetchStations(
       latitude: yer.latitude,
