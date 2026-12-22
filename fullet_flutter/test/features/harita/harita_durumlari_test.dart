@@ -36,14 +36,14 @@ void main() {
     expect(mesaj(veri: 'v', surus: 's', konum: KonumDurumu.denied), 'v');
     expect(mesaj(surus: 's', konum: KonumDurumu.denied), 's');
     expect(mesaj(konum: KonumDurumu.denied),
-        'Konum izni verilmedi — haritayı kaydırarak istasyon ara.');
+        'Konum izni yok. Haritayı kaydırarak istasyon arayabilirsin.');
     expect(mesaj(konum: KonumDurumu.serviceOff),
-        'Konum servisi kapalı — haritayı kaydırarak istasyon ara.');
+        'Telefonun konumu kapalı. Haritayı kaydırarak istasyon arayabilirsin.');
+    expect(mesaj(konum: KonumDurumu.bulunamadi),
+        'Konumun bulunamadı. Haritayı kaydırarak istasyon arayabilirsin.');
   });
 
-  test(
-      'fallback (yaklaşık konum ya da Türkiye geneli), kesin ve aranan '
-      'konumda şerit yok', () {
+  test('konum bilinirken ya da aranırken şerit yok', () {
     for (final konum in [
       KonumDurumu.fallback,
       KonumDurumu.precise,

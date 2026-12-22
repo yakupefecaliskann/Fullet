@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+
+import '../../models/fuel_price.dart';
+import '../../models/station.dart';
+import '../../providers/user_preferences_provider.dart';
+import '../../theme/pano.dart';
+import '../../utils/iller.dart';
+import '../../utils/turkce_bicim.dart';
+
+/// Haritada seçilen istasyon: üç yakıtın fiyatı, kaynağı ve tazeliği, yol
+/// tarifi, favori. Yüksekliği sınırlı bir yere konur (bkz. IstasyonPaneliYeri);
+/// başlık ve yol tarifi yerinde kalır, sığmayan fiyatlar kayar.
+class IstasyonPaneli extends StatelessWidget {
+  const IstasyonPaneli({
+    super.key,
+    required this.istasyon,
+    required this.secilenYakit,
+    required this.uzaklikKm,
+    required this.favori,
+    required this.favoriDegisti,
+    required this.yolTarifi,
+    required this.kapat,
+  });
+
+  final Station istasyon;
+  final String secilenYakit;
+  final double? uzaklikKm;
+  final bool favori;
+  final VoidCallback favoriDegisti;
+  final VoidCallback yolTarifi;
+  final VoidCallback kapat;
+
+  @override
+  Widget build(BuildContext context) {
+    final yazilar = Theme.of(context).textTheme;
+    final pano = context.pano;
+    final yer = [
+      istasyon.district,
+      iller[istasyon.city] ?? istasyon.city,
+      if (uzaklikKm case final km?) uzaklikMetni(km),
+    ].where((parca) => parca.isNotEmpty).join(' · ');
+    return Material(
+      color: pano.yuzey,
+      shape: RoundedRectangleBorder(
+        borderRadius:
+            const BorderRadius.vertical(top: Radius.circular(PanoOlcu.kose)),
+        side: BorderSide(color: pano.cizgi),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(PanoOlcu.kenar, 8, 4, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(istasyon.brand, style: yazilar.titleLarge),
+                        if (yer.isNotEmpty)
+                          Text(yer,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: yazilar.bodySmall),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: favori ? 'Favorilerden çıkar' : 'Favorilere ekle',
+                  isSelected: favori,
+                  icon: const Icon(Icons.favorite_border),
+                  selectedIcon: const Icon(Icons.favorite),
+                  onPressed: favoriDegisti,
+                ),
+                IconButton(
+                  tooltip: 'Kapat',
+                  icon: const Icon(Icons.close),
+                  onPressed: kapat,
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                  PanoOlcu.kenar, PanoOlcu.bosluk, PanoOlcu.kenar, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!istasyon.isLocationOnly)
+                    for (final yakit in UserPreferencesProvider.supportedFuels)
+                      _YakitSatiri(
+                        yakit: yakit,
+                        fiyat: istasyon.displayPriceFor(yakit),
+                        secili: yakit == secilenYakit,
+                      ),
+                  const SizedBox(height: PanoOlcu.bosluk),
+                  Text(_aciklama(), style: yazilar.bodySmall),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(PanoOlcu.kenar),
+            child: FilledButton.icon(
+              onPressed: yolTarifi,
+              icon: const Icon(Icons.navigation_outlined),
+              label: const Text('Yol tarifi'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Fiyatın nereden geldiği ve ne kadar güvenilir olduğu.
+  String _aciklama() {
+    if (istasyon.isLocationOnly) {
+      return '${istasyon.brand} fiyatlarını yayımlamıyor; yalnızca istasyonun '
+          'yeri gösteriliyor.';
+    }
+    final fiyat = istasyon.displayPriceFor(secilenYakit);
+    if (fiyat == null) {
+      return 'Bu istasyon için ${yakitAdi(secilenYakit)} fiyatı yok.';
+    }
+    final kaynak = fiyat.isRegionalScope
+        ? 'Kaynak: ${istasyon.brand} il fiyat listesi. Pompada birkaç kuruş '
+            'farklı olabilir.'
+        : 'Kaynak: ${istasyon.brand}, bu istasyonun kendi fiyatı.';
+    return fiyat.isStale
+        ? 'Bu fiyat bir süredir doğrulanamadı, değişmiş olabilir. $kaynak'
+        : kaynak;
+  }
+}
+
+class _YakitSatiri extends StatelessWidget {
+  const _YakitSatiri(
+      {required this.yakit, required this.fiyat, required this.secili});
+
+  final String yakit;
+  final FuelPrice? fiyat;
+  final bool secili;
+
+  @override
+  Widget build(BuildContext context) {
+    final yazilar = Theme.of(context).textTheme;
+    final pano = context.pano;
+    final renk = secili ? pano.murekkep : pano.soluk;
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        // Büyük yazıda yan yana sığmazsa fiyat alt satıra geçer.
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: PanoOlcu.kenar,
+          children: [
+            Text(
+              yakitAdi(yakit),
+              style: (secili ? yazilar.titleMedium : yazilar.bodyLarge)
+                  ?.copyWith(color: renk),
+            ),
+            if (fiyat case final fiyat?)
+              Text('${tlMetni(fiyat.price)} TL',
+                  style: PanoYazi.rakam(secili ? 26 : 18, renk: renk))
+            else
+              Text('Fiyat yok', style: yazilar.bodyMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,17 +1,19 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// Haritanın konumu nereden aldığı. Durum şeridi ve "konumum" katmanı buna
-/// göre davranır. `fallback` iki şey olabilir: düşük doğruluklu ya da son
-/// bilinen konum, veya hiçbir kademe sonuç vermeyince Türkiye geneli
-/// ([konumuBul] kademe 4). İkisinde de şerit çıkmaz ve "konumum" katmanı
-/// açık kalır; Türkiye geneline düşüldüğü kullanıcıya söylenmez (1.0.x
-/// davranışı). `serviceOff` ve `denied` de Türkiye geneline düşer ama
-/// kullanıcıya söylenir.
-enum KonumDurumu { checking, precise, fallback, serviceOff, denied }
+/// Kullanıcının konumu hakkında bilinen. `fallback` yaklaşık konumdur (düşük
+/// doğruluklu ya da son bilinen). Son üç durumda konum yoktur: uzaklık
+/// gösterilmez, durum şeridi nedenini söyler.
+enum KonumDurumu {
+  checking,
+  precise,
+  fallback,
+  bulunamadi,
+  serviceOff,
+  denied;
 
-/// Konum bulunamayınca ya da izin yokken kameranın baktığı Türkiye merkezi.
-const LatLng turkiyeMerkezi = LatLng(39.0, 35.0);
+  bool get biliniyor => this == precise || this == fallback;
+}
 
 /// Kademeli aramanın sonucu: kameranın gideceği yer, konumun durumu ve
 /// yakınlaştırma (konum ne kadar kabaysa harita o kadar uzaktan bakar).
@@ -46,12 +48,12 @@ Future<KonumDurumu?> konumIzniEngeli() async {
   return null;
 }
 
-/// Konumu dört kademede arar; izin alınmış olmalı. Hiçbir kademe sonuç
-/// vermezse Türkiye'nin geneline bakılır.
+/// Konumu üç kademede arar; izin alınmış olmalı. Hiçbiri Türkiye içinde bir
+/// sonuç vermezse `null`.
 ///
 /// [anlikKonum] ve [sonBilinenKonum] testte sahte GPS vermek için; verilmezse
 /// cihazın konumu sorulur.
-Future<BulunanKonum> konumuBul({
+Future<BulunanKonum?> konumuBul({
   Future<Position> Function(LocationAccuracy dogruluk)? anlikKonum,
   Future<Position?> Function()? sonBilinenKonum,
 }) async {
@@ -89,8 +91,7 @@ Future<BulunanKonum> konumuBul({
     }
   } catch (_) {}
 
-  // Kademe 4: Türkiye genel görünümü (pes etme, harita kullanılabilir olsun)
-  return const BulunanKonum(turkiyeMerkezi, KonumDurumu.fallback, 6.2);
+  return null;
 }
 
 Future<Position> _cihazinAnlikKonumu(LocationAccuracy dogruluk) =>

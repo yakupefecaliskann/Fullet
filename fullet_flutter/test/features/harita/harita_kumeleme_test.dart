@@ -1,10 +1,5 @@
-// Harita seyreltme ve kümeleme hesaplarının F3'teki taşımadan önceki
-// davranışını sabitler. Beklenen değerler modern_map_screen.dart'taki eski
-// koddan (6a3f74e) okundu; burada bir sayı değişiyorsa haritanın görünümü de
-// değişiyor demektir.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/harita_kumeleme.dart';
-import 'package:fullet_flutter/models/map_focus_mode.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -30,7 +25,6 @@ List<String> _kimlikler(List<Station> istasyonlar) =>
 List<Station> _seyrelt(
   List<Station> istasyonlar, {
   double zoom = 12,
-  MapFocusMode odak = MapFocusMode.smart,
   Set<String> favoriler = const {},
   Set<String> markalar = const {},
 }) {
@@ -41,7 +35,6 @@ List<Station> _seyrelt(
     favoriteStationIds: favoriler,
     selectedBrands: markalar,
     currentLocation: _konum,
-    focusMode: odak,
   );
 }
 
@@ -116,24 +109,15 @@ void main() {
   });
 
   group('isaretciOnceligi (düşük puan önce)', () {
-    test('en yakın kipinde fiyat sayılmaz', () {
-      expect(isaretciOnceligi(80, 3, focusMode: MapFocusMode.nearest), 3);
-      expect(isaretciOnceligi(null, 3, focusMode: MapFocusMode.nearest), 3);
+    test('fiyatlılar uzaklığa göre; fiyat sayılmaz', () {
+      expect(isaretciOnceligi(80, 3), 3);
+      expect(isaretciOnceligi(10, 5), 5);
     });
 
-    test('en ucuz kipinde yalnızca fiyat sayılır', () {
-      expect(isaretciOnceligi(80, 3, focusMode: MapFocusMode.cheapest), 80);
-    });
-
-    test('akıllı kipte fiyata km başına 0,03 eklenir', () {
-      expect(isaretciOnceligi(80, 10, focusMode: MapFocusMode.smart),
-          closeTo(80.3, 1e-9));
-    });
-
-    test('fiyatsız istasyon fiyat sayılan kiplerde 10000 arkadan gelir', () {
-      expect(isaretciOnceligi(null, 3, focusMode: MapFocusMode.smart), 10003);
-      expect(
-          isaretciOnceligi(null, 3, focusMode: MapFocusMode.cheapest), 10003);
+    test('fiyatsız istasyon fiyatlıların arkasında, kendi içinde yakın önce',
+        () {
+      expect(isaretciOnceligi(null, 1), greaterThan(isaretciOnceligi(80, 999)));
+      expect(isaretciOnceligi(null, 3), lessThan(isaretciOnceligi(null, 4)));
     });
   });
 
@@ -198,30 +182,17 @@ void main() {
       expect(_seyrelt(elliBir, markalar: {'opet'}).length, 1);
     });
 
-    test('akıllı kip: her hücreden en iyi puanlı, puana göre sıralı', () {
-      // b2 77,5 + ~0,3; a2 79 + ~0,1; c1 (en yakın konum istasyonu) 10000+.
-      expect(_kimlikler(_seyrelt(hepsi)), ['b2', 'a2', 'c1']);
+    test('her hücreden en yakın istasyon; fiyatsız hücre sonda', () {
+      expect(_kimlikler(_seyrelt(hepsi)), ['a1', 'b1', 'c1']);
     });
 
-    test('favori 12 puan öne geçer', () {
+    test('favori 12 km öne geçer', () {
       expect(
-          _kimlikler(_seyrelt(hepsi, favoriler: {'a3'})), ['a3', 'b2', 'c1']);
-    });
-
-    test('en yakın kipinde her hücreden en yakın istasyon', () {
-      expect(_kimlikler(_seyrelt(hepsi, odak: MapFocusMode.nearest)),
-          ['a1', 'b1', 'c1']);
-    });
-
-    test('en ucuz kipinde her hücreden en ucuz istasyon', () {
-      expect(_kimlikler(_seyrelt(hepsi, odak: MapFocusMode.cheapest)),
-          ['b2', 'a2', 'c1']);
+          _kimlikler(_seyrelt(hepsi, favoriler: {'a3'})), ['a3', 'b1', 'c1']);
     });
 
     test('işaretçi sınırında keser: düşük yakınlaştırmada en fazla 8', () {
-      final sonuc =
-          _seyrelt(_ayriHucrelerde(10), zoom: 7, odak: MapFocusMode.cheapest);
-      expect(_kimlikler(sonuc), [for (var i = 0; i < 8; i++) 'h$i']);
+      expect(_seyrelt(_ayriHucrelerde(10), zoom: 7).length, 8);
     });
 
     test('koordinatı olmayan istasyon seyreltmede düşer', () {
@@ -239,13 +210,12 @@ void main() {
     final q1 = _istasyon('q1', lat: 41.25, lng: 29.20, fiyat: 76);
 
     List<IstasyonKumesi> kumele(List<Station> istasyonlar,
-            {double zoom = 10, MapFocusMode odak = MapFocusMode.cheapest}) =>
+            {double zoom = 10}) =>
         istasyonKumeleri(
           stations: istasyonlar,
           fuelType: _yakit,
           zoom: zoom,
           currentLocation: _konum,
-          focusMode: odak,
         );
 
     test('aynı hücredekiler tek küme; merkez üyelerin ortalaması', () {
@@ -257,16 +227,10 @@ void main() {
       expect(kumeler.map((k) => k.id), unorderedEquals(['293:207', '294:208']));
     });
 
-    test('en ucuz kipte en düşük fiyatlı küme önce', () {
-      // P: 78 - 2 × 0,01; Q: 76 - 0,01.
-      expect(kumele([p1, p2, q1]).map((k) => k.id), ['294:208', '293:207']);
-    });
-
-    test('en yakın kipte merkezi yakın olan küme önce', () {
-      expect(
-        kumele([p1, p2, q1], odak: MapFocusMode.nearest).map((k) => k.id),
-        ['293:207', '294:208'],
-      );
+    test('yakın küme önce, fiyatsız küme sonda', () {
+      expect(kumele([q1, p1, p2]).map((k) => k.id), ['293:207', '294:208']);
+      final fiyatsiz = _istasyon('f', lat: 41.0, lng: 29.0);
+      expect(kumele([fiyatsiz, q1]).last.stations.single.id, 'f');
     });
 
     test('işaretçi sınırında keser', () {

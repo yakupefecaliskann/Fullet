@@ -43,15 +43,11 @@ void main() {
         ['fiyatli', 'bayat', 'dusuk', 'po']);
   });
 
-  test('hesap havuzu marka filtresini kanonik anahtarla uygular', () {
+  test('marka filtresi kanonik anahtarla uygulanır', () {
     expect(
-      _kimlikler(hesapIstasyonlari(hepsi,
+      _kimlikler(haritaIstasyonlari(hepsi,
           fuelType: 'Motorin', selectedBrands: {'petrol_ofisi'})),
       ['po'],
-    );
-    expect(
-      hesapIstasyonlari(hepsi, fuelType: 'Motorin', selectedBrands: {}),
-      hasLength(4),
     );
   });
 

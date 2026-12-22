@@ -69,3 +69,11 @@ int turkceKarsilastir(String a, String b) {
   }
   return x.length.compareTo(y.length);
 }
+
+/// "850 m", "1,2 km", "34 km".
+String uzaklikMetni(double km) {
+  if (km < 0.995) return '${(km * 100).round() * 10} m';
+  return km < 9.95
+      ? '${km.toStringAsFixed(1).replaceAll('.', ',')} km'
+      : '${km.round()} km';
+}

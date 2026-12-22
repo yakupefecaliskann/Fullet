@@ -54,20 +54,7 @@ class FuelPrice {
   bool get isStale => priceStatus == 'stale';
   bool get isUnknown => priceStatus == 'unknown';
   bool get isDisplayable => !isUnknown;
-  bool get isTrustedForCalculations => isFresh;
 
   /// Fiyat markanın il geneli ilan fiyatı mı (istasyondan doğrulanmış değil)?
   bool get isRegionalScope => priceScope != 'station';
-
-  /// Kullanıcıya gösterilecek kaynak açıklaması.
-  /// [province] verilirse "ANKARA geneli ilan fiyatı" gibi netleşir.
-  String scopeLabel({String? province}) {
-    if (!isRegionalScope) return 'Bu istasyondan doğrulandı';
-    final where = (province ?? '').trim();
-    return where.isEmpty
-        ? 'Markanın il geneli ilan fiyatı'
-        : '$where geneli ilan fiyatı';
-  }
-
-  String get formatted => price.toStringAsFixed(2);
 }

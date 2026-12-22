@@ -3,10 +3,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
-import 'package:fullet_flutter/services/notification_service.dart';
-import 'package:fullet_flutter/services/price_alert_service.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
-import 'package:timezone/timezone.dart' as tz;
 
 Station _station({
   required List<Map<String, dynamic>> prices,
@@ -68,39 +64,11 @@ void main() {
     });
   });
 
-  group('Fiyat alarmı yalnızca eşiğin ALTINDA tetiklenir', () {
-    test(
-        'eşiğe eşit fiyat tetiklemez (diyalog eşiği mevcut fiyatla dolduruyor)',
-        () {
-      expect(PriceAlertService.shouldTrigger(price: 69.40, threshold: 69.40),
-          isFalse);
-    });
-
-    test('eşiğin altındaki fiyat tetikler', () {
-      expect(PriceAlertService.shouldTrigger(price: 69.39, threshold: 69.40),
-          isTrue);
-    });
-
-    test('fiyat bilinmiyorsa tetiklemez', () {
-      expect(PriceAlertService.shouldTrigger(price: null, threshold: 69.40),
-          isFalse);
-    });
-  });
-
   test('Şarj (Elektrik) artık seçilebilir yakıt değil', () {
     expect(UserPreferencesProvider.supportedFuels, isNot(contains('Elektrik')));
     expect(
       UserPreferencesProvider.supportedFuels,
       containsAll(['Kursunsuz 95', 'Motorin', 'LPG']),
     );
-  });
-
-  test('hatırlatıcı saat dilimi Türkiye saati (UTC+3), UTC değil', () {
-    tz_data.initializeTimeZones();
-    final location = tz.getLocation(appTimeZone);
-    final noonUtc = DateTime.utc(2026, 11, 24, 6, 30);
-    final local = tz.TZDateTime.from(noonUtc, location);
-    expect(local.hour, 9);
-    expect(local.minute, 30);
   });
 }

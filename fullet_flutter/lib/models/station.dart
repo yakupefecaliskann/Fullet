@@ -1,5 +1,4 @@
 import 'fuel_price.dart';
-import 'price_history.dart';
 import '../utils/price_formatter.dart';
 import '../utils/text_normalize.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -22,7 +21,6 @@ class Station {
   final String visibilityStatus;
   final DateTime? dataUpdatedAt;
   final List<FuelPrice> prices;
-  final List<PriceHistory> priceHistory;
 
   Station({
     required this.id,
@@ -37,12 +35,10 @@ class Station {
     required this.visibilityStatus,
     required this.dataUpdatedAt,
     required this.prices,
-    required this.priceHistory,
   });
 
   factory Station.fromJson(Map<String, dynamic> json) {
     final rawPrices = json['fiyatlar'];
-    final rawHistory = json['fiyat_gecmisi'];
 
     final isActive = json['aktif'] == null || json['aktif'] == true;
     final visibilityStatus =
@@ -73,12 +69,6 @@ class Station {
                 }
               })
               .whereType<FuelPrice>()
-              .toList()
-          : const [],
-      priceHistory: rawHistory is List
-          ? rawHistory
-              .whereType<Map<String, dynamic>>()
-              .map(PriceHistory.fromJson)
               .toList()
           : const [],
     );
@@ -146,105 +136,15 @@ class Station {
     return price;
   }
 
-  FuelPrice? trustedPriceFor(String selectedFuel) {
-    final price = priceFor(selectedFuel);
-    if (price == null || !price.isTrustedForCalculations) return null;
-    return price;
-  }
-
-  /// TEK BAYAT FİYAT POLİTİKASI (S2-2).
-  ///
-  /// Haritada gösterilen fiyat ile "en ucuz" / "en mantıklı" hesabının
-  /// kullandığı fiyat AYNI havuzdan gelir: `fresh` + `stale` (yani
-  /// `isDisplayable`), `unknown` hariç. Eskiden marker bayat fiyatı
-  /// gösterirken taç yalnızca taze fiyatlar arasından seçiliyordu; kullanıcı
-  /// ekranda 79,50 yazan bir marker görürken mavi rozet 82,10'daki başka bir
-  /// istasyonda duruyordu. Bayatlık artık fiyatı havuzdan çıkararak değil,
-  /// marker'ın turuncu paletiyle ve fiyat durumu bandıyla anlatılır.
+  /// Haritanın gösterdiği fiyat: taze ve bayat, `unknown` hariç. Bayatlık
+  /// fiyatı gizleyerek değil işaretçi rengi ve panel metniyle anlatılır.
   double? priceValueFor(String selectedFuel) =>
       displayPriceFor(selectedFuel)?.price;
-
-  /// Yalnızca `fresh`. Haritada/sıralamada KULLANILMAZ — bkz. [priceValueFor].
-  /// Yalnızca kullanıcıya bildirim gönderen fiyat alarmı gibi, yanlış tetiklenmesi
-  /// gösterimden daha maliyetli olan yüzeyler için ayrılmıştır.
-  double? trustedPriceValueFor(String selectedFuel) =>
-      trustedPriceFor(selectedFuel)?.price;
 
   String priceStatusFor(String selectedFuel) =>
       priceFor(selectedFuel)?.priceStatus ?? 'unknown';
 
-  bool hasFreshPriceFor(String selectedFuel) =>
-      priceFor(selectedFuel)?.isFresh ?? false;
-
   bool hasDisplayablePriceFor(String selectedFuel) =>
       displayPriceFor(selectedFuel) != null;
 
-  String priceTextFor(String selectedFuel) {
-    return displayPriceFor(selectedFuel)?.formatted ?? '-';
-  }
-
-  PriceHistory? latestHistoryFor(String selectedFuel) {
-    final matches = priceHistory
-        .where((item) => fuelMatches(item.fuelType, selectedFuel))
-        .where((item) => item.changedAt != null)
-        .toList()
-      ..sort((a, b) => b.changedAt!.compareTo(a.changedAt!));
-    return matches.isEmpty ? null : matches.first;
-  }
-
-  double? trendFor(String selectedFuel) =>
-      latestHistoryFor(selectedFuel)?.difference;
-
-  /// Yalnızca FİYAT satırlarının zaman damgası (S2-3).
-  ///
-  /// Eskiden listeye `dataUpdatedAt` (= `istasyonlar.guncellenme_tarihi`) de
-  /// giriyordu. O kolon `matching._station_targets` tarafından her bot
-  /// koşusunda, hiç fiyat yazılmasa bile güncelleniyor; sonuç olarak üç
-  /// haftalık bir fiyat "Güncel" görünebiliyordu. İstasyon satırının
-  /// güncellenme zamanı fiyat tazeliği değildir.
-  DateTime? get latestPriceUpdatedAt {
-    final candidates =
-        prices.map((price) => price.updatedAt).whereType<DateTime>().toList();
-    if (candidates.isEmpty) return null;
-    candidates.sort((a, b) => b.compareTo(a));
-    return candidates.first;
-  }
-
-  bool get hasOfficialRegionalSource {
-    final source = dataSource.toLowerCase();
-    return source.contains('opet.com.tr') ||
-        source.contains('petrolofisi.com.tr') ||
-        source.contains('aytemiz.com.tr') ||
-        source.contains('guzelenerji.com.tr') ||
-        source.contains('tppd.com.tr') ||
-        source.contains('turkiyeshell.com');
-  }
-
-  bool get hasOfficialStationSource {
-    final source = dataSource.toLowerCase();
-    return source.contains('find.shell.com/tr/fuel') ||
-        source.contains('apimobile.guzelenerji.com.tr/exapi/stations') ||
-        source.contains('tppd.com.tr/tr/stationmaplist');
-  }
-
-  /// Seçili yakıtın son fiyat değişimini anlatır (S2-3).
-  ///
-  /// Eskiden `priceHistory` yakıt tipine BAKILMADAN taranıyordu; motorin
-  /// değişimi LPG kartında "3s önce" olarak gösterilebiliyordu. Artık geçmiş
-  /// de, geri düşüş de seçili yakıtın kendi satırından okunur.
-  String getLastPriceChangeText(String selectedFuel) {
-    final latestChange = latestHistoryFor(selectedFuel)?.changedAt;
-    if (latestChange != null) return _relativeTime(latestChange);
-
-    final latestUpdate = priceFor(selectedFuel)?.updatedAt;
-    if (latestUpdate == null) return 'Yeni';
-    return _relativeTime(latestUpdate);
-  }
-
-  String _relativeTime(DateTime dateTime) {
-    final diffHours = DateTime.now().difference(dateTime).inHours;
-    if (diffHours <= 0) return 'Güncel';
-    if (diffHours < 24) return '${diffHours}s önce';
-    return '${diffHours ~/ 24} gün önce';
-  }
 }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../screens/modern_map_screen.dart';
 import '../../theme/pano.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
+import '../harita/harita_ekrani.dart';
 import 'yer_tutucu_ekran.dart';
 
 /// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
@@ -26,9 +26,9 @@ class AnaKabuk extends StatefulWidget {
   /// (PRD v2 karar 2).
   static const anaSekme = KabukSekmesi.fiyatlar;
 
-  /// [harita] yalnızca testte değişir: [ModernMapScreen] orada kurulamıyor
+  /// [harita] yalnızca testte değişir: [HaritaEkrani] orada kurulamıyor
   /// (Firebase, Supabase, Google Maps).
-  const AnaKabuk({super.key, this.harita = const ModernMapScreen()});
+  const AnaKabuk({super.key, this.harita = const HaritaEkrani()});
 
   final Widget harita;
 

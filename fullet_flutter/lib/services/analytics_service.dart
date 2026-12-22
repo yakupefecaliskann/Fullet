@@ -49,22 +49,8 @@ class AnalyticsService {
         'brand': brand,
       });
 
-  static Future<void> logGarageOpened() => _log('garage_opened');
-
-  static Future<void> logGarageVehicleSet({
-    required String make,
-    required String model,
-  }) =>
-      _log('garage_vehicle_set', {
-        'make': make,
-        'model': model,
-      });
-
-  static Future<void> logGarageVehicleCleared() =>
-      _log('garage_vehicle_cleared');
-
-  static Future<void> logSearchPerformed(String query) =>
-      _log('search_performed', {'query': query});
+  /// Aranan metin gönderilmez: kişisel olabilir.
+  static Future<void> logSearchPerformed() => _log('search_performed');
 
   static Future<void> logFavoriteToggled({
     required String stationId,
@@ -81,15 +67,7 @@ class AnalyticsService {
         'count': brands.length,
       });
 
-  static Future<void> logFocusModeChanged(String mode) =>
-      _log('focus_mode_changed', {'mode': mode});
-
   static Future<void> logOnboardingCompleted() => _log('onboarding_completed');
-
-  static Future<void> logSmartSelectionSeen({
-    required String messageType,
-  }) =>
-      _log('smart_selection_seen', {'message_type': messageType});
 
   static Future<void> logNotificationOpened({
     required int notificationId,
@@ -99,12 +77,4 @@ class AnalyticsService {
         'notification_id': notificationId,
         'payload': payload,
       });
-
-  /// Gerçek ödeme entegrasyonu olmadan talep ölçümü — kullanıcı bir
-  /// premium hook'a (ör. fiyat alarmı bildirimindeki "İlgileniyorum"
-  /// butonu) tıkladığında tetiklenir.
-  static Future<void> logPremiumInterestClicked({
-    required String source,
-  }) =>
-      _log('premium_interest_clicked', {'source': source});
 }

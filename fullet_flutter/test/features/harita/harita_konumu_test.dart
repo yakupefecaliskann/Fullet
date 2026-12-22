@@ -35,7 +35,7 @@ class _SahteGps {
   final Future<Position?> Function()? sonBilinen;
   final sorulan = <Object>[];
 
-  Future<BulunanKonum> bul() => konumuBul(
+  Future<BulunanKonum?> bul() => konumuBul(
         anlikKonum: (dogruluk) {
           sorulan.add(dogruluk);
           final yanit = switch (dogruluk) {
@@ -53,14 +53,14 @@ class _SahteGps {
 }
 
 void _bulunanOlmali(
-  BulunanKonum bulunan,
+  BulunanKonum? bulunan,
   LatLng yer,
   KonumDurumu durum,
   double yakinlik,
 ) {
-  expect(bulunan.location, yer);
-  expect(bulunan.state, durum);
-  expect(bulunan.zoom, yakinlik);
+  expect(bulunan?.location, yer);
+  expect(bulunan?.state, durum);
+  expect(bulunan?.zoom, yakinlik);
 }
 
 void main() {
@@ -75,6 +75,11 @@ void main() {
     expect(turkiyeKonumu(_konum(42.51, 32.0)), isNull);
     expect(turkiyeKonumu(_konum(39.0, 25.49)), isNull);
     expect(turkiyeKonumu(_konum(39.0, 45.01)), isNull);
+  });
+
+  test('uzaklık yalnızca kesin ya da yaklaşık konumdan ölçülür', () {
+    expect(KonumDurumu.values.where((d) => d.biliniyor),
+        [KonumDurumu.precise, KonumDurumu.fallback]);
   });
 
   group('konumuBul kademeleri', () {
@@ -101,12 +106,9 @@ void main() {
           [LocationAccuracy.medium, LocationAccuracy.low, 'son bilinen']);
     });
 
-    test('4: hiçbiri yoksa Türkiye geneli, yaklaşık ve 6,2', () async {
+    test('hiçbiri yoksa null', () async {
       final gps = _SahteGps(sonBilinen: () => Future.error(Exception('yok')));
-
-      _bulunanOlmali(
-          await gps.bul(), turkiyeMerkezi, KonumDurumu.fallback, 6.2);
-      expect(turkiyeMerkezi, const LatLng(39.0, 35.0));
+      expect(await gps.bul(), isNull);
     });
 
     test('Türkiye dışı yanıt kademeyi geçersiz kılar, sonrakine inilir',
@@ -117,8 +119,7 @@ void main() {
         sonBilinen: () async => _paris,
       );
 
-      _bulunanOlmali(
-          await gps.bul(), turkiyeMerkezi, KonumDurumu.fallback, 6.2);
+      expect(await gps.bul(), isNull);
       expect(gps.sorulan, hasLength(3));
     });
 
@@ -140,7 +141,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 3999));
       expect(bulunan, isNull);
       await tester.pump(const Duration(milliseconds: 1));
-      _bulunanOlmali(bulunan!, _trabzon, KonumDurumu.fallback, 12);
+      _bulunanOlmali(bulunan, _trabzon, KonumDurumu.fallback, 12);
     });
   });
 }

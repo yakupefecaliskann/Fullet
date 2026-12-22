@@ -57,7 +57,6 @@ Station _istasyon(String il, double? enlem) => Station(
       visibilityStatus: 'visible',
       dataUpdatedAt: null,
       prices: const [],
-      priceHistory: const [],
     );
 
 void main() {

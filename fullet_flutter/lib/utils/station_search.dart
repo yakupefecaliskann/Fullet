@@ -1,7 +1,6 @@
 import '../models/station.dart';
 import 'brand_utils.dart';
 import 'distance_calculator.dart';
-import 'price_formatter.dart';
 import 'text_normalize.dart';
 
 /// Arama sonuç listesinde gösterilen en fazla kayıt sayısı.
@@ -54,8 +53,8 @@ List<StationSearchResult> rankStationSearchResults({
   required Set<String> selectedBrands,
   required Set<String> favoriteStationIds,
   required List<String> recentStationIds,
-  required double latitude,
-  required double longitude,
+  required double? latitude,
+  required double? longitude,
   int limit = kStationSearchResultLimit,
 }) {
   final normalizedQuery = normalizeTurkish(query);
@@ -121,53 +120,5 @@ List<StationSearchResult> rankStationSearchResults({
   if (normalizedQuery.isNotEmpty && results.length > limit) {
     return results.sublist(0, limit);
   }
-  return results;
-}
-
-/// Fiyata göre sıralanmış liste — `(price_status_rank, fiyat)` ile sıralar.
-/// Bayat/bilinmeyen bir fiyat doğrulanmış bir fiyattan asla "daha ucuz"
-/// görünmez (fresh her zaman önce), aksi halde ürünün "yanlış fiyat
-/// göstermeme" ilkesi ihlal edilir. Bu liste kırpılmaz.
-List<StationSearchResult> rankStationsByPrice({
-  required List<Station> stations,
-  required String selectedFuel,
-  required Set<String> selectedBrands,
-  required Set<String> favoriteStationIds,
-  required List<String> recentStationIds,
-  required double latitude,
-  required double longitude,
-}) {
-  final filtered = stations.where((station) {
-    if (selectedBrands.isNotEmpty &&
-        !selectedBrands.contains(canonicalBrandKey(station.brand))) {
-      return false;
-    }
-    if (!station.isVisibleInApp) return false;
-    return station.hasDisplayablePriceFor(selectedFuel);
-  }).toList();
-
-  final results = filtered.map((station) {
-    return StationSearchResult(
-      station: station,
-      distanceKm: getDistanceKm(
-        latitude,
-        longitude,
-        station.latitude,
-        station.longitude,
-      ),
-      isFavorite: favoriteStationIds.contains(station.id),
-      recentIndex: recentStationIds.indexOf(station.id),
-    );
-  }).toList();
-
-  results.sort((a, b) {
-    final rankCompare = priceStatusRank(a.station.priceStatusFor(selectedFuel))
-        .compareTo(priceStatusRank(b.station.priceStatusFor(selectedFuel)));
-    if (rankCompare != 0) return rankCompare;
-    final aPrice = a.station.priceValueFor(selectedFuel) ?? double.maxFinite;
-    final bPrice = b.station.priceValueFor(selectedFuel) ?? double.maxFinite;
-    return aPrice.compareTo(bPrice);
-  });
-
   return results;
 }

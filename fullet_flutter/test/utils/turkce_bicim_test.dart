@@ -49,4 +49,14 @@ void main() {
     expect(turkceKarsilastir('Van', 'Vanlı'), lessThan(0));
     expect(turkceKarsilastir('Van', 'Van'), 0);
   });
+
+  test('uzaklık: 10 metreye yuvarlanır, 10 km altında bir basamak', () {
+    expect(uzaklikMetni(0.0), '0 m');
+    expect(uzaklikMetni(0.847), '850 m');
+    expect(uzaklikMetni(0.994), '990 m');
+    expect(uzaklikMetni(0.996), '1,0 km');
+    expect(uzaklikMetni(9.94), '9,9 km');
+    expect(uzaklikMetni(9.96), '10 km');
+    expect(uzaklikMetni(34.4), '34 km');
+  });
 }

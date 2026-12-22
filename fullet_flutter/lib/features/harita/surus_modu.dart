@@ -7,7 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/station.dart';
 import '../../services/analytics_service.dart';
+import '../../theme/pano.dart';
 import '../../utils/distance_calculator.dart';
+import '../../utils/turkce_bicim.dart';
 import 'harita_konumu.dart';
 
 /// Sürüş takibi: açıkken canlı konumu dinler, haritayı kullanıcının üstünde
@@ -276,112 +278,58 @@ class SurusSeridi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pano = context.pano;
+    final yazilar = Theme.of(context).textTheme;
     final station = targetStation;
-    final distance = distanceKm;
-    final priceText = station?.priceTextFor(selectedFuel);
-    final stationLine = station == null
+    final fiyat = station?.displayPriceFor(selectedFuel);
+    final satir = station == null
         ? (isFetchingStations
-            ? 'Yakındaki istasyonlar güncelleniyor'
-            : 'Seçili yakıt için yakın istasyon aranıyor')
-        : '${station.brand} • ${distance?.toStringAsFixed(1) ?? '-'} km • ${priceText ?? '-'} TL';
-
-    return GestureDetector(
-      onTap: station == null ? null : () => onStationTap(station),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 18),
-        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111827).withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFF10B981), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.20),
-              offset: const Offset(0, 8),
-              blurRadius: 18,
-            ),
-          ],
-        ),
+            ? 'Yakındaki istasyonlar aranıyor'
+            : 'Yakında ${yakitAdi(selectedFuel)} fiyatı bilinen istasyon yok')
+        : [
+            station.brand,
+            if (distanceKm case final km?) uzaklikMetni(km),
+            if (fiyat != null) '${tlMetni(fiyat.price)} TL',
+          ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
+      color: pano.kehribar,
+      clipBehavior: Clip.antiAlias,
+      child: IconTheme.merge(
+        data: IconThemeData(color: pano.kehribarUstu),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: const BoxDecoration(
-                color: Color(0xFF10B981),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.navigation_rounded,
-                color: Colors.white,
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Sürüş takibi açık',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                    ),
+              child: InkWell(
+                onTap: station == null ? null : () => onStationTap(station),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 0, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Sürüş takibi açık',
+                          style: yazilar.bodySmall
+                              ?.copyWith(color: pano.kehribarUstu)),
+                      Text(satir,
+                          style: yazilar.titleMedium
+                              ?.copyWith(color: pano.kehribarUstu)),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    stationLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFFD1FAE5),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-            if (station != null) ...[
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => onDirections(station),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Git',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+            if (station != null)
+              IconButton(
+                tooltip: 'Yol tarifi',
+                color: pano.kehribarUstu,
+                icon: const Icon(Icons.directions_outlined),
+                onPressed: () => onDirections(station),
               ),
-            ],
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: onClose,
-              child: const SizedBox(
-                width: 30,
-                height: 34,
-                child: Icon(
-                  Icons.close_rounded,
-                  color: Color(0xFFD1D5DB),
-                  size: 20,
-                ),
-              ),
+            IconButton(
+              tooltip: 'Sürüş takibini kapat',
+              color: pano.kehribarUstu,
+              icon: const Icon(Icons.close),
+              onPressed: onClose,
             ),
           ],
         ),

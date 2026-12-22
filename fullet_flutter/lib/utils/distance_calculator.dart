@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 double deg2rad(double deg) => deg * (math.pi / 180);
 
 double? getDistanceKm(double? lat1, double? lon1, double? lat2, double? lon2) {
@@ -14,4 +16,14 @@ double? getDistanceKm(double? lat1, double? lon1, double? lat2, double? lon2) {
           math.sin(dLon / 2);
   final double c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
   return R * c; // Distance in KM
+}
+
+/// Enlem ve boylamın ortancası; tek tük yanlış koordinat sonucu kaydırmaz.
+/// Boş listede `null`.
+LatLng? ortaNokta(List<LatLng> noktalar) {
+  if (noktalar.isEmpty) return null;
+  final enlemler = [for (final n in noktalar) n.latitude]..sort();
+  final boylamlar = [for (final n in noktalar) n.longitude]..sort();
+  final orta = noktalar.length ~/ 2;
+  return LatLng(enlemler[orta], boylamlar[orta]);
 }

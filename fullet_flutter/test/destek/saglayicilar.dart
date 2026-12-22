@@ -4,6 +4,7 @@ import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart';
 import 'package:fullet_flutter/features/bildirimler/konu_aboneligi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:fullet_flutter/providers/tema_tercihi.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
@@ -36,10 +37,12 @@ Future<Widget> saglayicilarla(
   final prefs = await SharedPreferences.getInstance();
   final depo = YayinDeposu(istemci: istemci, tercihler: prefs, kok: ornekKok);
   final telefon = izin ?? SahteIzin();
+  final tema = await TemaTercihi.yukle();
   return MultiProvider(
     providers: [
       Provider.value(value: depo),
       ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
+      ChangeNotifierProvider.value(value: tema),
       ChangeNotifierProvider(
         create: (_) =>
             FiyatlarDenetleyicisi(depo: depo, tercihler: prefs, saat: saat),

@@ -1,31 +1,12 @@
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/news_item.dart';
 import '../models/station.dart';
 import '../utils/app_log.dart';
 import '../utils/brand_utils.dart';
 import '../utils/distance_calculator.dart';
 
 class SupabaseService {
-  /// Kullanıcı akışını kesmemesi gereken ama SESSİZ de kalmaması gereken
-  /// hatalar için (yol haritası madde 25 / S3-10).
-  ///
-  /// Bu metotlar bilinçli olarak fırlatmıyor: favori eklenemedi diye kullanıcıya
-  /// hata göstermek, yerel favori zaten çalışırken gereksiz gürültü olurdu.
-  /// Ama eskiden `catch (_) {}` ile TAMAMEN yutuluyordu; sunucu tarafı
-  /// başarısız olunca kullanıcı favoriyi yerelde görüyor, başka cihazda
-  /// göremiyor ve hiçbir yerde iz kalmıyordu. Artık en azından iz kalıyor.
-  static void _reportSilently(String operation, Object error, StackTrace stack) {
-    appLog('SupabaseService.$operation failed: $error');
-    FirebaseCrashlytics.instance.recordError(
-      error,
-      stack,
-      reason: 'SupabaseService.$operation',
-      fatal: false,
-    );
-  }
-
   static final SupabaseClient client = Supabase.instance.client;
   static List<Station>? _allStationsCache;
   static DateTime? _allStationsCacheTime;
@@ -33,12 +14,6 @@ class SupabaseService {
   static String? lastStationFetchError;
   static String? lastAllStationsFetchError;
   static const _allStationsCacheDuration = Duration(minutes: 5);
-  // fiyat_gecmisi embed'i eskiden LIMIT'siz çekiliyordu (bir istasyon için
-  // birikmiş tüm fiyat değişimi geçmişi) — trend özellikleri (favori
-  // kartları, sparkline) her yakıt tipi için yalnızca en güncel değişimi
-  // kullanıyor, bu yüzden istasyon başına son 20 değişim (tüm yakıt tipleri
-  // toplamda) her zaman yeterli buffer sağlar.
-  static const _priceHistoryEmbedLimit = 20;
 
   static const _stationSelect = '''
     id,
@@ -52,24 +27,7 @@ class SupabaseService {
     visibility_status,
     veri_kaynagi,
     guncellenme_tarihi,
-    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami, son_guncelleme),
-    fiyat_gecmisi (yakit_tipi, fiyat_farki, degisim_tarihi)
-  ''';
-
-  static const _stationListSelect = '''
-    id,
-    marka,
-    isim,
-    il,
-    ilce,
-    enlem,
-    boylam,
-    aktif,
-    visibility_status,
-    veri_kaynagi,
-    guncellenme_tarihi,
-    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami, son_guncelleme),
-    fiyat_gecmisi (yakit_tipi, fiyat_farki, degisim_tarihi)
+    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami, son_guncelleme)
   ''';
 
   static Future<List<Station>> fetchStations({
@@ -95,11 +53,7 @@ class SupabaseService {
         'lng': longitude,
         'max_dist_meters': maxDistMeters.toInt(),
         'max_results': maxResults,
-      }).select(_stationSelect).order(
-            'degisim_tarihi',
-            referencedTable: 'fiyat_gecmisi',
-            ascending: false,
-          ).limit(_priceHistoryEmbedLimit, referencedTable: 'fiyat_gecmisi');
+      }).select(_stationSelect);
 
       lastStationFetchError = null;
       return _parseStations(response);
@@ -125,11 +79,7 @@ class SupabaseService {
         'lat': latitude,
         'lng': longitude,
         'max_dist_meters': maxDistMeters.toInt(),
-      }).select(_stationSelect).order(
-            'degisim_tarihi',
-            referencedTable: 'fiyat_gecmisi',
-            ascending: false,
-          ).limit(_priceHistoryEmbedLimit, referencedTable: 'fiyat_gecmisi');
+      }).select(_stationSelect);
 
       final stations = _parseStations(response);
       if (stations.length >= 50 && maxResults > stations.length) {
@@ -210,11 +160,7 @@ class SupabaseService {
         'max_dist_meters': maxDistMeters.toInt(),
         'max_results': maxResults,
         'brand_filter': brandLabels,
-      }).select(_stationListSelect).order(
-            'degisim_tarihi',
-            referencedTable: 'fiyat_gecmisi',
-            ascending: false,
-          ).limit(_priceHistoryEmbedLimit, referencedTable: 'fiyat_gecmisi');
+      }).select(_stationSelect);
 
       final rows = List<dynamic>.from(response);
 
@@ -271,14 +217,8 @@ class SupabaseService {
       while (true) {
         final page = await client
             .from('istasyonlar')
-            .select(_stationListSelect)
+            .select(_stationSelect)
             .inFilter('marka', brandLabels)
-            .order(
-              'degisim_tarihi',
-              referencedTable: 'fiyat_gecmisi',
-              ascending: false,
-            )
-            .limit(_priceHistoryEmbedLimit, referencedTable: 'fiyat_gecmisi')
             .range(start, start + pageSize - 1);
         final pageRows = List<dynamic>.from(page);
         rows.addAll(pageRows);
@@ -405,13 +345,7 @@ class SupabaseService {
     while (true) {
       final page = await client
           .from('istasyonlar')
-          .select(_stationListSelect)
-          .order(
-            'degisim_tarihi',
-            referencedTable: 'fiyat_gecmisi',
-            ascending: false,
-          )
-          .limit(_priceHistoryEmbedLimit, referencedTable: 'fiyat_gecmisi')
+          .select(_stationSelect)
           .range(start, start + pageSize - 1);
       final pageRows = List<dynamic>.from(page);
       rows.addAll(pageRows);
@@ -450,108 +384,23 @@ class SupabaseService {
     return parsed;
   }
 
-  // ─── Kullanıcı profili ve favoriler ─────────────────────────────────────
-
-  static Future<void> upsertUserProfile({
-    required String uid,
-    String? displayName,
-    String? email,
-    String? avatarUrl,
-  }) async {
+  /// İlin istasyonlarının ortası: konum bilinmezken harita burada açılır.
+  static Future<LatLng?> ilMerkezi(String il) async {
     try {
-      await client.from('fullet_users').upsert({
-        'firebase_uid': uid,
-        if (displayName != null) 'display_name': displayName,
-        if (email != null) 'email': email,
-        if (avatarUrl != null) 'avatar_url': avatarUrl,
-      });
-    } catch (e, s) {
-      _reportSilently('upsertUserProfile', e, s);
-    }
-  }
-
-  /// fullet_users satırını siler; fullet_favorites ve price_alerts FK
-  /// ON DELETE CASCADE ile birlikte silinir. Diğer metodların aksine hatayı
-  /// yutmuyor — bu kullanıcının bilerek tetiklediği bir işlem, başarısız
-  /// olursa arayan taraf bunu bilmeli (Ayarlar ekranı hata gösterecek).
-  static Future<void> deleteUserData(String uid) async {
-    await client.from('fullet_users').delete().eq('firebase_uid', uid);
-  }
-
-  static Future<Set<String>> getUserFavorites(String uid) async {
-    try {
-      final response = await client
-          .from('fullet_favorites')
-          .select('station_id')
-          .eq('firebase_uid', uid);
-      return List<dynamic>.from(response)
-          .map((row) => row['station_id'] as String)
-          .toSet();
-    } catch (e, s) {
-      _reportSilently('getUserFavorites', e, s);
-      return {};
-    }
-  }
-
-  static Future<void> addFavorite(String uid, String stationId) async {
-    try {
-      await client.from('fullet_favorites').upsert(
-        {
-          'firebase_uid': uid,
-          'station_id': stationId,
-        },
-        onConflict: 'firebase_uid,station_id',
-      );
-    } catch (e, s) {
-      _reportSilently('addFavorite', e, s);
-    }
-  }
-
-  static Future<void> removeFavorite(String uid, String stationId) async {
-    try {
-      await client
-          .from('fullet_favorites')
-          .delete()
-          .eq('firebase_uid', uid)
-          .eq('station_id', stationId);
-    } catch (e, s) {
-      _reportSilently('removeFavorite', e, s);
-    }
-  }
-
-  static Future<void> syncLocalFavorites(
-      String uid, Set<String> stationIds) async {
-    if (stationIds.isEmpty) return;
-    try {
-      final rows = stationIds
-          .map((id) => {'firebase_uid': uid, 'station_id': id})
-          .toList();
-      await client
-          .from('fullet_favorites')
-          .upsert(rows, onConflict: 'firebase_uid,station_id');
+      final satirlar = await client
+          .from('istasyonlar')
+          .select('enlem, boylam')
+          .eq('il', il)
+          .limit(500);
+      return ortaNokta([
+        for (final satir in satirlar)
+          if ((satir['enlem'], satir['boylam'])
+              case (final num enlem, final num boylam))
+            LatLng(enlem.toDouble(), boylam.toDouble()),
+      ]);
     } catch (e) {
-      appLog('syncLocalFavorites failed: $e');
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-
-  static Future<List<NewsItem>> fetchNews() async {
-    try {
-      final response = await client
-          .from('haberler')
-          .select('baslik, link, kaynak, tarih')
-          .order('tarih', ascending: false)
-          .limit(10);
-
-      return List<dynamic>.from(response)
-          .whereType<Map<String, dynamic>>()
-          .map(NewsItem.fromJson)
-          .where((news) => news.title.isNotEmpty && news.link.isNotEmpty)
-          .toList(growable: false);
-    } catch (e) {
-      appLog('News fetch failed: $e');
-      return [];
+      appLog('İl merkezi alınamadı: $e');
+      return null;
     }
   }
 
@@ -574,8 +423,8 @@ class SupabaseService {
           .select('marka, istasyon_sayisi');
 
       final keys = <String>{};
-      for (final row in List<dynamic>.from(response)
-          .whereType<Map<String, dynamic>>()) {
+      for (final row
+          in List<dynamic>.from(response).whereType<Map<String, dynamic>>()) {
         final brand = row['marka']?.toString();
         if (brand == null || brand.trim().isEmpty) continue;
         final raw = row['istasyon_sayisi'];

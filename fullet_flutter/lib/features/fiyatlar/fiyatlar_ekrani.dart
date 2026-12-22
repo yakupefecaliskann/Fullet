@@ -7,6 +7,7 @@ import '../../data/yayin/yayin_modelleri.dart';
 import '../../providers/user_preferences_provider.dart';
 import '../../theme/pano.dart';
 import '../../utils/turkce_bicim.dart';
+import '../ayarlar/ayarlar_ekrani.dart';
 import '../bildirimler/bildirim_daveti.dart';
 import '../bildirimler/bildirim_denetleyicisi.dart';
 import '../bildirimler/bildirimler_ekrani.dart';
@@ -99,6 +100,14 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                         builder: (_) => const BildirimlerEkrani()),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Ayarlar',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const AyarlarEkrani()),
                   ),
                 ),
               ],

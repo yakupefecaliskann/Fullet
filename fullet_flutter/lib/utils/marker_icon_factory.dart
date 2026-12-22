@@ -66,14 +66,12 @@ class MarkerIconFactory {
     required String priceText,
     required bool hasPrice,
     required String priceStatus,
-    required bool isCheapest,
-    required bool isMostLogical,
     required bool compact,
     bool isSelected = false,
     bool isLowPriority = false,
   }) async {
     final key =
-        'price|$brand|$priceText|$hasPrice|$priceStatus|$isCheapest|$isMostLogical|$compact|$isSelected|$isLowPriority';
+        'price|$brand|$priceText|$hasPrice|$priceStatus|$compact|$isSelected|$isLowPriority';
     final cached = _cacheGet(key);
     if (cached != null) return cached;
 
@@ -81,8 +79,6 @@ class MarkerIconFactory {
       brand: brand,
       hasPrice: hasPrice,
       priceStatus: priceStatus,
-      isCheapest: isCheapest,
-      isMostLogical: isMostLogical,
     );
     // Madde 21: `low_priority` = 7 gündür doğrulanmamış kayıt. Silinmez ve
     // gizlenmez (fiyatı hâlâ doğru olabilir) ama görsel olarak geri çekilir;
@@ -124,27 +120,9 @@ class MarkerIconFactory {
     required String brand,
     required bool hasPrice,
     required String priceStatus,
-    required bool isCheapest,
-    required bool isMostLogical,
   }) {
     if (!hasPrice) {
       return _noPricePaletteFor(brand);
-    }
-
-    if (isMostLogical) {
-      return const _MarkerPalette(
-        background: Color(0xFF0D9488),
-        foreground: Colors.white,
-        border: Color(0xFF0A7167),
-      );
-    }
-
-    if (isCheapest) {
-      return const _MarkerPalette(
-        background: Color(0xFF3B82F6),
-        foreground: Colors.white,
-        border: Color(0xFF1D4ED8),
-      );
     }
 
     if (priceStatus == 'stale') {
@@ -368,12 +346,12 @@ class MarkerIconFactory {
       ..color = Colors.white
       ..isAntiAlias = true;
     final ringPaint = Paint()
-      ..color = const Color(0xFF0D9488)
+      ..color = const Color(0xFF111111)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..isAntiAlias = true;
     final tipPaint = Paint()
-      ..color = const Color(0xFF0D9488)
+      ..color = const Color(0xFF111111)
       ..isAntiAlias = true;
 
     const bubbleRect = Rect.fromLTWH(12, 5, 56, 44);
@@ -397,7 +375,7 @@ class MarkerIconFactory {
     _drawCenteredText(
       canvas: canvas,
       text: 'istasyon',
-      color: const Color(0xFF0D9488),
+      color: const Color(0xFF111111),
       maxWidth: 48,
       center: const Offset(width / 2, 38),
       startFontSize: 9,

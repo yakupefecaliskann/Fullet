@@ -1,0 +1,102 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
+import 'package:fullet_flutter/models/station.dart';
+import 'package:fullet_flutter/theme/pano.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+Station _istasyon(String id, String marka, {String? fiyat}) =>
+    Station.fromJson({
+      'id': id,
+      'marka': marka,
+      'il': 'ISTANBUL',
+      'ilce': 'Kadıköy',
+      'enlem': 41.01,
+      'boylam': 29.0,
+      'visibility_status': 'visible',
+      'fiyatlar': [
+        if (fiyat != null)
+          {'yakit_tipi': 'LPG', 'fiyat': fiyat, 'price_status': 'fresh'},
+      ],
+    });
+
+Future<List<String>> _kur(WidgetTester tester,
+    {LatLng? konum, double yazi = 1}) async {
+  final secilen = <String>[];
+  await tester.pumpWidget(MaterialApp(
+    theme: PanoTema.acik(),
+    builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: yazi, maxScaleFactor: yazi, child: child!),
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: TextButton(
+          child: const Text('aç'),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            builder: (_) => IstasyonAramaSayfasi(
+              stationsFuture: SynchronousFuture([
+                _istasyon('favori', 'Opet', fiyat: '38,2'),
+                _istasyon('yeni', 'Shell'),
+                _istasyon('diger', 'Aytemiz', fiyat: '38,5'),
+              ]),
+              location: konum,
+              selectedFuel: 'LPG',
+              selectedBrands: const {},
+              favoriteStationIds: const {'favori'},
+              recentStationIds: const ['yeni'],
+              onSearchSubmitted: () {},
+              onStationSelected: (s) => secilen.add(s.id),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('aç'));
+  await tester.pumpAndSettle();
+  return secilen;
+}
+
+Future<void> _yaz(WidgetTester tester, String metin) async {
+  await tester.enterText(find.byType(TextField), metin);
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+void main() {
+  testWidgets('yazmadan önce favoriler ve son bakılanlar; seçince kapanır',
+      (tester) async {
+    final secilen = await _kur(tester, konum: const LatLng(41, 29));
+    expect(find.text('Opet - Kadıköy'), findsOneWidget);
+    expect(find.text('Shell - Kadıköy'), findsOneWidget);
+    expect(find.text('Aytemiz - Kadıköy'), findsNothing);
+    expect(find.text('Kadıköy, İstanbul · 1,1 km'), findsNWidgets(2));
+    expect(find.text('38,20'), findsOneWidget);
+    expect(find.text('Fiyat yok'), findsOneWidget);
+
+    await tester.tap(find.text('Shell - Kadıköy'));
+    await tester.pumpAndSettle();
+    expect(secilen, ['yeni']);
+    expect(find.byType(IstasyonAramaSayfasi), findsNothing);
+  });
+
+  testWidgets('yazınca bütün istasyonlarda arar; sonuç yoksa söyler',
+      (tester) async {
+    await _kur(tester);
+    await _yaz(tester, 'aytemiz');
+    expect(find.text('Aytemiz - Kadıköy'), findsOneWidget);
+    expect(find.text('Kadıköy, İstanbul'), findsOneWidget,
+        reason: 'konum bilinmiyorken uzaklık yazılmaz');
+    await _yaz(tester, 'yok böyle');
+    expect(find.text('"yok böyle" için sonuç yok.'), findsOneWidget);
+  });
+
+  testWidgets('320 dp, 2× yazı: taşma yok', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _kur(tester, yazi: 2);
+    expect(tester.takeException(), isNull);
+  });
+}

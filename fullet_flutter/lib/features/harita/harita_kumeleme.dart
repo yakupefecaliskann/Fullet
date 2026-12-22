@@ -1,6 +1,5 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../models/map_focus_mode.dart';
 import '../../models/station.dart';
 import '../../utils/distance_calculator.dart';
 
@@ -91,7 +90,6 @@ List<Station> seyreltilmisIstasyonlar({
   required Set<String> favoriteStationIds,
   required Set<String> selectedBrands,
   required LatLng currentLocation,
-  required MapFocusMode focusMode,
 }) {
   if (zoom >= 13.2 || stations.length <= 8) {
     return stations;
@@ -123,7 +121,7 @@ List<Station> seyreltilmisIstasyonlar({
           longitude,
         ) ??
         999;
-    var score = isaretciOnceligi(price, distanceKm, focusMode: focusMode);
+    var score = isaretciOnceligi(price, distanceKm);
     if (favoriteStationIds.contains(station.id)) {
       score -= 12;
     }
@@ -149,7 +147,6 @@ List<IstasyonKumesi> istasyonKumeleri({
   required String fuelType,
   required double zoom,
   required LatLng currentLocation,
-  required MapFocusMode focusMode,
 }) {
   final config = seyreltmeAyari(zoom);
   final byCell = <String, List<Station>>{};
@@ -167,10 +164,9 @@ List<IstasyonKumesi> istasyonKumeleri({
   final clusters = byCell.entries
       .map((entry) => IstasyonKumesi.fromStations(entry.key, entry.value))
       .toList()
-    ..sort((a, b) => _kumeOnceligi(a, fuelType,
-            currentLocation: currentLocation, focusMode: focusMode)
-        .compareTo(_kumeOnceligi(b, fuelType,
-            currentLocation: currentLocation, focusMode: focusMode)));
+    ..sort((a, b) =>
+        _kumeOnceligi(a, fuelType, currentLocation: currentLocation).compareTo(
+            _kumeOnceligi(b, fuelType, currentLocation: currentLocation)));
 
   return clusters.take(config.maxMarkers).toList(growable: false);
 }
@@ -244,26 +240,15 @@ bool bolgeYenidenCekilmeli(
   return movedMeters > radiusMeters * 0.35 || radiusDelta > 0.35;
 }
 
-/// İşaretçinin öncelik puanı; DÜŞÜK puan önce gelir. "En yakın" kipinde
-/// yalnızca uzaklık, "en ucuz" kipinde yalnızca fiyat sayılır; akıllı kipte
-/// fiyata km başına 0,03 eklenir. Fiyatı olmayan istasyon (konum istasyonu)
-/// fiyat sayılan kiplerde fiyatlıların hep arkasında kalır.
-double isaretciOnceligi(
-  double? price,
-  double distanceKm, {
-  required MapFocusMode focusMode,
-}) {
-  if (focusMode == MapFocusMode.nearest) return distanceKm;
-  if (price == null) return 10000 + distanceKm;
-  if (focusMode == MapFocusMode.cheapest) return price;
-  return price + (distanceKm * 0.03);
-}
+/// İşaretçinin öncelik puanı; DÜŞÜK puan önce gelir: önce fiyatlı istasyonlar,
+/// kendi içinde yakın olan.
+double isaretciOnceligi(double? price, double distanceKm) =>
+    price == null ? 10000 + distanceKm : distanceKm;
 
 double _kumeOnceligi(
   IstasyonKumesi cluster,
   String fuelType, {
   required LatLng currentLocation,
-  required MapFocusMode focusMode,
 }) {
   final minPrice = cluster.minPriceFor(fuelType);
   final distanceKm = getDistanceKm(
@@ -273,6 +258,6 @@ double _kumeOnceligi(
         cluster.center.longitude,
       ) ??
       999;
-  return isaretciOnceligi(minPrice, distanceKm, focusMode: focusMode) -
+  return isaretciOnceligi(minPrice, distanceKm) -
       (cluster.stations.length * 0.01);
 }
