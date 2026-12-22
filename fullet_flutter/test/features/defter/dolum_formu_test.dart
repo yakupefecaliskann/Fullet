@@ -7,6 +7,7 @@ import 'package:fullet_flutter/features/defter/defter_denetleyicisi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
 import '../../data/defter/ornek_dolum.dart';
+import '../../destek/olaylar.dart';
 import 'defter_kurulumu.dart';
 
 final _litre = find.byKey(const ValueKey('Litre'));
@@ -68,6 +69,28 @@ Future<DefterDenetleyicisi> _formuAc(
 }
 
 void main() {
+  testWidgets('kaydedilen dolum içeriği olmadan ölçülür', (tester) async {
+    final olaylar = olaylariIzle();
+    final tercihler = DolabilenTercihler()..dolu = true;
+    await _formuAc(tester, tercihler: tercihler);
+    await _yaz(tester, _litre, '40,5');
+    await _kaydet(tester);
+    expect(olaylar, isEmpty, reason: 'yazılamadı');
+    tercihler.dolu = false;
+    await _kaydet(tester);
+    expect(olaylar, ['refuel_added']);
+  });
+
+  testWidgets('düzenleme yeni dolum sayılmaz', (tester) async {
+    final olaylar = olaylariIzle();
+    await _formuAc(tester,
+        dolumlar: [ornekDolum('a', '2026-12-10', marka: 'Opet')],
+        duzenlenen: 'Motorin · Opet');
+    await _yaz(tester, _litre, '10');
+    await _kaydet(tester);
+    expect(olaylar, isEmpty);
+  });
+
   testWidgets('litre yazılınca tutar il fiyatından önerilir ve kaydedilir',
       (tester) async {
     final defter = await _formuAc(tester);

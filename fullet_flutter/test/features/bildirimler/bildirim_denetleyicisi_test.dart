@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
+import '../../destek/olaylar.dart';
 import '../../destek/saglayicilar.dart';
 import 'sahte_abonelik.dart';
 
@@ -254,6 +255,19 @@ void main() {
     abonelik.bekle!.complete();
     await Future.wait([ilk, secim]);
     expect(abonelik.aboneler, {'il_istanbul_motorin', 'beklenti_motorin'});
+  });
+
+  test('bildirim tercihi ölçülür: verildi, reddedildi, istenmedi', () async {
+    final olaylar = olaylariIzle();
+    final d = await kur(bildirimSecildi: false);
+    await d.bildirimleriAc();
+    izin = pencereCikar = false;
+    await d.bildirimleriAc();
+    await d.davetiKapat();
+    expect(olaylar, [
+      for (final yanit in ['granted', 'denied', 'declined'])
+        'notification_choice {choice: $yanit}',
+    ]);
   });
 
   test('davet kapatılınca bir daha gösterilmez', () async {

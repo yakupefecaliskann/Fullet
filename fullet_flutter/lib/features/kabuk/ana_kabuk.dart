@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../services/analytics_service.dart';
 import '../../theme/pano.dart';
 import '../defter/defter_ekrani.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
@@ -43,10 +46,14 @@ class _AnaKabukState extends State<AnaKabuk> {
   /// istasyonları indirir; kullanıcı ona geçmeden bunlar olmaz.
   final _acilanlar = {AnaKabuk.anaSekme};
 
-  void _sec(KabukSekmesi sekme) => setState(() {
-        _secili = sekme;
-        _acilanlar.add(sekme);
-      });
+  void _sec(KabukSekmesi sekme) {
+    if (sekme == _secili) return;
+    unawaited(AnalyticsService.logTabOpened(sekme.name));
+    setState(() {
+      _secili = sekme;
+      _acilanlar.add(sekme);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

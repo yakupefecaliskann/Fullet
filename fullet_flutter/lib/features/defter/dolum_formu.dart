@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/defter/dolum.dart';
 import '../../providers/user_preferences_provider.dart';
+import '../../services/analytics_service.dart';
 import '../../theme/pano.dart';
 import '../../utils/brand_utils.dart';
 import '../../utils/turkce_bicim.dart';
@@ -171,7 +172,9 @@ class _DolumFormuState extends State<DolumFormu> {
       marka: _marka,
     );
     final defter = context.read<DefterDenetleyicisi>();
-    await _bitir(eski == null ? defter.ekle(dolum) : defter.duzenle(dolum));
+    final yazma = eski == null ? defter.ekle(dolum) : defter.duzenle(dolum);
+    await _bitir(yazma);
+    if (eski == null && await yazma) await AnalyticsService.logRefuelAdded();
   }
 
   Future<void> _sil(Dolum dolum) =>

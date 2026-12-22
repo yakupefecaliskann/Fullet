@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/analytics_service.dart';
 
 class UserPreferencesProvider extends ChangeNotifier {
   String selectedFuel = 'Kursunsuz 95';
@@ -31,6 +35,7 @@ class UserPreferencesProvider extends ChangeNotifier {
   // Anlık güncelleme (chip bar için) — arka planda kaydeder
   void setSelectedFuel(String fuel) {
     selectedFuel = fuel;
+    unawaited(AnalyticsService.logFuelTypeChanged(fuel));
     notifyListeners();
     SharedPreferences.getInstance()
         .then((p) => p.setString('defaultFuel', fuel));

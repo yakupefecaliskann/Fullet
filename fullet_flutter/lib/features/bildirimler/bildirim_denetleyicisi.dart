@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/user_preferences_provider.dart';
+import '../../services/analytics_service.dart';
 import '../../utils/app_log.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'bildirim_konulari.dart';
@@ -108,7 +109,9 @@ class BildirimDenetleyicisi extends ChangeNotifier {
     }
     await _tercihler.setBool(_davetAnahtari, true);
     final verildi = await _izinSor();
-    _izinli = await _izinVarMi();
+    final izinli = _izinli = await _izinVarMi();
+    unawaited(AnalyticsService.logNotificationChoice(
+        izinli ? NotificationChoice.granted : NotificationChoice.denied));
     _bildir();
     // Abonelik ağ bekler; izni isteyen ekran beklemesin.
     unawaited(_esitle());
@@ -125,7 +128,10 @@ class BildirimDenetleyicisi extends ChangeNotifier {
     await _esitle();
   }
 
+  /// Kullanıcı bildirim istemedi.
   Future<void> davetiKapat() async {
+    unawaited(
+        AnalyticsService.logNotificationChoice(NotificationChoice.declined));
     await _tercihler.setBool(_davetAnahtari, true);
     _bildir();
   }

@@ -306,7 +306,6 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   void _selectFuel(String fuelKey) {
     context.read<UserPreferencesProvider>().setSelectedFuel(fuelKey);
-    unawaited(AnalyticsService.logFuelTypeChanged(fuelKey));
     setState(() => _visibleStation = null);
     _isaretcileriYenile();
   }

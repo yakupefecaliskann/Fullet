@@ -6,6 +6,7 @@ import 'package:fullet_flutter/theme/pano.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
+import '../../destek/olaylar.dart';
 import '../../destek/saglayicilar.dart';
 
 /// HaritaEkrani testte kurulamadığı için harita sekmesine konan widget;
@@ -100,6 +101,16 @@ void main() {
       _yalnizcaGorunen(sekme);
     }
     expect(kurulum(), 1);
+  });
+
+  testWidgets('sekme değişince ölçülür; seçili sekmeye dokunmak sayılmaz',
+      (tester) async {
+    final olaylar = olaylariIzle();
+    await _kur(tester);
+    await _gec(tester, KabukSekmesi.fiyatlar);
+    await _gec(tester, KabukSekmesi.defter);
+    await _gec(tester, KabukSekmesi.defter);
+    expect(olaylar, ['tab_opened {tab: defter}']);
   });
 
   testWidgets('geri tuşu önce Fiyatlar\'a döner, oradan uygulamadan çıkar',

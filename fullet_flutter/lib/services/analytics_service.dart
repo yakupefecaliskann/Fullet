@@ -1,14 +1,22 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:flutter/foundation.dart';
 
 import '../utils/app_log.dart';
 
+enum NotificationChoice { granted, denied, declined }
+
 class AnalyticsService {
   static final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
+
+  /// Testler olayları burada görür; Firebase testte kurulu değildir.
+  @visibleForTesting
+  static void Function(String name, Map<String, Object>? parameters)? onEvent;
 
   static Future<void> _log(
     String name, [
     Map<String, Object>? parameters,
   ]) async {
+    onEvent?.call(name, parameters);
     try {
       await _analytics.logEvent(name: name, parameters: parameters);
     } catch (e) {
@@ -68,6 +76,16 @@ class AnalyticsService {
       });
 
   static Future<void> logOnboardingCompleted() => _log('onboarding_completed');
+
+  static Future<void> logTabOpened(String tab) =>
+      _log('tab_opened', {'tab': tab});
+
+  /// Bildirim izni oranı. `declined`: kullanıcı istemedi, izin sorulmadı.
+  static Future<void> logNotificationChoice(NotificationChoice choice) =>
+      _log('notification_choice', {'choice': choice.name});
+
+  /// Dolumun içeriği (tutar, litre, marka) gönderilmez: Defter telefonda kalır.
+  static Future<void> logRefuelAdded() => _log('refuel_added');
 
   static Future<void> logNotificationOpened({
     required int notificationId,
