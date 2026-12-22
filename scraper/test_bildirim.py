@@ -278,38 +278,20 @@ class _SahteOturum:
         self.yanitlar = list(yanitlar)
         self.cagrilar = []
 
-    def _sonraki(self, *args, **kwargs):
+    def post(self, *args, **kwargs):
         self.cagrilar.append((args, kwargs))
         yanit = self.yanitlar.pop(0)
         if isinstance(yanit, Exception):
             raise yanit
         return yanit
 
-    get = post = _sonraki
+
+def _gecerli_kayit(**degisen):
+    return {"kimlik": "gerceklesti:Motorin:zam:x", "tur": "gerceklesti", "yakit": "Motorin", "yon": "zam",
+            "olay_zamani": _saat_once(3), "karar": _saat_once(0), "gonderim": "kuru", **degisen}
 
 
 class OncekiAkisTest(unittest.TestCase):
-    URL = "https://ornek.invalid/veri/v1/bildirimler.json"
-
-    def test_404_ilk_kurulum(self):
-        self.assertIsNone(b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(404))))
-
-    def test_gecerli_akis(self):
-        oturum = _SahteOturum(_yanit(200, {"surum": 1, "bildirimler": []}))
-        self.assertEqual(b.onceki_akisi_oku(self.URL, oturum), {"surum": 1, "bildirimler": []})
-        (args, _), = oturum.cagrilar
-        self.assertEqual(args, (self.URL,))
-
-    def test_diger_hatalar_istisna(self):
-        with self.assertRaises(requests.HTTPError):
-            b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(500)))
-        with self.assertRaises(ValueError):
-            b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(200, {"surum": 2, "bildirimler": []})))
-        with self.assertRaises(ValueError):
-            b.onceki_akisi_oku(self.URL, _SahteOturum(_yanit(200, b"<html>")))
-
-
-class OncekiDosyaTest(unittest.TestCase):
     def setUp(self):
         self.kok = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.kok, True)
@@ -320,17 +302,26 @@ class OncekiDosyaTest(unittest.TestCase):
             f.write(icerik if isinstance(icerik, str) else json.dumps(icerik))
 
     def test_dosya_yoksa_ilk_kurulum(self):
-        self.assertIsNone(b.onceki_akisi_dosyadan(self.yol))
+        self.assertIsNone(b.onceki_akisi_oku(self.yol))
 
     def test_gecerli_dosya(self):
-        self._yaz({"surum": 1, "guncelleme": "x", "bildirimler": []})
-        self.assertEqual(b.onceki_akisi_dosyadan(self.yol)["bildirimler"], [])
+        self._yaz({"surum": 1, "guncelleme": "x", "bildirimler": [_gecerli_kayit()]})
+        self.assertEqual(len(b.onceki_akisi_oku(self.yol)["bildirimler"]), 1)
 
     def test_bozuk_dosya_istisna(self):
         for icerik in ({"surum": 2, "bildirimler": []}, {"surum": 1}, [], "{yarım"):
             self._yaz(icerik)
             with self.assertRaises(ValueError, msg=str(icerik)):
-                b.onceki_akisi_dosyadan(self.yol)
+                b.onceki_akisi_oku(self.yol)
+
+    def test_bozuk_kayit_karardan_once_yakalanir(self):
+        # Denetlenmeseydi _soguk_mu KeyError ya da TypeError atardı (yakalanan hata kümesinde değiller).
+        bozuklar = [{}, "metin", _gecerli_kayit(yon=None), _gecerli_kayit(karar="dün"),
+                    _gecerli_kayit(olay_zamani=5), {k: v for k, v in _gecerli_kayit().items() if k != "tur"}]
+        for kayit in bozuklar:
+            self._yaz({"surum": 1, "bildirimler": [_gecerli_kayit(), kayit]})
+            with self.subTest(kayit=kayit), self.assertRaisesRegex(ValueError, "1. kayd"):
+                b.onceki_akisi_oku(self.yol)
 
 
 class GonderTest(unittest.TestCase):
@@ -343,6 +334,7 @@ class GonderTest(unittest.TestCase):
         self.assertEqual(args, ("https://fcm.googleapis.com/v1/projects/fullet-x/messages:send",))
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer belirtec")
         self.assertEqual(kwargs["json"], b.fcm_mesaji(self.MESAJ))
+        self.assertEqual(kwargs["timeout"], (5, 10))
 
     def test_hata_digerlerini_durdurmaz(self):
         oturum = _SahteOturum(_yanit(404, b"topic yok"), requests.ConnectionError("x"), _yanit(200))
@@ -350,11 +342,18 @@ class GonderTest(unittest.TestCase):
         self.assertEqual(hatalar, [("beklenti_motorin", "HTTP 404: topic yok"), ("beklenti_motorin", "ConnectionError")])
         self.assertEqual(len(oturum.cagrilar), 3)
 
-    def test_post_okuma_hatasi_yeniden_denenmez(self):
-        oturum = b._oturum("POST")
-        retry = oturum.get_adapter("https://fcm.googleapis.com").max_retries
-        self.assertEqual((retry.read, retry.allowed_methods), (0, frozenset({"POST"})))
-        self.assertIsNone(b._oturum("GET").get_adapter("https://x").max_retries.read)
+    def test_sure_dolunca_kalanlar_gonderilmez(self):
+        zamanlar = iter([0.0, 10.0, 479.0, 481.0, 482.0])  # başlangıç, sonra her mesajdan önce
+        oturum = _SahteOturum(_yanit(200), _yanit(200))
+        hatalar = b.gonder([self.MESAJ] * 4, "p", "t", oturum, saat=lambda: next(zamanlar))
+        self.assertEqual(len(oturum.cagrilar), 2)
+        self.assertEqual(hatalar, [("beklenti_motorin", "gönderim süresi doldu, gönderilmedi")] * 2)
+
+    def test_oturum_okuma_hatasini_ve_retry_after_i_yeniden_denemez(self):
+        retry = b._oturum().get_adapter("https://fcm.googleapis.com").max_retries
+        self.assertEqual((retry.read, retry.allowed_methods, retry.respect_retry_after_header),
+                         (0, frozenset({"POST"}), False))
+        self.assertIn(429, retry.status_forcelist)
 
 
 def _yayin_klasoru(kok, ozet):
@@ -376,84 +375,102 @@ def _oku(yol):
         return json.load(f)
 
 
+BOS_AKIS = {"surum": 1, "bildirimler": []}
+
+
 class KararKomutuTest(unittest.TestCase):
-    def _kos(self, okuyucu, gonder=True):
-        kok = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, kok, True)
-        v1 = _yayin_klasoru(kok, _ozet([_olay()]))
-        args = argparse.Namespace(klasor=kok, onceki_url="u", onceki_dosya=None, gonder=gonder)
-        cikti = io.StringIO()
-        with contextlib.redirect_stdout(cikti):
-            kod = b.karar_komutu(args, okuyucu, SIMDI)
-        return kod, kok, v1, cikti.getvalue()
+    def setUp(self):
+        self.kok = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.kok, True)
+        self.v1 = _yayin_klasoru(self.kok, _ozet([_olay()]))
+        self.onceki = os.path.join(self.kok, "onceki.json")
+
+    def _kos(self, onceki=BOS_AKIS, gonder=True, deneme=1):
+        """onceki: dosyaya yazılacak akış, metin ya da None (dosya yok)."""
+        if onceki is not None:
+            with open(self.onceki, "w", encoding="utf-8") as f:
+                f.write(onceki if isinstance(onceki, str) else json.dumps(onceki))
+        args = argparse.Namespace(klasor=self.kok, onceki_dosya=self.onceki, gonder=gonder, deneme=deneme)
+        with contextlib.redirect_stdout(io.StringIO()) as cikti:
+            kod = b.karar_komutu(args, SIMDI)
+        return kod, cikti.getvalue()
+
+    def _gonderilecek(self):
+        return _oku(os.path.join(self.kok, "gonderilecek.json"))
 
     def test_akis_yayina_gonderilecek_disariya(self):
-        kod, kok, v1, cikti = self._kos(lambda url: {"surum": 1, "bildirimler": []})
+        kod, cikti = self._kos(deneme=2)
         self.assertEqual(kod, 0)
-        self.assertEqual(len(_oku(os.path.join(v1, "bildirimler.json"))["bildirimler"]), 1)
-        self.assertEqual(len(_oku(os.path.join(kok, "gonderilecek.json"))["mesajlar"]), 2)
+        self.assertEqual(len(_oku(os.path.join(self.v1, "bildirimler.json"))["bildirimler"]), 1)
+        gonderilecek = self._gonderilecek()
+        self.assertEqual((gonderilecek["olusturma"], gonderilecek["deneme"]), (iso_utc(SIMDI), 2))
+        self.assertEqual(len(gonderilecek["mesajlar"]), 2)
         self.assertIn("planlandi: Motorine 2,10 TL zam geldi (2 konu, olaydan 3.0 sa sonra)", cikti)
+        self.assertIn("[OK] 1 yeni bildirim, 2 mesaj; akışta 1 kayıt.", cikti)
+
+    def test_yalnizca_yeni_kayitlar_yeni_sayilir(self):
+        eski = _gecerli_kayit(kimlik="beklenti:LPG:indirim:x", tur="beklenen", yakit="LPG", yon="indirim",
+                              karar=iso_utc(SIMDI))  # aynı karar zamanı: yeni sanılmamalı
+        _, cikti = self._kos({"surum": 1, "bildirimler": [eski]})
+        self.assertIn("[OK] 1 yeni bildirim, 2 mesaj; akışta 2 kayıt.", cikti)
 
     def test_onceki_okunamazsa_hicbir_sey_yazilmaz(self):
-        hatalar = (requests.ConnectionError("dns"), PermissionError("önbellek dosyası okunamadı"),
-                   ValueError("biçim"))
-        for hata in hatalar:
-            def okuyucu(kaynak, hata=hata):
-                raise hata
-            kod, kok, v1, cikti = self._kos(okuyucu)
-            self.assertEqual(kod, 1, type(hata).__name__)
-            self.assertFalse(os.path.exists(os.path.join(v1, "bildirimler.json")))
-            self.assertFalse(os.path.exists(os.path.join(kok, "gonderilecek.json")))
-            self.assertIn("[FAIL]", cikti)
+        os.mkdir(self.onceki)  # okunamayan yol (OSError)
+        for onceki in (None, "{yarım", {"surum": 2, "bildirimler": []}):
+            with self.subTest(onceki=onceki):
+                kod, cikti = self._kos(onceki) if onceki is not None else self._kos(None)
+                self.assertEqual(kod, 1)
+                self.assertFalse(os.path.exists(os.path.join(self.v1, "bildirimler.json")))
+                self.assertFalse(os.path.exists(os.path.join(self.kok, "gonderilecek.json")))
+                self.assertIn("[FAIL] Önceki bildirim akışı okunamadı", cikti)
+            if os.path.isdir(self.onceki):
+                os.rmdir(self.onceki)
 
     def test_ilk_kurulum_uyarisi(self):
-        kod, kok, _, cikti = self._kos(lambda url: None)
+        kod, cikti = self._kos(None)
         self.assertEqual(kod, 0)
         self.assertIn("ilk kurulum", cikti)
-        self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
+        self.assertEqual(self._gonderilecek()["mesajlar"], [])
 
-    def test_onceki_dosyadan_ikinci_koşuda_tekrar_yok(self):
-        kok = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, kok, True)
-        v1 = _yayin_klasoru(kok, _ozet([_olay()]))
-        onceki = os.path.join(kok, "onceki.json")
-        argv = ["karar", "--klasor", kok, "--onceki-dosya", onceki, "--gonder"]
-        cikti = io.StringIO()
-        with contextlib.redirect_stdout(cikti), mock.patch.object(b, "datetime", wraps=datetime) as saat:
+    def test_ilk_kurulumdan_sonra_ikinci_kosuda_tekrar_yok(self):
+        argv = ["karar", "--klasor", self.kok, "--onceki-dosya", self.onceki, "--gonder"]
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(b, "datetime", wraps=datetime) as saat:
             saat.now.return_value = SIMDI
             self.assertEqual(b.main(argv), 0)  # dosya yok: ilk kurulum, gönderim yok
-            self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
-            shutil.copy(os.path.join(v1, "bildirimler.json"), onceki)
+            self.assertEqual(self._gonderilecek()["mesajlar"], [])
+            shutil.copy(os.path.join(self.v1, "bildirimler.json"), self.onceki)
             self.assertEqual(b.main(argv), 0)
-        self.assertIn("ilk kurulum", cikti.getvalue())
-        self.assertEqual(_oku(os.path.join(kok, "gonderilecek.json")), {"mesajlar": []})
-        self.assertEqual([k["gonderim"] for k in _oku(os.path.join(v1, "bildirimler.json"))["bildirimler"]], ["ilk_kurulum"])
+        self.assertEqual(self._gonderilecek()["mesajlar"], [])
+        akis = _oku(os.path.join(self.v1, "bildirimler.json"))["bildirimler"]
+        self.assertEqual([k["gonderim"] for k in akis], ["ilk_kurulum"])
 
-    def test_onceki_kaynagi_zorunlu_ve_tek(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            for argv in (["karar", "--klasor", "k"], ["karar", "--klasor", "k", "--onceki-dosya", "a", "--onceki-url", "b"]):
-                with self.assertRaises(SystemExit):
-                    b.main(argv)
+    def test_onceki_dosya_zorunlu(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            b.main(["karar", "--klasor", "k"])
 
     def test_konusuz_olay_uyarisi(self):
         with mock.patch.object(b, "il_mesajlari", return_value=[]):
-            _, _, _, cikti = self._kos(lambda url: {"surum": 1, "bildirimler": []})
+            _, cikti = self._kos()
         self.assertIn("(0 konu", cikti)
         self.assertIn("[WARN] gerceklesti:Motorin:zam:", cikti)
 
 
 class GonderKomutuTest(unittest.TestCase):
-    def _dosya(self, mesajlar):
-        yol = os.path.join(tempfile.mkdtemp(), "gonderilecek.json")
-        with open(yol, "w", encoding="utf-8") as f:
-            json.dump({"mesajlar": mesajlar}, f)
-        return argparse.Namespace(dosya=yol)
+    ANAHTAR = {"FIREBASE_SERVICE_ACCOUNT": json.dumps({"project_id": "fullet-x"})}
 
-    def _kos(self, mesajlar, ortam, oturum=None):
-        cikti = io.StringIO()
-        with mock.patch.dict(os.environ, ortam, clear=False), contextlib.redirect_stdout(cikti):
-            os.environ.pop("FIREBASE_SERVICE_ACCOUNT", None) if not ortam else None
-            kod = b.gonder_komutu(self._dosya(mesajlar), lambda hesap: f"belirtec-{hesap['project_id']}", oturum)
+    def setUp(self):
+        self.kok = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.kok, True)
+
+    def _kos(self, mesajlar, ortam, oturum=None, deneme=1, karar_denemesi=1, saat_once=0.5):
+        yol = os.path.join(self.kok, "gonderilecek.json")
+        with open(yol, "w", encoding="utf-8") as f:
+            json.dump({"olusturma": _saat_once(saat_once), "deneme": karar_denemesi, "mesajlar": mesajlar}, f)
+        args = argparse.Namespace(dosya=yol, deneme=deneme)
+        with mock.patch.dict(os.environ, ortam, clear=False), contextlib.redirect_stdout(io.StringIO()) as cikti:
+            if "FIREBASE_SERVICE_ACCOUNT" not in ortam:
+                os.environ.pop("FIREBASE_SERVICE_ACCOUNT", None)
+            kod = b.gonder_komutu(args, lambda hesap: f"belirtec-{hesap['project_id']}", oturum, SIMDI)
         return kod, cikti.getvalue()
 
     def test_mesaj_yoksa_anahtar_gerekmez(self):
@@ -464,19 +481,109 @@ class GonderKomutuTest(unittest.TestCase):
         self.assertEqual(kod, 1)
         self.assertIn("FIREBASE_SERVICE_ACCOUNT yok; 1 mesaj", cikti)
 
+    def test_bozuk_anahtar_kirmizi(self):
+        for ham in ("{yarım", json.dumps({"type": "service_account"}), json.dumps(["x"])):
+            with self.subTest(ham=ham):
+                kod, cikti = self._kos([GonderTest.MESAJ], {"FIREBASE_SERVICE_ACCOUNT": ham}, _SahteOturum())
+                self.assertEqual(kod, 1)
+                self.assertIn("servis hesabı JSON'u değil ya da project_id yok; 1 mesaj", cikti)
+
     def test_gonderim(self):
-        ortam = {"FIREBASE_SERVICE_ACCOUNT": json.dumps({"project_id": "fullet-x"})}
         oturum = _SahteOturum(_yanit(200))
-        kod, cikti = self._kos([GonderTest.MESAJ], ortam, oturum)
+        kod, cikti = self._kos([GonderTest.MESAJ], self.ANAHTAR, oturum)
         self.assertEqual(kod, 0)
         self.assertIn("1/1 mesaj gönderildi", cikti)
         self.assertEqual(oturum.cagrilar[0][1]["headers"]["Authorization"], "Bearer belirtec-fullet-x")
 
     def test_kismi_hata_kirmizi(self):
-        ortam = {"FIREBASE_SERVICE_ACCOUNT": json.dumps({"project_id": "p"})}
-        kod, cikti = self._kos([GonderTest.MESAJ] * 2, ortam, _SahteOturum(_yanit(200), _yanit(500, b"x")))
+        kod, cikti = self._kos([GonderTest.MESAJ] * 2, self.ANAHTAR, _SahteOturum(_yanit(200), _yanit(500, b"x")))
         self.assertEqual(kod, 1)
         self.assertIn("[FAIL] 1/2 mesaj gönderildi.", cikti)
+
+    def test_yeniden_calistirmada_gonderilmez(self):
+        oturum = _SahteOturum()
+        kod, cikti = self._kos([GonderTest.MESAJ] * 3, self.ANAHTAR, oturum, deneme=2, karar_denemesi=1)
+        self.assertEqual((kod, oturum.cagrilar), (1, []))
+        self.assertIn("Karar 1. denemede verildi, bu 2. deneme", cikti)
+        # Bütün koşu yeniden çalıştırıldıysa karar da o denemede yeniden verilmiştir: gönderilir.
+        kod, _ = self._kos([GonderTest.MESAJ], self.ANAHTAR, _SahteOturum(_yanit(200)), deneme=2, karar_denemesi=2)
+        self.assertEqual(kod, 0)
+
+    def test_eski_karar_gonderilmez(self):
+        oturum = _SahteOturum(_yanit(200))
+        self.assertEqual(self._kos([GonderTest.MESAJ], self.ANAHTAR, oturum, saat_once=2)[0], 0)
+        oturum = _SahteOturum()
+        kod, cikti = self._kos([GonderTest.MESAJ], self.ANAHTAR, oturum, saat_once=2.1)
+        self.assertEqual((kod, oturum.cagrilar), (1, []))
+        self.assertIn("Karar 2.1 saat önce verilmiş (sınır 2 sa)", cikti)
+
+
+class UctanUcaTest(unittest.TestCase):
+    """yayin_verisi'nin gerçek çıktısıyla bildirim kararı (modüller arası sözleşme).
+
+    81 ilde Opet ve Aytemiz benzini 3 saat önce 47,21'den 49,31'e çıkardı.
+    """
+
+    def test_yayin_verisinden_il_bildirimlerine(self):
+        import yayin_verisi
+        from test_yayin_verisi import IL_ADLARI
+        from test_zam_tespiti import _SahteIstemci
+
+        simdi = datetime.now(timezone.utc)
+        once = iso_utc(simdi - timedelta(hours=3))
+        istasyonlar, gecmis, fiyatlar = [], [], []
+        for i, il in enumerate(IL_ADLARI):
+            for marka, onek in (("Opet", "o"), ("Aytemiz", "a")):
+                sid = f"{onek}{i}"
+                istasyonlar.append({"id": sid, "marka": marka, "il": il, "aktif": True, "visibility_status": "visible"})
+                gecmis.append({"id": len(gecmis), "istasyon_id": sid, "yakit_tipi": "Kursunsuz 95",
+                               "eski_fiyat": 47.21, "yeni_fiyat": 49.31, "degisim_tarihi": once})
+                fiyatlar.append({"id": len(fiyatlar), "istasyon_id": sid, "yakit_tipi": "Kursunsuz 95", "fiyat": 49.31,
+                                 "price_status": "fresh", "son_dogrulama": iso_utc(simdi - timedelta(hours=1))})
+        istemci = _SahteIstemci({"istasyonlar": istasyonlar, "fiyat_gecmisi": gecmis, "fiyatlar": fiyatlar})
+        kok = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, kok, True)
+        onceki = os.path.join(kok, "onceki.json")
+        with open(onceki, "w", encoding="utf-8") as f:
+            json.dump(BOS_AKIS, f)
+        with contextlib.redirect_stdout(io.StringIO()) as cikti:
+            self.assertEqual(yayin_verisi.main(["--gun", "14", "--klasor", os.path.join(kok, "v1")], istemci=istemci), 0)
+            self.assertEqual(b.main(["karar", "--klasor", kok, "--onceki-dosya", onceki, "--gonder"]), 0, cikti.getvalue())
+        mesajlar = _oku(os.path.join(kok, "gonderilecek.json"))["mesajlar"]
+        self.assertEqual(len(mesajlar), 81, cikti.getvalue())
+        self.assertEqual({m["konu"] for m in mesajlar}, {f"il_{il.lower()}_benzin" for il in IL_ADLARI})
+        self.assertEqual({m["baslik"] for m in mesajlar}, {"Benzine 2,10 TL zam geldi"})
+        self.assertEqual(mesajlar[0]["metin"], f"{IL_ADLARI[0]}: benzin artık 49,31 TL")
+
+
+class IsAkisiSozlesmesiTest(unittest.TestCase):
+    """bildirim.py ile iş akışları arasındaki elle tutulan sözleşmeler (YAML ayrıştırıcısı olmadan)."""
+
+    KOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows")
+
+    def _oku(self, ad):
+        with open(os.path.join(self.KOK, ad), encoding="utf-8") as f:
+            return f.read()
+
+    def test_onbellek_anahtari_akis_surumunu_tasir(self):
+        # Sürüm değişince eski akış hiç okunmaz (ilk kurulum); okunsaydı her koşu kararı düşürürdü.
+        onek = f"yayin-v1-s{b.SURUM}-"
+        for ad, beklenen in (("otopilot.yml", 2), ("admin-panel-pages.yml", 5)):
+            metin = self._oku(ad)
+            self.assertEqual(metin.count(onek), beklenen, ad)
+            self.assertNotRegex(metin.replace(onek, ""), r"yayin-v1-", ad)
+
+    def test_kararla_gonderim_ayni_deneme_numarasini_verir(self):
+        for ad in ("otopilot.yml", "admin-panel-pages.yml"):
+            self.assertTrue('--deneme "${{ github.run_attempt }}"' in self._oku(ad), ad)
+
+    def test_firebase_anahtari_yalnizca_gonderim_isinde(self):
+        metin = self._oku("admin-panel-pages.yml")
+        gonder_isi = metin.index("\n  gonder:\n")
+        self.assertNotIn("FIREBASE_SERVICE_ACCOUNT }}", metin[metin.index("\njobs:\n"):gonder_isi])
+        self.assertIn("secrets.FIREBASE_SERVICE_ACCOUNT }}", metin[gonder_isi:])
+        self.assertNotIn("npm", metin[gonder_isi:])
+        self.assertNotIn("secrets: inherit", self._oku("otopilot.yml"))
 
 
 if __name__ == "__main__":

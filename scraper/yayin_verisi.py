@@ -43,12 +43,13 @@ SURUM = 1
 # 81 il var (21 Aralık 2026: 81). Bundan azı okumanın yarıda kaldığını
 # ya da envanterin bozulduğunu gösterir; o durumda yayın yapılmaz.
 MIN_IL = 78
-IL_ADI = re.compile(r"^[A-Z]+$")
+# il kimliği (ISTANBUL) dosya adına dönüşür; yol karakteri taşıyamaz.
+IL_KIMLIGI = re.compile(r"[A-Z]+")
 
 
 def il_dosyasi(il: str) -> str:
-    if not IL_ADI.match(il):
-        raise ValueError(f"il adı ASCII büyük harf değil: {il!r}")
+    if not IL_KIMLIGI.fullmatch(il):
+        raise ValueError(f"il kimliği ASCII büyük harf değil: {il!r}")
     return f"il/{il.lower()}.json"
 
 
@@ -71,11 +72,12 @@ def dosyalara_bol(ozet: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return dosyalar
 
 
-def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> None:
-    """Dosyaları önce geçici bir klasöre yazar, sonra hedefin yerine koyar.
+def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> int:
+    """Dosyaları önce geçici bir klasöre yazar, sonra hedefin yerine koyar; yazılan bayt sayısını döner.
 
     Hedefte önceki bir yayından kalan dosya (ör. artık olmayan bir il) kalmaz.
     """
+    toplam = 0
     ust = os.path.dirname(os.path.abspath(klasor))
     os.makedirs(ust, exist_ok=True)
     gecici = tempfile.mkdtemp(prefix=".yayin-", dir=ust)
@@ -83,14 +85,17 @@ def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> None:
         for yol, icerik in dosyalar.items():
             tam = os.path.join(gecici, *yol.split("/"))
             os.makedirs(os.path.dirname(tam), exist_ok=True)
-            with open(tam, "w", encoding="utf-8") as dosya:
-                json.dump(icerik, dosya, ensure_ascii=False, separators=(",", ":"))
+            veri = json.dumps(icerik, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            with open(tam, "wb") as dosya:
+                dosya.write(veri)
+            toplam += len(veri)
         if os.path.exists(klasor):
             shutil.rmtree(klasor)
         os.replace(gecici, klasor)
     except BaseException:
         shutil.rmtree(gecici, ignore_errors=True)
         raise
+    return toplam
 
 
 def main(argv: list[str] | None = None, istemci=None) -> int:
@@ -107,8 +112,7 @@ def main(argv: list[str] | None = None, istemci=None) -> int:
     except ValueError as hata:
         print(f"[FAIL] Yayın yapılmadı: {hata}.")
         return 1
-    yaz(dosyalar, args.klasor)
-    boyut = sum(len(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode()) for d in dosyalar.values())
+    boyut = yaz(dosyalar, args.klasor)
     print(f"[OK] {len(dosyalar)} dosya, {boyut / 1024:.0f} KB → {args.klasor}")
     return 0
 

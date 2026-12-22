@@ -115,7 +115,17 @@ GitHub Actions secrets:
 SUPABASE_URL
 SUPABASE_SERVICE_ROLE_KEY
 SUPABASE_ANON_KEY
+DISCORD_WEBHOOK_URL          (alarm kanalı, §10.6)
+FIREBASE_SERVICE_ACCOUNT     (zam bildirimleri, B8; isteğe bağlı)
 ```
+
+`FIREBASE_SERVICE_ACCOUNT`: Firebase konsolu → Proje ayarları → Hizmet hesapları
+→ "Yeni özel anahtar oluştur" ile inen JSON dosyasının **tamamı**, tek değer
+olarak. `project_id`, `client_email` ve `private_key` alanları gerekir. Hesabın
+rolü yalnızca bildirim göndermeye yetmeli ("Firebase Cloud Messaging API Admin").
+Secret yokken bildirim kararları gönderimsiz ("kuru") yazılır. Secret varken
+bozuksa kararlar "planlandi" yazılır, gönderim kırmızıya döner ve o koşunun
+bildirimleri kaybolur: ekledikten sonraki ilk zam bildirimini izleyin.
 
 `SUPABASE_KEY` eski uyumluluk için fallback olarak kullanılabilir. Bu değer
 service-role key ise botlar yazabilir; anon key ise canlı yazma doğrulaması
@@ -143,42 +153,83 @@ Dosyalar `https://yakupefecaliskann.github.io/Fullet/veri/v1/` altında
 yayınlanır: otopilot'un `pages` işi `admin-panel-pages.yml`'yi çağırır, site
 durum uygulamasıyla birlikte yeniden derlenir. `yayin-verisi` artifact'ı
 (7 gün) koşunun kopyasıdır. 78'den az il okunursa dosya üretilmez, otopilot
-koşusu kırmızıya döner ve site bir önceki veriyle kalır. Anon anahtar yetmez: `fiyat_gecmisi` taraması anon rolünün sorgu süre
-sınırına takılır; bu yüzden service anahtarıyla otopilot işinde üretilir.
+koşusu kırmızıya döner ve site bir önceki veriyle kalır. Anon anahtar yetmez:
+`fiyat_gecmisi` taraması anon rolünün sorgu süre sınırına takılır; bu yüzden
+service anahtarıyla otopilot işinde üretilir.
 
 Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
-(kurallar, konu adları ve `bildirimler.json` biçimi modülün başında):
+(kurallar, konu adları ve dosya biçimleri modülün başında):
 
 - `v1/bildirimler.json` yayının içindedir: uygulamanın bildirim akışı ve bir
   sonraki kararın "bunu zaten bildirdim" kaydı.
 - `gonderilecek.json` yayının dışındadır: Firebase'e gidecek mesajlar.
-- Önceki akış son yayının Actions önbelleğinden (`yayin-v1-<koşu>`) okunur;
-  Pages iş akışı her yayından sonra kaydeder. Canlı siteden okunmaz: Pages
-  CDN'i 10 dakika önbelleğe alır ve sorgu dizesini yok sayar. Önbellekte kayıt
-  yoksa ilk kurulumdur: o anki olaylar gönderilmeden yazılır (en kötü hâl bir
-  bildirimin kaçması; çift bildirim değil). Dosya bozuksa karar verilmez, adım
-  kırmızıya döner.
-- `FIREBASE_SERVICE_ACCOUNT` secret'ı yoksa kararlar `"gonderim": "kuru"`
-  yazılır, mesaj üretilmez.
-- Gönderim (`bildirim.py gonder`, Pages işinin son adımı) yalnızca yayın
-  başarılı olduktan ve yayının önbellek kaydı doğrulandıktan sonra yapılır.
-  Yayın ya da kayıt düşerse hiçbir şey gönderilmez ve sonraki koşu aynı kararı
-  yeniden verir. Gönderim yarıda düşerse o bildirim kaybolur, iş kırmızıya
-  döner; yeniden gönderilmez.
+- Önceki akış son yayının Actions önbelleğinden okunur. Anahtar
+  `yayin-v1-s<SURUM>-<run_id>-<run_attempt>`; `s<SURUM>` bildirimler.json
+  biçiminin sürümüdür (bildirim.py `SURUM`, test_bildirim iki iş akışıyla
+  eşleştiğini denetler). Canlı siteden okunmaz: Pages CDN'i 10 dakika önbelleğe
+  alır ve sorgu dizesini yok sayar. Önbellekte kayıt yoksa ilk kurulumdur: o
+  anki olaylar gönderilmeden yazılır (en kötü hâl bir bildirimin kaçması; çift
+  bildirim değil) ve uygulamadaki bildirim geçmişi sıfırlanır.
+- `FIREBASE_SERVICE_ACCOUNT` yoksa kararlar `"gonderim": "kuru"` yazılır, mesaj
+  üretilmez.
+- Karar düşerse (önceki akış okunamaz ya da bozuk) fiyat verisi yine yayınlanır;
+  bildirim akışı yayınlanmaz, hiçbir şey gönderilmez, adım kırmızı kalır.
+  Sonraki koşu akışı önbellekte bulamaz ve ilk kurulum gibi karar verir; bozuk
+  kayıt böylece kendiliğinden düzelir.
+- Gönderim Pages iş akışının ayrı `gonder` işindedir (npm yok, bağımlılıklar
+  hash'li `requirements-bildirim.txt`). Yalnızca yayın başarılı olduktan ve
+  önbellek kaydı doğrulandıktan sonra koşar. Kayıt doğrulanamazsa iş kırmızıya
+  döner ve hiçbir şey gönderilmez; sonraki koşu yeniden karar verir.
+- Gönderim yarıda düşerse kalan bildirimler kaybolur ve iş kırmızıya döner.
+  **Pages işini ya da gonder işini yeniden çalıştırmak bir şey göndermez:**
+  karar ile gönderimin deneme numarası farklıysa ya da karar 2 saatten eskiyse
+  bildirim.py reddeder (ilk denemede giden konulara ikinci kez giderdi). Bütün
+  otopilot koşusu yeniden çalıştırılırsa karar o denemede yeniden verilir ve
+  önceki akışa göre yalnızca gitmemiş olanlar gider.
+- Eski bir koşunun Pages işi yeniden çalıştırılırsa verisi son yayından eskidir
+  (`ozet.json` `olusturma`); yayın durur.
 - Durum uygulamasının kendi yayını (`admin_panel/**` push'u ya da elle) veriyi
   önbellekteki son yayından taşır. Önbellekte kayıt yok ama canlıda veri varsa
   yayın durur (veriyi silmemek için): bir fiyat koşusunu bekleyin ya da
   otopilot'u `prices` modunda çalıştırın.
 - Bütün Pages yayınları tek sırada (`fullet-pages`). Sırada bekleyen yayın
   daha yenisiyle değişir; düşen otopilot yayınının kararını sonraki koşu verir.
+- otopilot, Pages iş akışını `uses:` ile çağırır: `admin-panel-pages.yml`'deki
+  bir hata (ör. izinlerin `pages` işininkini aşması) otopilot'un **hiç
+  başlamamasına** yol açar; botlar, sağlık kontrolü ve alarm da koşmaz. O
+  dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
+
+Bilinen sınırlar:
+
+- Bildirimdeki fiyat aralığı olayın markalarının ildeki güncel fiyatıdır; il
+  içindeki ilçe farkı (5 ilde, en çok 0,20 TL) görünmez.
+- LPG tek kaynaktan (Petrol Ofisi) gelir: o kaynağın tek koşuluk bir hatası
+  81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
+  büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
+- İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
+- Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
+  uygulama bildirime dokunulunca bunu hesaba katmalı.
+- Yeni hata yolları (karar, kayıt, gönderim) yalnızca Actions'ta kırmızıdır;
+  `system_alerts`/Discord'a düşmez ve `/veri/v1` tazeliği izlenmez. Uygulama
+  /veri/v1'i okumaya başlamadan önce eklenecek (TAKIP: B8 koşulları).
+
+Kurtarma:
+
+- Önbellek kaydını silmek (ör. bozuk bir kayıt ya da biçim değişikliği):
+  `gh cache list --key yayin-v1-` ile bakın, `gh cache delete <anahtar>` ile
+  silin. Sonraki koşu ilk kurulum gibi davranır; push yayını o koşuya kadar
+  durur (canlıda veri var, önbellekte yok).
+- Geri alma: bu değişikliğin birleştirme commit'ini `git revert` edin. Canlıdaki
+  `/veri/v1` dosyaları bir sonraki push yayınına kadar kalır; uygulama onları
+  okumuyorsa zararsızdır.
 
 Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
 ```powershell
 cd scraper
 python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
-python bildirim.py karar --klasor ..\yayin --onceki-url https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
-# (--onceki-url yalnızca yerelde; otomasyon --onceki-dosya ile önbellekten okur)
+curl.exe -s -o ..\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
+python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\onceki.json
 ```
 
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)

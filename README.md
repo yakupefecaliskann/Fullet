@@ -40,6 +40,10 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 5. Koşu sonunda sağlık raporu (`ops_report.py`) marka başına istasyon tabanını
    ve beklenen yakıtların gösterilme kapsamını denetler; sorun `system_alerts`
    tablosuna ve Discord alarm kanalına düşer.
+6. Fiyat ve haber koşularının sonunda zam akışı ve il fiyat özeti
+   (`yayin_verisi.py`) durum uygulamasıyla birlikte Pages'te `/veri/v1`
+   altında yayınlanır; zam ve indirim bildirimleri (`bildirim.py`) yayından
+   sonra Firebase konularına gider (ayrıntı: `docs/BACKEND_RUNBOOK.md` B8).
 
 ## Testler
 

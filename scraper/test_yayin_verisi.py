@@ -51,7 +51,7 @@ class BolmeTest(unittest.TestCase):
 
     def test_il_adi_dosya_adina_guvenle_doner(self):
         self.assertEqual(y.il_dosyasi("ISTANBUL"), "il/istanbul.json")
-        for kotu in ("İZMİR", "izmir", "../X", "A B", ""):
+        for kotu in ("İZMİR", "izmir", "../X", "A B", "", "ANKARA\n"):
             with self.subTest(kotu=kotu), self.assertRaises(ValueError):
                 y.il_dosyasi(kotu)
 
@@ -68,8 +68,8 @@ class YazmaTest(unittest.TestCase):
             return json.load(dosya)
 
     def test_yazar_ve_eski_yayindan_dosya_birakmaz(self):
-        y.yaz({"ozet.json": {"a": 1}, "il/eski.json": {"b": 2}}, self.klasor)
-        y.yaz({"ozet.json": {"a": "ç"}, "il/yeni.json": {"b": 3}}, self.klasor)
+        self.assertEqual(y.yaz({"ozet.json": {"a": 1}, "il/eski.json": {"b": 2}}, self.klasor), 14)
+        self.assertEqual(y.yaz({"ozet.json": {"a": "ç"}, "il/yeni.json": {"b": 3}}, self.klasor), 17)  # ç iki bayt
         self.assertEqual(self._oku("ozet.json"), {"a": "ç"})
         self.assertEqual(sorted(os.listdir(os.path.join(self.klasor, "il"))), ["yeni.json"])
         self.assertEqual(os.listdir(os.path.join(self.kok, "yayin")), ["v1"])

@@ -7,19 +7,29 @@
    bakar, yeni bildirimleri seçer. Bildirim akışını yayının içine
    (`<klasör>/v1/bildirimler.json`), gönderilecek mesajları yayının dışına
    (`<klasör>/gonderilecek.json`) yazar.
-2. `gonder` (Pages yayını başarılı olduktan sonra): gonderilecek.json'daki
-   mesajları Firebase Cloud Messaging HTTP v1 ile konulara gönderir.
+2. `gonder` (Pages yayını ve önbellek kaydı başarılı olduktan sonra, ayrı
+   işte): gonderilecek.json'daki mesajları Firebase Cloud Messaging HTTP v1
+   ile konulara gönderir.
 
-Bir önceki yayın Actions önbelleğinden okunur (`--onceki-dosya`; Pages iş
-akışı her yayından sonra kaydeder). Canlı siteden okumak (`--onceki-url`,
-yalnızca yerelde) güvenilir değil: Pages CDN'i 10 dakika önbelleğe alır ve
-sorgu dizesini yok sayar (22 Aralık 2026 ölçümü), arka arkaya iki koşuda
-eski akış okunup aynı bildirim ikinci kez gönderilebilirdi.
+Bir önceki yayının akışı Actions önbelleğinden okunur (`--onceki-dosya`;
+Pages iş akışı her yayından sonra kaydeder). Canlı siteden okunmaz: Pages
+CDN'i 10 dakika önbelleğe alır ve sorgu dizesini yok sayar (22 Aralık 2026
+ölçümü); arka arkaya iki koşuda eski akış okunup aynı bildirim ikinci kez
+gidebilirdi. Yerelde denemek için canlı akış `curl -o` ile indirilip
+`--onceki-dosya` ile verilir.
 
-Sıra bilerek böyledir: önce karar yayınlanır, sonra gönderilir. Yayın
-başarısız olursa hiçbir şey gönderilmez ve sonraki koşu aynı kararı yeniden
-verir, yani çift bildirim olmaz. Gönderim başarısız olursa o bildirim kaybolur
-ve iş kırmızıya döner.
+Sıra bilerek böyledir: önce karar yayınlanıp kaydedilir, sonra gönderilir.
+Yayın ya da kayıt başarısız olursa hiçbir şey gönderilmez ve sonraki koşu aynı
+kararı yeniden verir. Gönderim yarıda kalırsa kalan bildirimler kaybolur ve iş
+kırmızıya döner; aynı dosya ikinci kez gönderilmez:
+- gonderilecek.json kararın verildiği denemenin numarasını taşır. Actions'ta
+  yalnızca Pages işi yeniden çalıştırılırsa (deneme numarası artar, karar
+  eskisidir) gönderim reddedilir: ilk denemede giden konulara ikinci kez
+  giderdi.
+- Karardan GONDERIM_GECIKME_SINIRI'ndan uzun süre sonra gönderilmez (eski bir
+  koşunun yeniden çalıştırılması).
+- Gönderim GONDERIM_SURESI'ni aşarsa kalan mesajlar gönderilmez; iş, Actions
+  zaman aşımıyla yarıda ölmeden kırmızıya döner.
 
 Konular, uygulamanın abone olacağı adlardır. Sözleşmedir: değişirse eski
 uygulamalar bildirim alamaz.
@@ -41,18 +51,26 @@ Kurallar:
   kaynak, karşı kaynak yok; ölçümü zam_beklentisi'nde). Son haber son
   BEKLENEN_PENCERESI içinde olmalı. Aynı yakıt ve yönde BEKLENEN_SOGUMA
   içinde ikinci bir beklenen bildirimi gitmez.
-- Önceki akış yoksa (önbellekte dosya yok ya da adres 404) ilk kurulumdur: o
-  anki olaylar akışa gönderilmeden yazılır, böylece eski olaylar toplu
-  bildirim olarak gitmez. Başka bir okuma hatasında ya da biçim bozuksa karar
-  verilmez ve iş kırmızıya döner.
+- Önceki akış yoksa (önbellekte dosya yok) ilk kurulumdur: o anki olaylar
+  akışa gönderilmeden yazılır, böylece eski olaylar toplu bildirim olarak
+  gitmez. Dosya okunamazsa ya da biçimi bozuksa (her kayıt denetlenir) karar
+  verilmez ve adım kırmızıya döner; otopilot veriyi yine yayınlar, akışı
+  yayınlamaz (bkz. docs/BACKEND_RUNBOOK.md B8).
+- Bilinen sınır: ikinci marka olaya GERCEKLESEN_PENCERESI'nden sonra katılırsa
+  olay teyitli hâle geldiğinde artık bildirilmez. 90 günde (28 olay) çok
+  markalı benzin ve motorin olaylarının hepsinde teyit aynı koşuda geldi.
 
-bildirimler.json (sürüm 1): `surum`, `guncelleme`, `bildirimler` (en yeni
+bildirimler.json (sürüm SURUM; değişirse otopilot ve Pages iş akışlarındaki
+önbellek anahtarı `yayin-v1-s<SURUM>-` de değişmeli, test_bildirim denetler): `surum`, `guncelleme`, `bildirimler` (en yeni
 önce, en çok AKIS_UZUNLUGU kayıt ve AKIS_SURESI). Her kayıtta `kimlik`, `tur`
 (gerceklesti | beklenen), `yakit`, `yon`, `tutar` (TL, işaretsiz; bilinmiyorsa
 boş), `baslik`, `metin`, `olay_zamani`, `karar`, `konu_sayisi` ve `gonderim`
 alanları bulunur. `gonderim` şu değerleri alır: "planlandi" (gönderilecek),
 "kuru" (Firebase anahtarı yoktu) ya da "ilk_kurulum".
 Tespit ile bildirim arasındaki gecikme `karar - olay_zamani` olarak okunur.
+
+gonderilecek.json: `olusturma` (karar zamanı), `deneme` (kararın Actions
+deneme numarası) ve `mesajlar`.
 """
 from __future__ import annotations
 
@@ -60,6 +78,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
 
@@ -69,6 +88,7 @@ from urllib3.util.retry import Retry
 
 from freshness import iso_utc, parse_timestamp
 from il_adlari import il_adi
+from zam_beklentisi import GERCEKLESME_SURESI
 from zam_tespiti import PIYASA_PENCERESI
 
 SURUM = 1
@@ -77,12 +97,19 @@ KANAL = "zam_bildirimleri"
 GERCEKLESEN_PENCERESI = timedelta(hours=24)
 GERCEKLESEN_SOGUMA = timedelta(hours=24)
 BEKLENEN_PENCERESI = timedelta(hours=24)
-BEKLENEN_SOGUMA = timedelta(hours=72)
+# zam_beklentisi: beklenen değişim bu süre içinde gerçekleşir ya da yansımadı sayılır.
+BEKLENEN_SOGUMA = GERCEKLESME_SURESI
 # Bildirim bu süreden geç ulaşırsa telefona hiç düşmez; eski zam haberi işe yaramaz.
 BILDIRIM_OMRU = timedelta(hours=12)
 
 AKIS_UZUNLUGU = 200
 AKIS_SURESI = timedelta(days=30)
+
+GONDERIM_GECIKME_SINIRI = timedelta(hours=2)
+# Normal günde 81 mesaj 10-25 sn sürer; bu süre aşılırsa kalanlar gönderilmez.
+GONDERIM_SURESI = timedelta(minutes=8)
+ISTEK_ZAMAN_ASIMI = (5, 10)  # (bağlantı, okuma) sn
+KAYIT_ALANLARI = ("kimlik", "tur", "yakit", "yon", "olay_zamani", "karar")
 
 # yakıt → (konu eki, metindeki adı, yönelme hâli)
 YAKITLAR: dict[str, tuple[str, str, str]] = {
@@ -136,7 +163,7 @@ def il_mesajlari(olay: Mapping[str, Any], iller: Mapping[str, Mapping[str, list]
     for il in sorted(iller):
         fiyatlar = []
         for kayit in iller[il].get(yakit, []):
-            degisim = kayit.get("son_degisim")
+            degisim = kayit["son_degisim"]
             if kayit["marka"] not in olay["markalar"] or not degisim:
                 continue
             tarih = parse_timestamp(degisim["tarih"])
@@ -165,6 +192,13 @@ def _gerceklesen_kaydi(olay: Mapping[str, Any], konu_sayisi: int) -> dict[str, A
 
 
 def _beklenen_kaydi(beklenti: Mapping[str, Any]) -> dict[str, Any]:
+    """Beklenen bildirimin kaydı.
+
+    zam_beklentisi'nin uyardığı gibi ilk_haber kararlı değildir (yeni haberle
+    değişir). Burada kimlik yalnızca kaydın adıdır; aynı beklentinin ikinci kez
+    gitmesini (tür, yakıt, yön) soğuması önler (BEKLENEN_SOGUMA = zam_beklentisi
+    GERCEKLESME_SURESI), kimlik değil.
+    """
     yakit, yon, tutar = beklenti["yakit"], beklenti["yon"], beklenti.get("tutar")
     miktar = f" {_tl(tutar)} TL" if tutar is not None else ""
     return {
@@ -216,7 +250,8 @@ def karar_ver(
 
     adaylar: list[tuple[dict[str, Any], list[dict[str, str]]]] = []
     for olay in ozet["zam_akisi"]:
-        if not bildirilebilir_mi(olay, tek_kaynak) or simdi - parse_timestamp(olay["zaman"]) > GERCEKLESEN_PENCERESI:
+        eski = simdi - parse_timestamp(olay["zaman"]) > GERCEKLESEN_PENCERESI
+        if eski or not bildirilebilir_mi(olay, tek_kaynak):
             continue
         mesajlar = il_mesajlari(olay, iller)
         kayit = _gerceklesen_kaydi(olay, len(mesajlar))
@@ -246,48 +281,46 @@ def karar_ver(
     return {"surum": SURUM, "guncelleme": iso_utc(simdi), "bildirimler": akis[:AKIS_UZUNLUGU]}, gonderilecek
 
 
-def _oturum(yontem: str) -> requests.Session:
-    """Geçici hatalarda yeniden deneyen oturum.
+def _oturum() -> requests.Session:
+    """FCM gönderimi için geçici hatalarda yeniden deneyen oturum.
 
-    POST'ta istek gönderildikten sonraki okuma hatası yeniden denenmez: FCM
-    mesajı almış olabilir ve ikinci deneme aynı bildirimi iki kez düşürür.
-    429/5xx yanıtında FCM mesajı teslim etmemiştir; onlar yeniden denenir.
+    http_utils.build_session'dan ayrı, çünkü istek gönderildikten sonraki okuma
+    hatası yeniden denenmez: FCM mesajı almış olabilir ve ikinci deneme aynı
+    bildirimi iki kez düşürür. 429/5xx yanıtında FCM mesajı teslim etmemiştir;
+    onlar yeniden denenir. Retry-After'a uyulmaz (urllib3'te üst sınırı yok,
+    saatlerce bekleyebilir); kendi bekleme süremiz ve GONDERIM_SURESI yeter.
     """
     oturum = requests.Session()
     oturum.mount("https://", HTTPAdapter(max_retries=Retry(
-        total=4, read=0 if yontem == "POST" else None, backoff_factor=2,
-        status_forcelist=(429, 500, 502, 503, 504), allowed_methods=frozenset({yontem}),
-        respect_retry_after_header=True, raise_on_status=False,
+        total=4, read=0, backoff_factor=2,
+        status_forcelist=(429, 500, 502, 503, 504), allowed_methods=frozenset({"POST"}),
+        respect_retry_after_header=False, raise_on_status=False,
     )))
     return oturum
 
 
 def _akis_denetle(akis: Any) -> dict[str, Any]:
+    """Önceki akış bu sürümün biçiminde mi; her kaydın karar için gereken alanları var mı.
+
+    Bozuk bir kayıt kararın ortasında KeyError ya da TypeError atardı; burada
+    ValueError'a döner ve karar hiç başlamaz.
+    """
     if not isinstance(akis, dict) or akis.get("surum") != SURUM or not isinstance(akis.get("bildirimler"), list):
         surum = akis.get("surum") if isinstance(akis, dict) else None
         raise ValueError(f"beklenmeyen bildirim akışı biçimi (surum={surum!r})")
+    for sira, kayit in enumerate(akis["bildirimler"]):
+        if not isinstance(kayit, dict) or any(not isinstance(kayit.get(alan), str) for alan in KAYIT_ALANLARI):
+            raise ValueError(f"bildirim akışının {sira}. kaydı eksik ya da bozuk")
+        if parse_timestamp(kayit["olay_zamani"]) is None or parse_timestamp(kayit["karar"]) is None:
+            raise ValueError(f"bildirim akışının {sira}. kaydında zaman okunamadı")
     return akis
 
 
-def onceki_akisi_dosyadan(yol: str) -> dict[str, Any] | None:
+def onceki_akisi_oku(yol: str) -> dict[str, Any] | None:
     """Önceki yayının bildirimler.json'u (Actions önbelleğinden); dosya yoksa None."""
     if not os.path.exists(yol):
         return None
     return _akis_denetle(_json_oku(yol))
-
-
-def onceki_akisi_oku(url: str, oturum: requests.Session | None = None) -> dict[str, Any] | None:
-    """Yayındaki bildirimler.json; yoksa (404) None. Başka her hata istisnadır.
-
-    Yalnızca yerelde deneme için: Pages CDN'i 10 dk önbelleğe alır ve sorgu
-    dizesini yok sayar, otomasyon önceki akışı önbellekten okur.
-    """
-    oturum = oturum or _oturum("GET")
-    yanit = oturum.get(url, timeout=30)
-    if yanit.status_code == 404:
-        return None
-    yanit.raise_for_status()
-    return _akis_denetle(yanit.json())
 
 
 def fcm_mesaji(mesaj: Mapping[str, str]) -> dict[str, Any]:
@@ -319,15 +352,23 @@ def gonder(
     proje: str,
     belirtec: str,
     oturum: requests.Session | None = None,
+    saat: Callable[[], float] = time.monotonic,
 ) -> list[tuple[str, str]]:
-    """Mesajları sırayla gönderir; başarısızları [(konu, neden)] olarak döner."""
-    oturum = oturum or _oturum("POST")
+    """Mesajları sırayla gönderir; başarısızları [(konu, neden)] olarak döner.
+
+    GONDERIM_SURESI dolunca kalan mesajlar gönderilmez, başarısız sayılır.
+    """
+    oturum = oturum or _oturum()
     adres = f"https://fcm.googleapis.com/v1/projects/{proje}/messages:send"
     basliklar = {"Authorization": f"Bearer {belirtec}", "Content-Type": "application/json; charset=UTF-8"}
+    son = saat() + GONDERIM_SURESI.total_seconds()
     hatalar = []
     for mesaj in mesajlar:
+        if saat() > son:
+            hatalar.append((mesaj["konu"], "gönderim süresi doldu, gönderilmedi"))
+            continue
         try:
-            yanit = oturum.post(adres, headers=basliklar, json=fcm_mesaji(mesaj), timeout=30)
+            yanit = oturum.post(adres, headers=basliklar, json=fcm_mesaji(mesaj), timeout=ISTEK_ZAMAN_ASIMI)
         except requests.RequestException as hata:
             hatalar.append((mesaj["konu"], type(hata).__name__))
             continue
@@ -348,26 +389,26 @@ def _json_yaz(yol: str, icerik: Any) -> None:
     os.replace(gecici, yol)
 
 
-def karar_komutu(args: argparse.Namespace, okuyucu: Callable[[str], dict[str, Any] | None] | None = None,
-                 simdi: datetime | None = None) -> int:
+def karar_komutu(args: argparse.Namespace, simdi: datetime | None = None) -> int:
     yayin = os.path.join(args.klasor, "v1")
     ozet = _json_oku(os.path.join(yayin, "ozet.json"))
     iller = {il: _json_oku(os.path.join(yayin, *bilgi["dosya"].split("/")))["yakitlar"]
              for il, bilgi in ozet["iller"].items()}
-    if okuyucu is None:
-        okuyucu = onceki_akisi_dosyadan if args.onceki_dosya else onceki_akisi_oku
-    kaynak = args.onceki_dosya or args.onceki_url
     try:
-        onceki = okuyucu(kaynak)
-    except (OSError, requests.RequestException, ValueError) as hata:
+        onceki = onceki_akisi_oku(args.onceki_dosya)
+    except (OSError, ValueError) as hata:
         print(f"[FAIL] Önceki bildirim akışı okunamadı ({type(hata).__name__}: {hata}); karar verilmedi.")
         return 1
     if onceki is None:
-        print(f"[WARN] Önceki bildirim akışı yok ({kaynak}): ilk kurulum, bugünkü olaylar gönderilmeden yazılır.")
-    akis, gonderilecek = karar_ver(ozet, iller, onceki, simdi or datetime.now(timezone.utc), args.gonder)
+        print(f"[WARN] Önceki bildirim akışı yok ({args.onceki_dosya}): ilk kurulum, "
+              "bugünkü olaylar gönderilmeden yazılır.")
+    simdi = simdi or datetime.now(timezone.utc)
+    akis, gonderilecek = karar_ver(ozet, iller, onceki, simdi, args.gonder)
     _json_yaz(os.path.join(yayin, "bildirimler.json"), akis)
-    _json_yaz(os.path.join(args.klasor, "gonderilecek.json"), {"mesajlar": gonderilecek})
-    yeni = [k for k in akis["bildirimler"] if k["karar"] == akis["guncelleme"]]
+    _json_yaz(os.path.join(args.klasor, "gonderilecek.json"),
+              {"olusturma": iso_utc(simdi), "deneme": args.deneme, "mesajlar": gonderilecek})
+    bilinen = {k["kimlik"] for k in onceki["bildirimler"]} if onceki else set()
+    yeni = [k for k in akis["bildirimler"] if k["kimlik"] not in bilinen]
     for kayit in yeni:
         gecikme = parse_timestamp(kayit["karar"]) - parse_timestamp(kayit["olay_zamani"])
         print(f"[OK] {kayit['gonderim']}: {kayit['baslik']} ({kayit['konu_sayisi']} konu, "
@@ -381,17 +422,35 @@ def karar_komutu(args: argparse.Namespace, okuyucu: Callable[[str], dict[str, An
 
 
 def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, Any]], str] = erisim_belirteci,
-                  oturum: requests.Session | None = None) -> int:
-    mesajlar = _json_oku(args.dosya)["mesajlar"]
+                  oturum: requests.Session | None = None, simdi: datetime | None = None) -> int:
+    dosya = _json_oku(args.dosya)
+    mesajlar = dosya["mesajlar"]
     if not mesajlar:
         print("[OK] Gönderilecek bildirim yok.")
         return 0
+    if dosya["deneme"] != args.deneme:
+        print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
+              f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {len(mesajlar)} mesaj "
+              "gönderilmedi.")
+        return 1
+    yas = (simdi or datetime.now(timezone.utc)) - parse_timestamp(dosya["olusturma"])
+    if yas > GONDERIM_GECIKME_SINIRI:
+        print(f"[FAIL] Karar {yas.total_seconds() / 3600:.1f} saat önce verilmiş (sınır "
+              f"{GONDERIM_GECIKME_SINIRI.total_seconds() / 3600:.0f} sa); {len(mesajlar)} mesaj gönderilmedi.")
+        return 1
     ham = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not ham:
         print(f"[FAIL] FIREBASE_SERVICE_ACCOUNT yok; {len(mesajlar)} mesaj gönderilemedi.")
         return 1
-    hesap = json.loads(ham)
-    hatalar = gonder(mesajlar, hesap["project_id"], belirtec_al(hesap), oturum)
+    try:
+        hesap = json.loads(ham)
+        proje = hesap["project_id"]
+    except (ValueError, TypeError, KeyError):
+        # Kararlar "planlandi" yazıldı; bu mesajlar kaybolur. Biçim: docs/BACKEND_RUNBOOK.md §6.
+        print(f"[FAIL] FIREBASE_SERVICE_ACCOUNT servis hesabı JSON'u değil ya da project_id yok; "
+              f"{len(mesajlar)} mesaj gönderilemedi.")
+        return 1
+    hatalar = gonder(mesajlar, proje, belirtec_al(hesap), oturum)
     for konu, neden in hatalar:
         print(f"[FAIL] {konu}: {neden}")
     print(f"[{'FAIL' if hatalar else 'OK'}] {len(mesajlar) - len(hatalar)}/{len(mesajlar)} mesaj gönderildi.")
@@ -403,12 +462,13 @@ def main(argv: list[str] | None = None) -> int:
     alt = parser.add_subparsers(dest="komut", required=True)
     k = alt.add_parser("karar", help="yeni bildirimleri seç, akışı ve gönderilecekleri yaz")
     k.add_argument("--klasor", required=True, help="yayın kökü (içinde v1/ olan klasör)")
-    onceki = k.add_mutually_exclusive_group(required=True)
-    onceki.add_argument("--onceki-dosya", help="önceki yayının bildirimler.json'u (Actions önbelleği); yoksa ilk kurulum")
-    onceki.add_argument("--onceki-url", help="yayındaki bildirimler.json adresi (yalnızca yerelde: CDN önbelleği)")
+    k.add_argument("--onceki-dosya", required=True,
+                   help="önceki yayının bildirimler.json'u (Actions önbelleği); dosya yoksa ilk kurulum")
     k.add_argument("--gonder", action="store_true", help="Firebase anahtarı var; mesajları planla")
+    k.add_argument("--deneme", type=int, default=1, help="Actions deneme numarası (github.run_attempt)")
     g = alt.add_parser("gonder", help="gonderilecek.json'daki mesajları Firebase'e gönder")
     g.add_argument("--dosya", required=True)
+    g.add_argument("--deneme", type=int, default=1, help="Actions deneme numarası (github.run_attempt)")
     args = parser.parse_args(argv)
     return karar_komutu(args) if args.komut == "karar" else gonder_komutu(args)
 
