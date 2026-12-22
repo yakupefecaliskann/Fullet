@@ -137,7 +137,6 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     }
     _surusModu = SurusModuDenetleyicisi(
       konumIzniniSagla: _ensureLocationPermission,
-      turkiyeKonumu: turkiyeKonumu,
       konumDegisti: _surusKonumuGeldi,
       bolgeyiCek: _fetchStationsForRegion,
       haritaDenetleyicisi: () => _mapController,
