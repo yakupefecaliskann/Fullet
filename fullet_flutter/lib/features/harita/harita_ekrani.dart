@@ -12,6 +12,7 @@ import '../../utils/brand_utils.dart';
 import '../../utils/distance_calculator.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import '../fiyatlar/yakit_secici.dart';
+import '../kabuk/geri_tusu.dart';
 import 'harita_dugmeleri.dart';
 import 'harita_durumlari.dart';
 import 'harita_filtreleri.dart';
@@ -34,6 +35,9 @@ class HaritaEkrani extends StatefulWidget {
 
 class _HaritaEkraniState extends State<HaritaEkrani> {
   GoogleMapController? _mapController;
+
+  /// Harita hazır olmadan istenen kamera; hazır olunca uygulanır.
+  CameraPosition? _bekleyenKamera;
 
   /// Kullanıcının konumu; bilinmiyorsa ([KonumDurumu.biliniyor] değilse)
   /// haritanın açıldığı yer: seçili ilin ortası, il de yoksa İstanbul.
@@ -86,6 +90,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       haritaDenetleyicisi: () => _mapController,
       yakinlastirma: () => _currentZoom,
     )..addListener(_surusModuDegisti);
+    context.read<GeriTusu>().once = _geriTusu;
     WidgetsBinding.instance.addPostFrameCallback((_) => _initData());
   }
 
@@ -102,12 +107,22 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     _isaretcileriYenile();
   }
 
+  /// İstasyon paneli açıksa geri tuşu onu kapatır.
+  bool _geriTusu() {
+    if (_visibleStation == null) return false;
+    _paneliKapat();
+    return true;
+  }
+
   Future<void> _initData() async {
-    await _getLocation();
     unawaited(_loadBrandAvailability());
+    // Kesin konum saniyeler sürebilir; istasyonlar onu beklemez. Kamera kesin
+    // konuma kayınca oranın istasyonları da gelir (onCameraIdle).
+    final izinli = await _bilinenYereGit();
+    if (!mounted) return;
+    if (izinli) unawaited(_kesinKonumaGit());
     await _fetchStationsForRegion(_currentLocation);
     if (!mounted) return;
-    setState(() => _isLoading = false);
     // Arama açılınca beklenmesin; hata olursa arama yeniden ister.
     SupabaseService.fetchAllActiveStations().ignore();
   }
@@ -121,47 +136,64 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     setState(() => _availableBrandKeys = keys);
   }
 
-  Future<void> _getLocation() async {
-    final bulunan =
-        await _ensureLocationPermission() ? await konumuBul() : null;
-    if (!mounted) return;
-    if (bulunan != null) {
-      _locationState = bulunan.state;
-      _haritayiTasi(bulunan.location, bulunan.zoom);
-      return;
-    }
-    if (_locationState == KonumDurumu.checking) {
-      setState(() => _locationState = KonumDurumu.bulunamadi);
+  /// Beklemeden bilinen yere gider: son bilinen konum, yoksa seçili il. Konum
+  /// izni varsa `true`.
+  Future<bool> _bilinenYereGit() async {
+    final izinli = await _ensureLocationPermission();
+    final son = izinli ? await sonBilinenYer() : null;
+    if (!mounted) return izinli;
+    if (son != null) {
+      _locationState = KonumDurumu.fallback;
+      _haritayiTasi(son, 12);
+      return izinli;
     }
     final il = context.read<FiyatlarDenetleyicisi>().il;
     final merkez = il == null ? null : await SupabaseService.ilMerkezi(il);
     if (merkez != null && mounted) _haritayiTasi(merkez, 11);
+    return izinli;
+  }
+
+  /// Konumu arar. Arama sürerken kullanıcı haritaya dokunduysa kamera
+  /// kımıldamaz.
+  Future<void> _kesinKonumaGit({double? yakinlik}) async {
+    final dokunus = _dokunus;
+    final bulunan = await konumuBul();
+    if (!mounted) return;
+    if (bulunan == null) {
+      if (_locationState == KonumDurumu.checking) {
+        setState(() => _locationState = KonumDurumu.bulunamadi);
+      }
+      return;
+    }
+    _locationState = bulunan.state;
+    if (dokunus == _dokunus) {
+      _haritayiTasi(bulunan.location, yakinlik ?? bulunan.zoom);
+    } else {
+      setState(() => _currentLocation = bulunan.location);
+    }
   }
 
   void _haritayiTasi(LatLng yer, double yakinlik) {
     setState(() => _currentLocation = yer);
-    unawaited(_mapController?.animateCamera(CameraUpdate.newCameraPosition(
-        CameraPosition(target: yer, zoom: yakinlik))));
+    final kamera = CameraPosition(target: yer, zoom: yakinlik);
+    final harita = _mapController;
+    if (harita == null) {
+      _bekleyenKamera = kamera;
+    } else {
+      unawaited(harita.animateCamera(CameraUpdate.newCameraPosition(kamera)));
+    }
   }
 
   /// Bilinen konuma hemen gider, sonra tazesini arar: sekme açık kaldıkça
   /// eldeki konum saatler öncesinden olabilir. Konum bilinmiyorsa izni yeniden
   /// ister.
   Future<void> _konumumaGit() async {
-    if (!_locationState.biliniyor) {
-      setState(() => _locationState = KonumDurumu.checking);
-      return _getLocation();
+    if (_locationState.biliniyor) {
+      _haritayiTasi(_currentLocation, 14);
+      return _kesinKonumaGit(yakinlik: 14);
     }
-    _haritayiTasi(_currentLocation, 14);
-    final dokunus = _dokunus;
-    final bulunan = await konumuBul();
-    if (bulunan == null || !mounted) return;
-    _locationState = bulunan.state;
-    if (dokunus == _dokunus) {
-      _haritayiTasi(bulunan.location, 14);
-    } else {
-      setState(() => _currentLocation = bulunan.location);
-    }
+    setState(() => _locationState = KonumDurumu.checking);
+    if (await _bilinenYereGit() && mounted) await _kesinKonumaGit();
   }
 
   Future<bool> _ensureLocationPermission() async {
@@ -194,6 +226,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       _lastFetchCenter = center;
       _lastFetchRadiusMeters = maxDistMeters;
       _stationLoadError = SupabaseService.lastStationFetchError;
+      _isLoading = false;
       _isFetchingStations = false;
     });
     _isaretcileriYenile();
@@ -453,11 +486,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   void _showStationSearch() {
     final prefs = context.read<UserPreferencesProvider>();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => IstasyonAramaSayfasi(
+    istasyonAramasiniAc(
+      context,
+      IstasyonAramaSayfasi(
         istasyonlariGetir: SupabaseService.fetchAllActiveStations,
         location: _locationState.biliniyor ? _currentLocation : null,
         selectedFuel: prefs.selectedFuel,
@@ -528,7 +559,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                   mapType: MapType.normal,
                   initialCameraPosition:
                       CameraPosition(target: _currentLocation, zoom: 12),
-                  myLocationEnabled: _locationState.biliniyor,
+                  // Başka sekme açıkken GPS çalışmasın.
+                  myLocationEnabled:
+                      _locationState.biliniyor && Visibility.of(context),
                   myLocationButtonEnabled: false,
                   zoomControlsEnabled: false,
                   compassEnabled: false,
@@ -542,6 +575,11 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                   style: PanoTema.haritaStili(context.pano),
                   onMapCreated: (controller) {
                     _mapController = controller;
+                    if (_bekleyenKamera case final kamera?) {
+                      _bekleyenKamera = null;
+                      unawaited(controller
+                          .moveCamera(CameraUpdate.newCameraPosition(kamera)));
+                    }
                   },
                   onCameraMove: (position) {
                     final previousBucket = isaretciKovasi(_currentZoom);

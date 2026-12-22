@@ -4,7 +4,7 @@ import '../../models/fuel_price.dart';
 import '../../models/station.dart';
 import '../../providers/user_preferences_provider.dart';
 import '../../theme/pano.dart';
-import '../../utils/iller.dart';
+import '../../utils/ilceler.dart';
 import '../../utils/turkce_bicim.dart';
 
 /// Haritada seçilen istasyon: üç yakıtın fiyatı, kaynağı ve tazeliği, yol
@@ -20,6 +20,7 @@ class IstasyonPaneli extends StatelessWidget {
     required this.favoriDegisti,
     required this.yolTarifi,
     required this.kapat,
+    this.saat = DateTime.now,
   });
 
   final Station istasyon;
@@ -29,14 +30,14 @@ class IstasyonPaneli extends StatelessWidget {
   final VoidCallback favoriDegisti;
   final VoidCallback yolTarifi;
   final VoidCallback kapat;
+  final DateTime Function() saat;
 
   @override
   Widget build(BuildContext context) {
     final yazilar = Theme.of(context).textTheme;
     final pano = context.pano;
     final yer = [
-      istasyon.district,
-      iller[istasyon.city] ?? istasyon.city,
+      yerMetni(il: istasyon.city, ilce: istasyon.district),
       if (uzaklikKm case final km?) uzaklikMetni(km),
     ].where((parca) => parca.isNotEmpty).join(' · ');
     return Material(
@@ -65,6 +66,11 @@ class IstasyonPaneli extends StatelessWidget {
                         if (yer.isNotEmpty)
                           Text(yer,
                               maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: yazilar.bodySmall),
+                        if (istasyon.ownName case final ad?)
+                          Text(ad,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: yazilar.bodySmall),
                       ],
@@ -101,7 +107,8 @@ class IstasyonPaneli extends StatelessWidget {
                         secili: yakit == secilenYakit,
                       ),
                   const SizedBox(height: PanoOlcu.bosluk),
-                  Text(_aciklama(), style: yazilar.bodySmall),
+                  for (final cumle in _aciklama())
+                    Text(cumle, style: yazilar.bodySmall),
                 ],
               ),
             ),
@@ -120,24 +127,33 @@ class IstasyonPaneli extends StatelessWidget {
   }
 
   /// Fiyatın nereden geldiği ve ne kadar güvenilir olduğu.
-  String _aciklama() {
+  List<String> _aciklama() {
     if (istasyon.isLocationOnly) {
-      return '${istasyon.brand} fiyatlarını yayımlamıyor; yalnızca istasyonun '
-          'yeri gösteriliyor.';
+      return [
+        '${istasyon.brand} fiyatlarını yayımlamıyor; yalnızca istasyonun '
+            'yeri gösteriliyor.',
+      ];
     }
     final fiyat = istasyon.displayPriceFor(secilenYakit);
     if (fiyat == null) {
-      return 'Bu istasyon için ${yakitAdi(secilenYakit)} fiyatı yok.';
+      return ['Bu istasyon için ${yakitAdi(secilenYakit)} fiyatı yok.'];
     }
-    final kaynak = fiyat.isRegionalScope
-        ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
-            'olabilir.'
-        : 'Bu istasyonun kendi fiyatı.';
-    return fiyat.isStale
-        ? 'Bu fiyat bir süredir doğrulanamadı, değişmiş olabilir. $kaynak'
-        : kaynak;
+    final dogrulama = switch (fiyat.verifiedAt) {
+      final an? => '${_buyukBasla(onceMetni(an, saat()))} doğrulandı',
+      null => 'Ne zaman doğrulandığı bilinmiyor',
+    };
+    return [
+      '$dogrulama${fiyat.isStale ? ', değişmiş olabilir' : ''}.',
+      fiyat.isRegionalScope
+          ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
+              'olabilir.'
+          : 'Bu istasyonun kendi fiyatı.',
+    ];
   }
 }
+
+/// Yalnızca `az önce` harfle başlar.
+String _buyukBasla(String metin) => metin.replaceFirst(RegExp('^az'), 'Az');
 
 class _YakitSatiri extends StatelessWidget {
   const _YakitSatiri(

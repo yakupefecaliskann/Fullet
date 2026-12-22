@@ -8,6 +8,16 @@ import '../../theme/pano.dart';
 import '../../utils/station_search.dart';
 import 'istasyon_arama_sonucu.dart';
 
+/// Aramayı alt sayfada açar.
+Future<void> istasyonAramasiniAc(
+        BuildContext context, IstasyonAramaSayfasi sayfa) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => sayfa,
+    );
+
 /// Haritadaki arama: bütün etkin istasyonlarda ad, marka ve yere göre arar.
 /// Henüz yazılmadıysa favoriler ve son bakılanlar listelenir.
 class IstasyonAramaSayfasi extends StatefulWidget {

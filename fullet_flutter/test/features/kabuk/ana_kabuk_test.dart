@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/kabuk/ana_kabuk.dart';
+import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
 import 'package:fullet_flutter/theme/pano.dart';
+import 'package:provider/provider.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
@@ -132,6 +134,61 @@ void main() {
     expect(cikislar, isEmpty);
     await tester.binding.handlePopRoute();
     expect(cikislar, hasLength(1));
+  });
+
+  testWidgets('geri tuşu haritada açık paneli kapatır, sekme değişmez',
+      (tester) async {
+    var panel = true;
+    await _pompala(
+      tester,
+      AnaKabuk(
+        harita: Builder(builder: (context) {
+          context.read<GeriTusu>().once = () {
+            final acikti = panel;
+            panel = false;
+            return acikti;
+          };
+          return const SizedBox.expand(child: Text('sahte harita'));
+        }),
+      ),
+    );
+    await _gec(tester, KabukSekmesi.harita);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    _yalnizcaGorunen(KabukSekmesi.harita);
+    expect(panel, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    _yalnizcaGorunen(KabukSekmesi.fiyatlar);
+
+    // Panel açıkken başka sekmeye geçildiyse geri tuşu ona dokunmaz.
+    await _gec(tester, KabukSekmesi.defter);
+    panel = true;
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    _yalnizcaGorunen(KabukSekmesi.fiyatlar);
+    expect(panel, isTrue);
+  });
+
+  testWidgets('harita başka sekme açıkken görünmediğini bilir', (tester) async {
+    // myLocationEnabled buna bağlı: görünmeyen harita GPS çalıştırmaz.
+    late bool gorunur;
+    await _pompala(
+      tester,
+      AnaKabuk(
+        harita: Builder(builder: (context) {
+          gorunur = Visibility.of(context);
+          return const SizedBox.expand();
+        }),
+      ),
+    );
+    await _gec(tester, KabukSekmesi.harita);
+    expect(gorunur, isTrue);
+    await _gec(tester, KabukSekmesi.defter);
+    expect(gorunur, isFalse);
+    await _gec(tester, KabukSekmesi.harita);
+    expect(gorunur, isTrue);
   });
 
   testWidgets(

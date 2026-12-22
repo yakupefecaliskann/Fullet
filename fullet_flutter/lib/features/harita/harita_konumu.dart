@@ -58,7 +58,6 @@ Future<BulunanKonum?> konumuBul({
   Future<Position?> Function()? sonBilinenKonum,
 }) async {
   final anlik = anlikKonum ?? _cihazinAnlikKonumu;
-  final sonBilinen = sonBilinenKonum ?? Geolocator.getLastKnownPosition;
 
   // Kademe 1: Medium accuracy — hem GPS hem network kullanır, daha hızlı
   try {
@@ -81,17 +80,19 @@ Future<BulunanKonum?> konumuBul({
   } catch (_) {}
 
   // Kademe 3: Son bilinen konum
-  try {
-    final lastKnown = await sonBilinen();
-    if (lastKnown != null) {
-      final location = turkiyeKonumu(lastKnown);
-      if (location != null) {
-        return BulunanKonum(location, KonumDurumu.fallback, 12);
-      }
-    }
-  } catch (_) {}
+  final son = await sonBilinenYer(sonBilinenKonum);
+  return son == null ? null : BulunanKonum(son, KonumDurumu.fallback, 12);
+}
 
-  return null;
+/// Telefonun hatırladığı son konum; konum aramadan hemen döner. Yoksa ya da
+/// Türkiye dışındaysa `null`.
+Future<LatLng?> sonBilinenYer([Future<Position?> Function()? oku]) async {
+  try {
+    final son = await (oku ?? Geolocator.getLastKnownPosition)();
+    return son == null ? null : turkiyeKonumu(son);
+  } catch (_) {
+    return null;
+  }
 }
 
 Future<Position> _cihazinAnlikKonumu(LocationAccuracy dogruluk) =>

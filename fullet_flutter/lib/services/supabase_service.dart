@@ -24,7 +24,7 @@ class SupabaseService {
     boylam,
     aktif,
     visibility_status,
-    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami)
+    fiyatlar (yakit_tipi, fiyat, price_status, fiyat_kapsami, son_dogrulama)
   ''';
 
   static Future<List<Station>> fetchStations({

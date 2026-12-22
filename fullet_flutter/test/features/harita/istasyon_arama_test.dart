@@ -5,12 +5,13 @@ import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-Station _istasyon(String id, String marka, {String? fiyat}) =>
+Station _istasyon(String id, String marka, {String? fiyat, String isim = ''}) =>
     Station.fromJson({
       'id': id,
       'marka': marka,
+      'isim': isim,
       'il': 'ISTANBUL',
-      'ilce': 'Kadıköy',
+      'ilce': 'KADIKOY',
       'enlem': 41.01,
       'boylam': 29.0,
       'visibility_status': 'visible',
@@ -35,16 +36,16 @@ Future<List<String>> _kur(WidgetTester tester,
       builder: (context) => Scaffold(
         body: TextButton(
           child: const Text('aç'),
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => IstasyonAramaSayfasi(
+          onPressed: () => istasyonAramasiniAc(
+            context,
+            IstasyonAramaSayfasi(
               istasyonlariGetir: () async => istek++ < dusecek
                   ? throw Exception('ağ yok')
                   : [
                       _istasyon('favori', 'Opet', fiyat: '38,2'),
                       _istasyon('yeni', 'Shell'),
-                      _istasyon('diger', 'Aytemiz', fiyat: '38,5'),
+                      _istasyon('diger', 'Aytemiz',
+                          fiyat: '38,5', isim: 'YILMAZ PETROL'),
                     ],
               location: konum,
               selectedFuel: 'LPG',
@@ -73,14 +74,14 @@ void main() {
   testWidgets('yazmadan önce favoriler ve son bakılanlar; seçince kapanır',
       (tester) async {
     final secilen = await _kur(tester, konum: const LatLng(41, 29));
-    expect(find.text('Opet - Kadıköy'), findsOneWidget);
-    expect(find.text('Shell - Kadıköy'), findsOneWidget);
-    expect(find.text('Aytemiz - Kadıköy'), findsNothing);
+    expect(find.text('Opet'), findsOneWidget);
+    expect(find.text('Shell'), findsOneWidget);
+    expect(find.text('Aytemiz'), findsNothing);
     expect(find.text('Kadıköy, İstanbul · 1,1 km'), findsNWidgets(2));
     expect(find.text('38,20'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsOneWidget);
 
-    await tester.tap(find.text('Shell - Kadıköy'));
+    await tester.tap(find.text('Shell'));
     await tester.pumpAndSettle();
     expect(secilen, ['yeni']);
     expect(find.byType(IstasyonAramaSayfasi), findsNothing);
@@ -90,11 +91,31 @@ void main() {
       (tester) async {
     await _kur(tester);
     await _yaz(tester, 'aytemiz');
-    expect(find.text('Aytemiz - Kadıköy'), findsOneWidget);
+    expect(find.text('Aytemiz'), findsOneWidget);
+    expect(find.text('YILMAZ PETROL'), findsOneWidget);
     expect(find.text('Kadıköy, İstanbul'), findsOneWidget,
         reason: 'konum bilinmiyorken uzaklık yazılmaz');
     await _yaz(tester, 'yok böyle');
     expect(find.text('"yok böyle" için sonuç yok.'), findsOneWidget);
+  });
+
+  testWidgets('sayfanın zemini opak ve durum çubuğunun altında başlar',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.padding = const FakeViewPadding(top: 30);
+    // Klavye açıkken sayfa yukarı uzar.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+    addTearDown(tester.view.reset);
+    await _kur(tester);
+    final zemin = tester.widget<Material>(find
+        .ancestor(
+            of: find.byType(IstasyonAramaSayfasi),
+            matching: find.byType(Material))
+        .first);
+    expect(zemin.color?.a, 1);
+    expect(tester.getTopLeft(find.byType(IstasyonAramaSayfasi)).dy,
+        greaterThanOrEqualTo(30));
   });
 
   testWidgets('liste indirilemezse söyler ve yeniden dener', (tester) async {
@@ -104,7 +125,7 @@ void main() {
     expect(find.textContaining('sonuç yok'), findsNothing);
     await tester.tap(find.text('Yeniden dene'));
     await tester.pumpAndSettle();
-    expect(find.text('Aytemiz - Kadıköy'), findsOneWidget);
+    expect(find.text('Aytemiz'), findsOneWidget);
   });
 
   testWidgets('320 dp, 2× yazı, klavye açık: hata mesajı sığar',

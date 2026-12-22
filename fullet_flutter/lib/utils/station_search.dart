@@ -57,6 +57,8 @@ List<StationSearchResult> rankStationSearchResults({
   int limit = kStationSearchResultLimit,
 }) {
   final normalizedQuery = normalizeTurkish(query);
+  // Sözcükler hangi sırayla yazılırsa yazılsın hepsi geçmeli: "izmir opet".
+  final sozcukler = normalizedQuery.split(RegExp(r'\s+'));
 
   var filtered = stations.where((station) {
     if (selectedBrands.isNotEmpty &&
@@ -66,7 +68,7 @@ List<StationSearchResult> rankStationSearchResults({
     if (!station.isVisibleInApp) return false;
     if (normalizedQuery.isEmpty) return true;
     // M2: istasyon başına bir kez hesaplanıp saklanan normalize metin.
-    return station.searchHaystack.contains(normalizedQuery);
+    return sozcukler.every(station.searchHaystack.contains);
   }).toList();
 
   // Sorgu boşken liste "hızlı erişim" listesidir: yalnızca favoriler ve son

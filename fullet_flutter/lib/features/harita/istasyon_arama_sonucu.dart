@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/station.dart';
 import '../../theme/pano.dart';
-import '../../utils/iller.dart';
+import '../../utils/ilceler.dart';
 import '../../utils/turkce_bicim.dart';
 
 /// Arama sayfasındaki tek sonuç: istasyon, yeri, seçili yakıtın fiyatı ve
@@ -30,9 +30,7 @@ class IstasyonAramaSonucu extends StatelessWidget {
   Widget build(BuildContext context) {
     final pano = context.pano;
     final fiyat = station.displayPriceFor(selectedFuel);
-    final yer = [station.district, iller[station.city] ?? station.city]
-        .where((parca) => parca.isNotEmpty)
-        .join(', ');
+    final yer = yerMetni(il: station.city, ilce: station.district);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       onTap: onTap,
@@ -48,14 +46,19 @@ class IstasyonAramaSonucu extends StatelessWidget {
                 ? 'Son bakılan'
                 : null,
       ),
-      title: Text(station.displayName,
-          maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text([
-        // Ad markayı söylemiyorsa marka da yazılır.
-        if (!station.displayName.contains(station.brand)) station.brand,
-        if (yer.isNotEmpty) yer,
-        if (distanceKm case final km?) uzaklikMetni(km),
-      ].join(' · ')),
+      title: Text(station.brand),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text([
+            if (yer.isNotEmpty) yer,
+            if (distanceKm case final km?) uzaklikMetni(km),
+          ].join(' · ')),
+          // Çoğu kayıtta işletmenin ticaret unvanı: aranabilir ama uzun.
+          if (station.ownName case final ad?)
+            Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
       trailing: fiyat == null
           ? Text('Fiyat yok', style: Theme.of(context).textTheme.bodySmall)
           : Text(tlMetni(fiyat.price),

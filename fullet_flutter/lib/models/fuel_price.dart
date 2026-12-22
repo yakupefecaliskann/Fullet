@@ -21,11 +21,15 @@ class FuelPrice {
   /// eksik veride "istasyondan doğrulandı" demek yanlış yönde bir hatadır.
   final String priceScope;
 
+  /// Fiyatın kaynakta son görüldüğü an (son DEĞİŞTİĞİ an değil).
+  final DateTime? verifiedAt;
+
   const FuelPrice({
     required this.fuelType,
     required this.price,
     this.priceStatus = 'fresh',
     this.priceScope = 'regional',
+    this.verifiedAt,
   });
 
   factory FuelPrice.fromJson(Map<String, dynamic> json) {
@@ -43,6 +47,7 @@ class FuelPrice {
       priceStatus:
           json['price_status']?.toString().toLowerCase().trim() ?? 'fresh',
       priceScope: rawScope == 'station' ? 'station' : 'regional',
+      verifiedAt: DateTime.tryParse(json['son_dogrulama']?.toString() ?? ''),
     );
   }
 

@@ -287,7 +287,7 @@ class SurusSeridi extends StatelessWidget {
             ? 'Yakındaki istasyonlar aranıyor'
             : 'Yakında ${yakitAdi(selectedFuel)} fiyatı bilinen istasyon yok')
         : [
-            station.brand,
+            'En yakın: ${station.brand}',
             if (distanceKm case final km?) uzaklikMetni(km),
             if (fiyat != null) '${tlMetni(fiyat.price)} TL',
           ].join(' · ');

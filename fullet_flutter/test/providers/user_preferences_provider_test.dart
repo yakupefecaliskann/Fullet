@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../destek/olaylar.dart';
 
 void main() {
-  test('yakıt değişince kaydedilir ve ölçülür', () async {
+  test('yakıt değişince kaydedilir ve ölçülür; aynısı sayılmaz', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     final olaylar = olaylariIzle();
-    UserPreferencesProvider().setSelectedFuel('LPG');
+    UserPreferencesProvider()
+      ..setSelectedFuel('LPG')
+      ..setSelectedFuel('LPG');
     await pumpEventQueue();
     final kayit = await SharedPreferences.getInstance();
     expect(kayit.getString('defaultFuel'), 'LPG');

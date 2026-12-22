@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../services/analytics_service.dart';
 import '../../theme/pano.dart';
 import '../defter/defter_ekrani.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
 import '../harita/harita_ekrani.dart';
+import 'geri_tusu.dart';
 
 /// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
 /// Fiyatlar · Harita · Defter).
@@ -41,6 +43,7 @@ class AnaKabuk extends StatefulWidget {
 
 class _AnaKabukState extends State<AnaKabuk> {
   KabukSekmesi _secili = AnaKabuk.anaSekme;
+  final _haritaGeri = GeriTusu();
 
   /// En az bir kez açılan sekmeler. Harita kurulunca konum izni ister ve
   /// istasyonları indirir; kullanıcı ona geçmeden bunlar olmaz.
@@ -55,13 +58,20 @@ class _AnaKabukState extends State<AnaKabuk> {
     });
   }
 
+  /// Önce haritada açık olanı kapatır, sonra ana sekmeye döner; oradan
+  /// uygulamadan çıkılır.
+  void _geri() {
+    final kapandi =
+        _secili == KabukSekmesi.harita && (_haritaGeri.once?.call() ?? false);
+    if (!kapandi) _sec(AnaKabuk.anaSekme);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Geri tuşu önce ana sekmeye döner, oradan uygulamadan çıkar.
     return PopScope(
       canPop: _secili == AnaKabuk.anaSekme,
       onPopInvokedWithResult: (cikti, _) {
-        if (!cikti) _sec(AnaKabuk.anaSekme);
+        if (!cikti) _geri();
       },
       child: Scaffold(
         // IndexedStack açılan sekmeleri ağaçta tutar: sekme değişince harita
@@ -99,7 +109,8 @@ class _AnaKabukState extends State<AnaKabuk> {
 
   Widget _icerik(KabukSekmesi sekme) => switch (sekme) {
         KabukSekmesi.fiyatlar => const FiyatlarEkrani(),
-        KabukSekmesi.harita => widget.harita,
+        KabukSekmesi.harita =>
+          Provider.value(value: _haritaGeri, child: widget.harita),
         KabukSekmesi.defter => const DefterEkrani(),
       };
 }

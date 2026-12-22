@@ -99,6 +99,9 @@ class Station {
   bool get isVisibleInApp =>
       visibilityStatus == 'visible' || visibilityStatus == 'low_priority';
 
+  /// İstasyonun marka dışındaki adı; yoksa boş.
+  String? get ownName => name.isEmpty || name == brand ? null : name;
+
   String get displayName {
     if (name.isEmpty || name == brand) {
       return district.isEmpty ? brand : '$brand - $district';

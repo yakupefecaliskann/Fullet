@@ -137,7 +137,7 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
             style: yazilar.bodyMedium,
           ),
         ),
-      if (akis != null && kayitlar.isEmpty)
+      if (akis != null && kayitlar.isEmpty && yakitlar.isNotEmpty)
         Text('Seçtiğin yakıtlarda henüz bildirim yok.',
             style: yazilar.bodyMedium),
       if (kayitlar.isNotEmpty)

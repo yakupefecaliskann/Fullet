@@ -4,6 +4,8 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowSplashScreenBackground">@color/acilis_zemini</item>
         <item name="android:forceDarkAllowed">false</item>
+        <!-- Açık zeminde durum çubuğu simgeleri koyu. -->
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

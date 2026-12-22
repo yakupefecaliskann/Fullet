@@ -82,6 +82,14 @@ void main() {
         [KonumDurumu.precise, KonumDurumu.fallback]);
   });
 
+  test('son bilinen yer: yoksa, okunamazsa ya da yurt dışındaysa null',
+      () async {
+    expect(await sonBilinenYer(() async => _yer(_ankara)), _ankara);
+    expect(await sonBilinenYer(() async => null), isNull);
+    expect(await sonBilinenYer(() async => _paris), isNull);
+    expect(await sonBilinenYer(() => Future.error(Exception('yok'))), isNull);
+  });
+
   group('konumuBul kademeleri', () {
     test('1: orta doğruluk yanıt verirse kesin konum, yakınlık 13', () async {
       final gps = _SahteGps(orta: () async => _yer(_ankara));

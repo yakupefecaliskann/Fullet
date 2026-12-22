@@ -15,6 +15,9 @@ class UserPreferencesProvider extends ChangeNotifier {
   /// çip kaldırıldıktan sonra da boş haritaya açılırdı.
   static const supportedFuels = {'Kursunsuz 95', 'Motorin', 'LPG'};
 
+  /// Ana ekran widget'ı da okur (FiyatWidget.kt).
+  static const yakitAnahtari = 'defaultFuel';
+
   /// Kayıtlı yakıt artık desteklenmiyorsa ya da yoksa benzin.
   static String supportedFuel(String? stored) =>
       supportedFuels.contains(stored) ? stored! : 'Kursunsuz 95';
@@ -25,7 +28,7 @@ class UserPreferencesProvider extends ChangeNotifier {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    selectedFuel = supportedFuel(prefs.getString('defaultFuel'));
+    selectedFuel = supportedFuel(prefs.getString(yakitAnahtari));
     favoriteStationIds =
         (prefs.getStringList('favoriteStationIds') ?? const []).toSet();
     recentStationIds = prefs.getStringList('recentStationIds') ?? const [];
@@ -34,11 +37,12 @@ class UserPreferencesProvider extends ChangeNotifier {
 
   // Anlık güncelleme (chip bar için) — arka planda kaydeder
   void setSelectedFuel(String fuel) {
+    if (fuel == selectedFuel) return;
     selectedFuel = fuel;
     unawaited(AnalyticsService.logFuelTypeChanged(fuel));
     notifyListeners();
     SharedPreferences.getInstance()
-        .then((p) => p.setString('defaultFuel', fuel));
+        .then((p) => p.setString(yakitAnahtari, fuel));
   }
 
   bool isFavoriteStation(String stationId) {

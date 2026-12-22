@@ -6,6 +6,7 @@ import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
 import 'package:fullet_flutter/data/yayin/yayin_modelleri.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'package:fullet_flutter/features/fiyatlar/il_fiyat_listesi.dart';
+import 'package:fullet_flutter/providers/tema_tercihi.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:fullet_flutter/utils/iller.dart';
@@ -28,6 +29,8 @@ void main() {
   test('il, yakıt ve tazelik kuralı', () {
     final widget = _kotlin('FiyatWidget');
     expect(widget, contains('"flutter.${FiyatlarDenetleyicisi.ilAnahtari}"'));
+    expect(
+        widget, contains('"flutter.${UserPreferencesProvider.yakitAnahtari}"'));
     expect(widget, contains('IL_KIMLIGI = Regex("[A-Z]+")'));
     expect(iller.keys, everyElement(matches(RegExp(r'^[A-Z]+$'))));
     final yakitlar = {
@@ -42,6 +45,15 @@ void main() {
         _kotlin('IlFiyati'),
         contains(
             'TAZE_SURESI: Duration = Duration.ofHours(${tazeSuresi.inHours})'));
+  });
+
+  test('açılış ekranının tema kanalı', () {
+    final etkinlik = _kotlin('MainActivity');
+    expect(etkinlik, contains('"${TemaTercihi.kanal.name}"'));
+    expect(etkinlik,
+        contains('"${ThemeMode.dark.name}" -> UiModeManager.MODE_NIGHT_YES'));
+    expect(etkinlik,
+        contains('"${ThemeMode.light.name}" -> UiModeManager.MODE_NIGHT_NO'));
   });
 
   for (final (klasor, tema) in [

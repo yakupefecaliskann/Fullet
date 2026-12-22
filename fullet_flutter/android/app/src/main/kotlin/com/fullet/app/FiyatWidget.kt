@@ -14,6 +14,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -27,12 +31,15 @@ class FiyatWidget : AppWidgetProvider() {
         ciz(context)
         val il = Tercihler(context).il ?: return
         val bekleyen = goAsync()
+        val indirme = FutureTask { indir(il) }
+        thread { indirme.run() }
         thread {
+            // Hatada eldeki kopya ekranda kalır; doğrulama zamanı eskiliğini söyler.
             try {
-                Tercihler(context).yayiniYaz(il, indir(il))
-                ciz(context)
-            } catch (hata: IOException) {
-                // Eldeki kopya ekranda kalır; doğrulama zamanı eskiliğini söyler.
+                if (Tercihler(context).yayiniYaz(il, indirme.get(SURE_SN, TimeUnit.SECONDS))) ciz(context)
+            } catch (hata: ExecutionException) {
+                Log.i(ETIKET, "Widget yenilenemedi: $hata")
+            } catch (hata: TimeoutException) {
                 Log.i(ETIKET, "Widget yenilenemedi: $hata")
             } finally {
                 bekleyen.finish()
@@ -46,7 +53,12 @@ class FiyatWidget : AppWidgetProvider() {
         // lib/data/yayin/yayin_deposu.dart `varsayilanKok` ile aynı.
         private const val KOK = "https://yakupefecaliskann.github.io/Fullet/veri/v1/"
 
-        /** Yayının alıcısı 10 saniyede kapanmalı (BroadcastReceiver sınırı). */
+        /**
+         * Yayının alıcısı 10 saniyede kapanmalı (BroadcastReceiver sınırı).
+         * Bağlantının kendi zaman aşımı yetmez: ad çözümünü kapsamaz ve her
+         * IP adresi için yeniden işler.
+         */
+        private const val SURE_SN = 8L
         private const val ZAMAN_ASIMI_MS = 4000
 
         /** Bütün widget'ları cihazdaki en yeni kopyadan çizer; ağa gitmez. */
@@ -132,8 +144,12 @@ private class Tercihler(context: Context) {
     val yakit: String
         get() = uygulama.getString("flutter.defaultFuel", null)?.takeIf(YAKITLAR::contains) ?: YAKITLAR.first()
 
-    fun yayiniYaz(il: String, metin: String) =
+    /** Okunamayan yayın eldeki iyi kopyanın yerine geçmez; o zaman `false`. */
+    fun yayiniYaz(il: String, metin: String): Boolean {
+        if (IlFiyati.coz(metin, yakit) == null) return false
         kendi.edit().putString("il", il).putString("yayin", metin).apply()
+        return true
+    }
 
     /** Uygulamanın önbelleğindeki ve widget'ın indirdiği kopyalardan yenisi. */
     fun enYeniKopya(il: String, yakit: String): IlFiyati? = listOfNotNull(

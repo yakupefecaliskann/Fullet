@@ -5,12 +5,16 @@ import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
 Station _istasyon(Map<String, String> durumlar,
-        {String marka = 'Opet', String kapsam = 'regional'}) =>
+        {String marka = 'Opet',
+        String kapsam = 'regional',
+        String isim = '',
+        String? dogrulama = '2026-12-22T03:00:00Z'}) =>
     Station.fromJson({
       'id': '1',
       'marka': marka,
+      'isim': isim,
       'il': 'ISTANBUL',
-      'ilce': 'Kadıköy',
+      'ilce': 'KADIKOY',
       'enlem': 41,
       'boylam': 29,
       'visibility_status': 'visible',
@@ -21,6 +25,7 @@ Station _istasyon(Map<String, String> durumlar,
             'fiyat': '75,04',
             'price_status': value,
             'fiyat_kapsami': kapsam,
+            'son_dogrulama': dogrulama,
           },
       ],
     });
@@ -39,6 +44,7 @@ Future<List<String>> _kur(WidgetTester tester, Station istasyon,
         favoriDegisti: () => olaylar.add('favori'),
         yolTarifi: () => olaylar.add('yol'),
         kapat: () => olaylar.add('kapat'),
+        saat: () => DateTime.utc(2026, 12, 22, 15),
       ),
     ),
   ));
@@ -50,13 +56,14 @@ void main() {
       (tester) async {
     final olaylar = await _kur(
         tester, _istasyon({'Kursunsuz 95': 'fresh', 'Motorin': 'unknown'}));
-    expect(find.text('Kadıköy · İstanbul · 1,2 km'), findsOneWidget);
+    expect(find.text('Kadıköy, İstanbul · 1,2 km'), findsOneWidget);
     expect(find.text('75,04 TL'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsNWidgets(2),
         reason: 'doğrulanmamış motorin ve hiç olmayan LPG');
+    expect(find.text('12 sa önce doğrulandı.'), findsOneWidget);
     expect(find.textContaining('Markanın bu il için bildirdiği fiyat'),
         findsOneWidget);
-    expect(find.textContaining('doğrulanamadı'), findsNothing);
+    expect(find.textContaining('değişmiş olabilir'), findsNothing);
     await tester.tap(find.byTooltip('Favorilere ekle'));
     await tester.tap(find.text('Yol tarifi'));
     await tester.tap(find.byTooltip('Kapat'));
@@ -66,11 +73,23 @@ void main() {
   });
 
   testWidgets('bayat fiyat söylenir; favori ve konumsuz hâl', (tester) async {
-    await _kur(tester, _istasyon({'Kursunsuz 95': 'stale'}),
+    await _kur(tester,
+        _istasyon({'Kursunsuz 95': 'stale'}, dogrulama: '2026-12-19T15:00:00Z'),
         favori: true, km: null);
-    expect(find.textContaining('bir süredir doğrulanamadı'), findsOneWidget);
-    expect(find.text('Kadıköy · İstanbul'), findsOneWidget);
+    expect(
+        find.text('3 gün önce doğrulandı, değişmiş olabilir.'), findsOneWidget);
+    expect(find.text('Kadıköy, İstanbul'), findsOneWidget);
     expect(find.byTooltip('Favorilerden çıkar'), findsOneWidget);
+  });
+
+  testWidgets('doğrulama zamanı yoksa söylenir; işletmenin adı görünür',
+      (tester) async {
+    await _kur(
+        tester,
+        _istasyon({'Kursunsuz 95': 'fresh'},
+            dogrulama: null, isim: 'AYBABA PETROL'));
+    expect(find.text('Ne zaman doğrulandığı bilinmiyor.'), findsOneWidget);
+    expect(find.text('AYBABA PETROL'), findsOneWidget);
   });
 
   testWidgets('istasyonun kendi fiyatı ile il fiyatı ayrı anlatılır',

@@ -182,6 +182,29 @@ void main() {
       expect(station.searchHaystack.contains('kadikoy'), isTrue);
     });
 
+    test('cok sozcuklu sorguda sozcuklerin sirasi onemsiz, hepsi gecmeli', () {
+      List<String> ara(String sorgu) => [
+            for (final sonuc in rankStationSearchResults(
+              stations: [
+                _station(id: 'shell-1', brand: 'Shell'),
+                _station(id: 'opet-1', brand: 'Opet'),
+              ],
+              query: sorgu,
+              selectedBrands: const {},
+              favoriteStationIds: const {},
+              recentStationIds: const [],
+              latitude: null,
+              longitude: null,
+            ))
+              sonuc.station.id,
+          ];
+
+      for (final sorgu in ['opet kadıköy', 'İstanbul  Opet', 'kadikoy opet']) {
+        expect(ara(sorgu), ['opet-1'], reason: sorgu);
+      }
+      expect(ara('opet izmir'), isEmpty);
+    });
+
     test('marka filtresi aramayi suzuyor', () {
       final stations = <Station>[
         _station(id: 'shell-1', brand: 'Shell'),

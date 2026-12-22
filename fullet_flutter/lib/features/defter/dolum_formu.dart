@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +50,9 @@ class _DolumFormuState extends State<DolumFormu> {
   FiyatOnerisi? _oneri;
 
   final _tarihYeri = GlobalKey();
+
+  /// Form açıldığındaki girdiler.
+  late final Object _ilkGirdi;
   bool _hatalariGoster = false;
   bool _kaydedilemedi = false;
   bool _suruyor = false;
@@ -62,9 +67,35 @@ class _DolumFormuState extends State<DolumFormu> {
     _yakit = d?.yakit ?? context.read<UserPreferencesProvider>().selectedFuel;
     _marka = d?.marka;
     _tarih = d?.tarih ?? turkiyeGunu(widget.saat());
+    _ilkGirdi = _girdi;
     for (final alan in [_litre, _tutar]) {
       alan.odak.addListener(_oner);
     }
+  }
+
+  Object get _girdi =>
+      (_litre.metin, _tutar.metin, _km.metin, _yakit, _marka, _tarih);
+
+  /// Geri tuşu ve çarpı yazılanı sormadan silmez.
+  Future<void> _cikmayiSor() async {
+    final sil = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Kaydetmeden çıkılsın mı?'),
+        content: const Text('Bu dolumda yazdıkların silinir.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Yazmaya dön'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Çık'),
+          ),
+        ],
+      ),
+    );
+    if (sil == true && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -201,10 +232,20 @@ class _DolumFormuState extends State<DolumFormu> {
   @override
   Widget build(BuildContext context) {
     final duzenlenen = widget.duzenlenen;
+    return PopScope(
+      canPop: _girdi == _ilkGirdi,
+      onPopInvokedWithResult: (cikti, _) {
+        if (!cikti && !_suruyor) unawaited(_cikmayiSor());
+      },
+      child: _form(duzenlenen),
+    );
+  }
+
+  Widget _form(Dolum? duzenlenen) {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.close),
           tooltip: 'Kapat',
         ),
@@ -247,8 +288,10 @@ class _DolumFormuState extends State<DolumFormu> {
               ),
               _Etiketli('Marka (isteğe bağlı)', _markaSecici()),
               _sayiAlani(_litre, 'Litre', 'L',
+                  sonraki: _tutar,
                   hata: _litreDegeri == null ? 'Litreyi yaz, ör. 45,5' : null),
               _sayiAlani(_tutar, 'Tutar', 'TL',
+                  sonraki: _km,
                   hata: _tutarDegeri == null ? 'Tutarı yaz, ör. 2.800' : null),
               _litreFiyati(),
               _Etiketli('Kilometre sayacı (isteğe bağlı)', _kmAlani()),
@@ -300,7 +343,7 @@ class _DolumFormuState extends State<DolumFormu> {
   }
 
   Widget _sayiAlani(_Alan alan, String etiket, String birim,
-      {required String? hata}) {
+      {required _Alan sonraki, required String? hata}) {
     final oneri = _onerilen == alan ? _oneri : null;
     return _Etiketli(
       etiket,
@@ -309,6 +352,10 @@ class _DolumFormuState extends State<DolumFormu> {
         controller: alan.yazi,
         focusNode: alan.odak,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: TextInputAction.next,
+        onSubmitted: (_) => sonraki.odak.requestFocus(),
+        // Klavye açıkken alttaki alan da görünsün: önerimiz orada çıkar.
+        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 200),
         inputFormatters: [_rakamVeAyrac],
         style: PanoYazi.rakam(20,
             // Öneri kullanıcının yazdığından soluk ve ince durur.

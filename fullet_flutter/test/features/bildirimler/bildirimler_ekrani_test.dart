@@ -74,8 +74,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilterChip, 'Motorin'));
     await tester.pumpAndSettle();
     expect(find.text('Yakıt seçmezsen bildirim gelmez.'), findsOneWidget);
-    expect(
-        find.text('Seçtiğin yakıtlarda henüz bildirim yok.'), findsOneWidget);
+    expect(find.textContaining('henüz bildirim yok'), findsNothing);
   });
 
   testWidgets('telefonlara gönderilmeyen kayıt gösterilmez', (tester) async {

@@ -110,8 +110,9 @@ void main() {
 
     await tester.drag(_kayan, const Offset(0, -2000));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Markanın bu il için').hitTestable(),
-        findsOneWidget);
+    expect(tester.getRect(find.textContaining('Markanın bu il için')).bottom,
+        lessThanOrEqualTo(tester.getRect(_kayan).bottom),
+        reason: 'son satır da okunabilir');
 
     await tester.tap(find.byTooltip('Kapat'));
     expect(kapandi, 1);

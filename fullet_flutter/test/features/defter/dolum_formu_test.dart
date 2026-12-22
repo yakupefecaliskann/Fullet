@@ -327,6 +327,59 @@ void main() {
     expect(defter.dolumlar, hasLength(1));
   });
 
+  testWidgets('geri tuşu ve çarpı yazılanı sormadan silmez', (tester) async {
+    final defter = await _formuAc(tester);
+    Future<void> geri() async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    await _yaz(tester, _litre, '40');
+    await geri();
+    expect(find.text('Kaydetmeden çıkılsın mı?'), findsOneWidget);
+    await tester.tap(find.text('Yazmaya dön'));
+    await tester.pumpAndSettle();
+    expect(_metin(tester, _litre), '40');
+
+    await tester.tap(find.byTooltip('Kapat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Çık'));
+    await tester.pumpAndSettle();
+    expect(_litre, findsNothing);
+    expect(defter.dolumlar, isEmpty);
+
+    // Hiçbir şey yazılmadıysa sorulmaz.
+    await tester.tap(find.text('Dolum ekle'));
+    await tester.pumpAndSettle();
+    await geri();
+    expect(find.text('Kaydetmeden çıkılsın mı?'), findsNothing);
+    expect(_litre, findsNothing);
+  });
+
+  testWidgets('klavyenin ileri tuşu litreden tutara, oradan km\'ye geçer',
+      (tester) async {
+    await _formuAc(tester);
+    await _yaz(tester, _litre, '40');
+    for (final alan in [_tutar, _km]) {
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(alan).focusNode!.hasFocus, isTrue);
+    }
+  });
+
+  testWidgets('klavye açıkken litre yazılırken önerilen tutar görünür',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 806);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.reset);
+    await _formuAc(tester);
+    await tester.showKeyboard(_litre);
+    await tester.enterText(_litre, '40');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(_tutar).dy, lessThanOrEqualTo(806 - 320));
+  });
+
   testWidgets('iki kez hızlı dokunma tek dolum kaydeder', (tester) async {
     final defter = await _formuAc(tester);
     await _yaz(tester, _litre, '40');

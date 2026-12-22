@@ -37,50 +37,18 @@ import 'utils/app_version.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _yaziTipiLisanslariniKaydet();
-  // Sürümü heartbeat'ten ÖNCE oku: app_heartbeats.app_version kohort
-  // analizini besliyor, yanlış kohort verisi haftalar sonra fark edilir.
-  await AppVersion.init();
   // Android 15+ (API 35) edge-to-edge'i zorunlu kılıyor, API 36'da opt-out
   // tamamen kaldırıldı. Modu açıkça talep etmek, davranışın eski sürümlerde de
-  // aynı olmasını sağlar. systemNavigationBarColor API 35+'te no-op olduğu için
-  // çubuk şeffaf bırakılır; contrast enforcement kapatılmazsa sistem yarı
-  // saydam bir katman çizer ve harita üstünde gri bir bant gibi görünür.
+  // aynı olmasını sağlar. Çubukların rengi temaya bağlı: FulletApp.build.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    statusBarBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.dark,
-    systemNavigationBarContrastEnforced: false,
-  ));
 
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-    // H4: `FlutterError.onError` yalnızca widget ağacı içindeki hataları yakalar.
-    // Future zincirlerinde ve platform kanallarında oluşan yakalanmamış async
-    // hatalar hiçbir zaman raporlanmıyordu — crash görünürlüğünde kör noktaydı.
-    PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      return true;
-    };
-    await AnalyticsService.logAppOpen();
-  } catch (e) {
-    appLog('Firebase init failed (missing config): $e');
-  }
-
-  // .env pubspec.yaml'da asset olarak listeli ama .gitignore'da: temiz bir
-  // checkout + build'de dosya YOKTUR. dotenv.load o durumda fırlatır, runApp
-  // hiç çağrılmaz ve kullanıcı beyaz ekran görür — hata mesajı bile yok.
-  // Aşağıdaki "yüklendi ama boş" kontrolü bu asıl riskli durumu yakalamıyordu.
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (e) {
-    appLog('dotenv.load failed (.env asset missing?): $e');
-  }
+  // İlk kareyi bekleten her şey burada, birbirini beklemeden.
+  final (_, _, temaTercihi, tercihler) = await (
+    _firebaseiKur(),
+    _envOku(),
+    TemaTercihi.yukle(),
+    SharedPreferences.getInstance(),
+  ).wait;
 
   // dotenv.env, load başarısız olduysa NotInitializedError FIRLATIR
   // (flutter_dotenv 6.0.1, dotenv.dart:39). Yalnızca load'ı try/catch'e almak
@@ -107,10 +75,6 @@ Future<void> main() async {
     url: supabaseUrl,
     publishableKey: supabaseAnonKey,
   );
-  AppHeartbeatService.start();
-  await NotificationService.initialize();
-  final temaTercihi = await TemaTercihi.yukle();
-  final tercihler = await SharedPreferences.getInstance();
   final depo = YayinDeposu(istemci: http.Client(), tercihler: tercihler);
 
   runApp(
@@ -136,9 +100,46 @@ Future<void> main() async {
           create: (_) => DefterDenetleyicisi(depo: DolumDeposu(tercihler)),
         ),
       ],
-      child: const FulletApp(),
+      child: FulletApp(
+          ilkAcilis: !(tercihler.getBool(ilkAcilisAnahtari) ?? false)),
     ),
   );
+
+  unawaited(NotificationService.initialize());
+  // Sürüm heartbeat'ten ÖNCE okunur: app_heartbeats.app_version kohort
+  // analizini besliyor, yanlış kohort verisi haftalar sonra fark edilir.
+  unawaited(AppVersion.init().then((_) => AppHeartbeatService.start()));
+}
+
+Future<void> _firebaseiKur() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    // H4: `FlutterError.onError` yalnızca widget ağacı içindeki hataları yakalar.
+    // Future zincirlerinde ve platform kanallarında oluşan yakalanmamış async
+    // hatalar hiçbir zaman raporlanmıyordu — crash görünürlüğünde kör noktaydı.
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+    unawaited(AnalyticsService.logAppOpen());
+  } catch (e) {
+    appLog('Firebase init failed (missing config): $e');
+  }
+}
+
+Future<void> _envOku() async {
+  // .env pubspec.yaml'da asset olarak listeli ama .gitignore'da: temiz bir
+  // checkout + build'de dosya YOKTUR. dotenv.load o durumda fırlatır, runApp
+  // hiç çağrılmaz ve kullanıcı beyaz ekran görür — hata mesajı bile yok.
+  // Aşağıdaki "yüklendi ama boş" kontrolü bu asıl riskli durumu yakalamıyordu.
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (e) {
+    appLog('dotenv.load failed (.env asset missing?): $e');
+  }
 }
 
 String? _firstNonEmpty(List<String?> values) {
@@ -148,18 +149,16 @@ String? _firstNonEmpty(List<String?> values) {
   return null;
 }
 
-/// L6: `future:` her `build()` çağrısında yeni bir Future üretmemeli — yeniden
-/// inşa edilen bir `FutureBuilder` baştan yükleme durumuna düşerdi. Future bir
-/// kez, State oluşturulurken üretiliyor.
 class FulletApp extends StatefulWidget {
-  const FulletApp({super.key});
+  const FulletApp({super.key, required this.ilkAcilis});
+
+  final bool ilkAcilis;
 
   @override
   State<FulletApp> createState() => _FulletAppState();
 }
 
 class _FulletAppState extends State<FulletApp> {
-  late final Future<Widget> _initialScreen = _getInitialScreen();
   final _gezgin = GlobalKey<NavigatorState>();
   late final AppLifecycleListener _yasam;
 
@@ -200,15 +199,10 @@ class _FulletAppState extends State<FulletApp> {
       theme: PanoTema.acik(),
       darkTheme: PanoTema.koyu(),
       themeMode: context.watch<TemaTercihi>().mod,
-      home: FutureBuilder<Widget>(
-        future: _initialScreen,
-        builder: (context, snapshot) {
-          if (snapshot.hasData) return snapshot.data!;
-          return const _StartupSplash();
-        },
-      ),
+      home: widget.ilkAcilis ? const AcilisEkrani() : const AnaKabuk(),
       builder: (context, child) {
-        // Tema değişince status bar rengini güncelle
+        // Contrast enforcement kapatılmazsa sistem gezinme çubuğuna yarı saydam
+        // bir katman çizer ve harita üstünde gri bir bant gibi görünür.
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: isDark
@@ -230,22 +224,6 @@ class _FulletAppState extends State<FulletApp> {
         );
       },
     );
-  }
-}
-
-Future<Widget> _getInitialScreen() async {
-  final prefs = await SharedPreferences.getInstance();
-  final goruldu = prefs.getBool(ilkAcilisAnahtari) ?? false;
-  return goruldu ? const AnaKabuk() : const AcilisEkrani();
-}
-
-class _StartupSplash extends StatelessWidget {
-  const _StartupSplash();
-
-  @override
-  Widget build(BuildContext context) {
-    // Zemin ve gösterge temadan: koyu temada beyaz bir an parlamasın.
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
 
