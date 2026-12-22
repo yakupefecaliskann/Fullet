@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,8 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
+import 'data/yayin/yayin_deposu.dart';
+import 'features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'features/kabuk/ana_kabuk.dart';
 import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
@@ -106,12 +109,19 @@ Future<void> main() async {
   AppHeartbeatService.start();
   await NotificationService.initialize();
   final temaTercihi = await TemaTercihi.yukle();
+  final tercihler = await SharedPreferences.getInstance();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
         ChangeNotifierProvider.value(value: temaTercihi),
+        ChangeNotifierProvider(
+          create: (_) => FiyatlarDenetleyicisi(
+            depo: YayinDeposu(istemci: http.Client(), tercihler: tercihler),
+            tercihler: tercihler,
+          ),
+        ),
       ],
       child: const FulletApp(),
     ),

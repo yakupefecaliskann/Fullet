@@ -1,0 +1,141 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fullet_flutter/data/yayin/yayin_deposu.dart';
+import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../data/yayin/ornek_yayin.dart';
+import '../../data/yayin/sahte_sunucu.dart';
+
+Map<String, Object?> _ankara() =>
+    {...ornekIl(), 'il': 'ANKARA', 'ad': 'Ankara'};
+
+Map<String, Object> _yayin() => {
+      'ozet.json': ornekOzet(),
+      'il/istanbul.json': ornekIl(),
+      'il/ankara.json': _ankara(),
+    };
+
+Future<FiyatlarDenetleyicisi> _kur(http.Client istemci,
+    {Map<String, Object> tercihler = const {'seciliIl': 'ISTANBUL'},
+    DateTime Function()? saat}) async {
+  SharedPreferences.setMockInitialValues(tercihler);
+  final prefs = await SharedPreferences.getInstance();
+  return FiyatlarDenetleyicisi(
+    depo: YayinDeposu(istemci: istemci, tercihler: prefs, kok: ornekKok),
+    tercihler: prefs,
+    saat: saat ?? DateTime.now,
+  );
+}
+
+void main() {
+  test(
+      'ilk açılış: özet ve seçili il okunur, dinleyici başta ve sonda çağrılır',
+      () async {
+    final d = await _kur(SahteSunucu(_yayin()).istemci);
+    final gorulen = <(bool, bool)>[];
+    d.addListener(() => gorulen.add((d.yenileniyor, d.fiyatlar != null)));
+    expect((d.ozet, d.fiyatlar, d.ilAdi), (null, null, null));
+
+    await d.gerekirseYenile();
+    expect(gorulen, [(true, false), (false, true)]);
+    expect(d.ilAdi, 'İstanbul');
+    expect(d.ozet, isNotNull);
+    expect(d.yenilenemedi, isFalse);
+  });
+
+  test('sonraki açılışta ağ beklenmeden son kopya gösterilir', () async {
+    final d = await _kur(SahteSunucu(_yayin()).istemci);
+    await d.yenile();
+    final prefs = await SharedPreferences.getInstance();
+    final yeni = FiyatlarDenetleyicisi(
+      depo: YayinDeposu(
+          istemci: MockClient((_) => throw http.ClientException('ağ yok')),
+          tercihler: prefs,
+          kok: ornekKok),
+      tercihler: prefs,
+    );
+    expect(yeni.fiyatlar?.ad, 'İstanbul');
+    expect(yeni.ozet, isNotNull);
+
+    await yeni.yenile();
+    expect(yeni.yenilenemedi, isTrue);
+    expect(yeni.yenileniyor, isFalse);
+    expect(yeni.fiyatlar?.ad, 'İstanbul', reason: 'eldeki veri kalır');
+  });
+
+  test('il seçilmemişken yalnızca özet okunur', () async {
+    final sunucu = SahteSunucu(_yayin());
+    final d = await _kur(sunucu.istemci, tercihler: const {});
+    await d.yenile();
+    expect(sunucu.istekler.map((u) => u.pathSegments.last), ['ozet.json']);
+    expect((d.il, d.yenilenemedi), (null, false));
+  });
+
+  test('il seçimi kaydedilir ve ilin fiyatlarını getirir', () async {
+    final d = await _kur(SahteSunucu(_yayin()).istemci, tercihler: const {});
+    await d.yenile();
+    await d.ilSec('ANKARA');
+    expect((d.il, d.fiyatlar?.ad), ('ANKARA', 'Ankara'));
+    expect((await SharedPreferences.getInstance()).getString('seciliIl'),
+        'ANKARA');
+  });
+
+  test('okuma sürerken il değişirse eski ilin yanıtı yeni ilin yerine geçmez',
+      () async {
+    final istanbul = Completer<void>();
+    final d = await _kur(MockClient((istek) async {
+      final dosya = istek.url.path.split('/veri/v1/').last;
+      if (dosya == 'il/istanbul.json') await istanbul.future;
+      return http.Response.bytes(utf8.encode(jsonEncode(_yayin()[dosya])), 200);
+    }));
+    final ilk = d.yenile();
+    await pumpEventQueue();
+    final secim = d.ilSec('ANKARA');
+    final gorulen = <String?>{};
+    d.addListener(() => gorulen.add(d.fiyatlar?.ad));
+    istanbul.complete();
+    await Future.wait([ilk, secim]);
+    expect(d.fiyatlar?.ad, 'Ankara');
+    expect(gorulen, {null, 'Ankara'});
+  });
+
+  test(
+      'son başarılı yenileme tazeyken yeniden sorulmaz, düşen yenileme sorulur',
+      () async {
+    var simdi = DateTime.utc(2026, 12, 22, 4);
+    final sunucu = SahteSunucu({..._yayin(), 'il/istanbul.json': 503});
+    final d = await _kur(sunucu.istemci, saat: () => simdi);
+    await d.gerekirseYenile();
+    expect(d.yenilenemedi, isTrue);
+
+    sunucu.dosyalar.addAll(_yayin());
+    await d.gerekirseYenile();
+    expect((d.yenilenemedi, sunucu.istekler.length), (false, 4));
+
+    simdi = simdi.add(const Duration(minutes: 9));
+    await d.gerekirseYenile();
+    expect(sunucu.istekler.length, 4);
+    simdi = simdi.add(const Duration(minutes: 1));
+    await d.gerekirseYenile();
+    expect(sunucu.istekler.length, 6);
+  });
+
+  test('aynı anda istenen iki yenileme tek okumadır', () async {
+    final sunucu = SahteSunucu(_yayin());
+    final d = await _kur(sunucu.istemci);
+    await Future.wait([d.yenile(), d.yenile()]);
+    expect(sunucu.istekler.length, 2);
+  });
+
+  test('ekran kapandıktan sonra biten okuma dinleyici çağırmaz', () async {
+    final d = await _kur(SahteSunucu(_yayin()).istemci);
+    final okuma = d.yenile();
+    d.dispose();
+    await expectLater(okuma, completes);
+  });
+}

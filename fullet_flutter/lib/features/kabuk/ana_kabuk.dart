@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../screens/modern_map_screen.dart';
+import '../fiyatlar/fiyatlar_ekrani.dart';
 import 'yer_tutucu_ekran.dart';
 
 /// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
@@ -20,64 +21,80 @@ enum KabukSekmesi {
 
 /// Uygulamanın üç sekmeli kabuğu. Onboarding'den sonra açılan ilk ekran.
 class AnaKabuk extends StatefulWidget {
-  /// Uygulama açılınca seçili olan sekme.
-  ///
-  /// F4'te Fiyatlar ekranı hazır olunca Fiyatlar'a döner (PRD v2 karar 2).
-  /// O zamana kadar Fiyatlar yalnızca yer tutucu; uygulama her adımda
-  /// kullanılabilir kalsın diye açılış Harita.
-  static const acilisSekmesi = KabukSekmesi.harita;
+  /// Uygulama açılınca seçili olan ve geri tuşunun döndüğü sekme
+  /// (PRD v2 karar 2).
+  static const anaSekme = KabukSekmesi.fiyatlar;
 
-  /// Harita sekmesinde [ModernMapScreen]; [openGarageOnStart] ona geçer.
+  /// [openGarageOnStart]: araç formu açık gelsin. Form haritanın üstünde
+  /// açıldığı için o durumda ilk sekme Harita'dır.
   AnaKabuk({super.key, bool openGarageOnStart = false})
-      : harita = ModernMapScreen(openGarageOnStart: openGarageOnStart);
+      : harita = ModernMapScreen(openGarageOnStart: openGarageOnStart),
+        ilkSekme = openGarageOnStart ? KabukSekmesi.harita : anaSekme;
 
   /// Harita sekmesine başka bir ekran koyar. [ModernMapScreen] testte
   /// kurulamıyor (Firebase, Supabase, Google Maps); kabuk testi onun yerine
   /// basit bir widget verir.
   @visibleForTesting
-  const AnaKabuk.haritayla({super.key, required this.harita});
+  const AnaKabuk.haritayla(
+      {super.key, required this.harita, this.ilkSekme = anaSekme});
 
   final Widget harita;
+  final KabukSekmesi ilkSekme;
 
   @override
   State<AnaKabuk> createState() => _AnaKabukState();
 }
 
 class _AnaKabukState extends State<AnaKabuk> {
-  KabukSekmesi _secili = AnaKabuk.acilisSekmesi;
+  late KabukSekmesi _secili = widget.ilkSekme;
+
+  /// En az bir kez açılan sekmeler. Harita kurulunca konum izni ister ve
+  /// istasyonları indirir; kullanıcı ona geçmeden bunlar olmaz.
+  late final _acilanlar = {widget.ilkSekme};
+
+  void _sec(KabukSekmesi sekme) => setState(() {
+        _secili = sekme;
+        _acilanlar.add(sekme);
+      });
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // IndexedStack bütün sekmeleri ağaçta tutar: sekme değişince harita
-      // (konum, indirilen istasyonlar, kamera) yeniden kurulmaz.
-      body: IndexedStack(
-        index: _secili.index,
-        children: [
-          for (final sekme in KabukSekmesi.values) _icerik(sekme),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _secili.index,
-        onDestinationSelected: (i) =>
-            setState(() => _secili = KabukSekmesi.values[i]),
-        destinations: [
-          for (final sekme in KabukSekmesi.values)
-            NavigationDestination(
-              icon: Icon(sekme.ikon),
-              selectedIcon: Icon(sekme.seciliIkon),
-              label: sekme.etiket,
-            ),
-        ],
+    // Geri tuşu önce ana sekmeye döner, oradan uygulamadan çıkar.
+    return PopScope(
+      canPop: _secili == AnaKabuk.anaSekme,
+      onPopInvokedWithResult: (cikti, _) {
+        if (!cikti) _sec(AnaKabuk.anaSekme);
+      },
+      child: Scaffold(
+        // IndexedStack açılan sekmeleri ağaçta tutar: sekme değişince harita
+        // (konum, indirilen istasyonlar, kamera) yeniden kurulmaz.
+        body: IndexedStack(
+          index: _secili.index,
+          children: [
+            for (final sekme in KabukSekmesi.values)
+              _acilanlar.contains(sekme)
+                  ? _icerik(sekme)
+                  : const SizedBox.shrink(),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _secili.index,
+          onDestinationSelected: (i) => _sec(KabukSekmesi.values[i]),
+          destinations: [
+            for (final sekme in KabukSekmesi.values)
+              NavigationDestination(
+                icon: Icon(sekme.ikon),
+                selectedIcon: Icon(sekme.seciliIkon),
+                label: sekme.etiket,
+              ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _icerik(KabukSekmesi sekme) => switch (sekme) {
-        KabukSekmesi.fiyatlar => const YerTutucuEkran(
-            baslik: 'Fiyatlar',
-            aciklama: 'İlindeki fiyatlar ve zam akışı burada olacak.',
-          ),
+        KabukSekmesi.fiyatlar => const FiyatlarEkrani(),
         KabukSekmesi.harita => widget.harita,
         KabukSekmesi.defter => const YerTutucuEkran(
             baslik: 'Defter',

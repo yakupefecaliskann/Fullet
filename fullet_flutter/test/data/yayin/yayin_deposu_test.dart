@@ -10,42 +10,22 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ornek_yayin.dart';
+import 'sahte_sunucu.dart';
 
-final _kok = Uri.parse('https://ornek.test/Fullet/veri/v1/');
-
-/// Dosya → yanıt. Değer Map ise JSON gövde (Content-Type'sız: http paketi onu
-/// latin1 sayar), int ise o HTTP durumu. Listede olmayan dosya 404.
-class _SahteSunucu {
-  _SahteSunucu(this.dosyalar);
-  final Map<String, Object> dosyalar;
-  final istekler = <Uri>[];
-
-  late final istemci = MockClient((istek) async {
-    istekler.add(istek.url);
-    final ad = istek.url.path.split('/veri/v1/').last;
-    return switch (dosyalar[ad]) {
-      final Map<String, Object?> json =>
-        http.Response.bytes(utf8.encode(jsonEncode(json)), 200),
-      final int durum => http.Response('', durum),
-      _ => http.Response('', 404),
-    };
-  });
-}
-
-Future<YayinDeposu> _depo(_SahteSunucu sunucu,
+Future<YayinDeposu> _depo(SahteSunucu sunucu,
     {Map<String, Object> onbellek = const {}}) async {
   SharedPreferences.setMockInitialValues(onbellek);
   return YayinDeposu(
       istemci: sunucu.istemci,
       tercihler: await SharedPreferences.getInstance(),
-      kok: _kok);
+      kok: ornekKok);
 }
 
 void main() {
   test('özet ve il getirilir, önbelleğe yazılır, sonraki açılışta ağsız okunur',
       () async {
     final sunucu =
-        _SahteSunucu({'ozet.json': ornekOzet(), 'il/istanbul.json': ornekIl()});
+        SahteSunucu({'ozet.json': ornekOzet(), 'il/istanbul.json': ornekIl()});
     final depo = await _depo(sunucu);
     expect(depo.onbellektekiOzet(), isNull);
 
@@ -62,7 +42,7 @@ void main() {
     final yeniAcilis = YayinDeposu(
         istemci: MockClient((_) => fail('ağa gidilmemeli')),
         tercihler: await SharedPreferences.getInstance(),
-        kok: _kok);
+        kok: ornekKok);
     expect(yeniAcilis.onbellektekiOzet()!.olusturma, ozet.olusturma);
     expect(yeniAcilis.onbellektekiIl('ISTANBUL')!.ad, 'İstanbul');
     expect(yeniAcilis.onbellektekiIl('ANKARA'), isNull);
@@ -70,7 +50,7 @@ void main() {
 
   test('önbellekte yalnızca son getirilen il kalır; özet ve akış silinmez',
       () async {
-    final depo = await _depo(_SahteSunucu({
+    final depo = await _depo(SahteSunucu({
       'ozet.json': ornekOzet(),
       'bildirimler.json': ornekAkis(),
       'il/istanbul.json': ornekIl(),
@@ -94,7 +74,7 @@ void main() {
           'il/istanbul.json': ornekIl(olusturma: an),
           'bildirimler.json': ornekAkis(guncelleme: an),
         };
-    final sunucu = _SahteSunucu(dosyalar(eski));
+    final sunucu = SahteSunucu(dosyalar(eski));
     final depo = await _depo(sunucu);
     Future<List<DateTime?>> getir() async => [
           (await depo.ozetiGetir()).olusturma,
@@ -120,7 +100,7 @@ void main() {
 
   group('hatalar', () {
     test('özet 404: veri yayında değil', () async {
-      final depo = await _depo(_SahteSunucu({}));
+      final depo = await _depo(SahteSunucu({}));
       await expectLater(
           depo.ozetiGetir(),
           throwsA(isA<YayinOkumaHatasi>()
@@ -129,7 +109,7 @@ void main() {
 
     test('5xx, ağ hatası ve zaman aşımı okuma hatasıdır; önbellek korunur',
         () async {
-      final ilk = await _depo(_SahteSunucu({'ozet.json': ornekOzet()}));
+      final ilk = await _depo(SahteSunucu({'ozet.json': ornekOzet()}));
       await ilk.ozetiGetir();
       final tercihler = await SharedPreferences.getInstance();
 
@@ -150,7 +130,7 @@ void main() {
         final depo = YayinDeposu(
             istemci: istemci,
             tercihler: tercihler,
-            kok: _kok,
+            kok: ornekKok,
             zamanAsimi: const Duration(milliseconds: 50));
         await expectLater(
             depo.ozetiGetir(),
@@ -167,13 +147,13 @@ void main() {
         jsonEncode([1]),
         jsonEncode({...ornekOzet(), 'surum': 2})
       ]) {
-        await (await _depo(_SahteSunucu({'ozet.json': ornekOzet()})))
+        await (await _depo(SahteSunucu({'ozet.json': ornekOzet()})))
             .ozetiGetir();
         final depo = YayinDeposu(
             istemci: MockClient(
                 (_) async => http.Response.bytes(utf8.encode(govde), 200)),
             tercihler: await SharedPreferences.getInstance(),
-            kok: _kok);
+            kok: ornekKok);
         await expectLater(
             depo.ozetiGetir(),
             throwsA(isA<YayinBicimHatasi>()
@@ -189,12 +169,12 @@ void main() {
           istemci: MockClient(
               (_) async => http.Response.bytes([0x7b, 0xff, 0x7d], 200)),
           tercihler: await SharedPreferences.getInstance(),
-          kok: _kok);
+          kok: ornekKok);
       await expectLater(depo.ozetiGetir(), throwsA(isA<YayinBicimHatasi>()));
     });
 
     test('önbellekteki bozuk kayıt yok sayılır ve silinir', () async {
-      final depo = await _depo(_SahteSunucu({}),
+      final depo = await _depo(SahteSunucu({}),
           onbellek: {'yayin_v1:ozet.json': '{"surum": 1}'});
       expect(depo.onbellektekiOzet(), isNull);
       expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
@@ -211,26 +191,28 @@ void main() {
 
   group('bildirim akışı', () {
     test('okunur ve önbelleğe yazılır', () async {
-      final depo = await _depo(_SahteSunucu({'bildirimler.json': ornekAkis()}));
+      final depo = await _depo(SahteSunucu({'bildirimler.json': ornekAkis()}));
       expect((await depo.akisiGetir()).bildirimler, hasLength(2));
       expect(depo.onbellektekiAkis()!.bildirimler, hasLength(2));
     });
 
     test('404: eldeki akış silinmez, yoksa boş akış', () async {
-      final bos = await _depo(_SahteSunucu({}));
+      final bos = await _depo(SahteSunucu({}));
       expect(await bos.akisiGetir(), same(BildirimAkisi.bos));
 
-      await (await _depo(_SahteSunucu({'bildirimler.json': ornekAkis()})))
+      await (await _depo(SahteSunucu({'bildirimler.json': ornekAkis()})))
           .akisiGetir();
       final tercihler = await SharedPreferences.getInstance();
       final depo = YayinDeposu(
-          istemci: _SahteSunucu({}).istemci, tercihler: tercihler, kok: _kok);
+          istemci: SahteSunucu({}).istemci,
+          tercihler: tercihler,
+          kok: ornekKok);
       expect((await depo.akisiGetir()).bildirimler, hasLength(2));
       expect(depo.onbellektekiAkis(), isNotNull);
     });
 
     test('404 dışındaki hata yutulmaz', () async {
-      final depo = await _depo(_SahteSunucu({'bildirimler.json': 500}));
+      final depo = await _depo(SahteSunucu({'bildirimler.json': 500}));
       await expectLater(depo.akisiGetir(), throwsA(isA<YayinOkumaHatasi>()));
     });
   });
