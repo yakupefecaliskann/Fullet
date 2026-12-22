@@ -282,7 +282,7 @@ class _ModernMapScreenState extends State<ModernMapScreen> {
     setState(() {
       _locationState = state;
       if (state == KonumDurumu.denied || state == KonumDurumu.serviceOff) {
-        _currentLocation = const LatLng(39.0, 35.0);
+        _currentLocation = turkiyeMerkezi;
       }
     });
   }
