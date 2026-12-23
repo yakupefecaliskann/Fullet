@@ -34,7 +34,8 @@ class _Tablo:
         for satir in satirlar:
             kimlik = satir.get("id") or f"yeni-{len(yeni)}"
             yeni[kimlik] = {**yeni.get(kimlik, {}), **satir, "id": kimlik}
-        dortlu = [(s["isim"], s["il"], s["ilce"], s["adres"]) for s in yeni.values()]
+        dortlu = [(s["isim"], s["il"], s["ilce"], s["adres"]) for s in yeni.values()
+                 if s["adres"] is not None]  # Postgres'te NULL kısıta takılmaz
         if len(set(dortlu)) != len(dortlu):
             raise RuntimeError("duplicate key value violates unique constraint unique_isim_ilce_adres")
         self.satirlar = yeni
@@ -112,6 +113,26 @@ class EnvanterYazmaTest(unittest.TestCase):
         satirlar, _, _ = self._kaydet([_istasyon(id="a")], [_istasyon(boylam=BOYLAM + 0.005)])
         self.assertEqual({k: s["boylam"] for k, s in satirlar.items()}, {"a": BOYLAM + 0.005})
 
+    def test_konumu_uzaga_duzelen_kayit_adresiyle_bulunur(self):
+        """Yeni istasyon sayılsaydı kısıt bütün partiyi (öbür yeni istasyonu da) reddederdi."""
+        kaynak = [_istasyon(boylam=BOYLAM + 0.1), _istasyon("BAŞKA PETROL", "C", BOYLAM + 0.3)]
+        satirlar, ozet, kod = self._kaydet([_istasyon(id="a")], kaynak)
+        self.assertEqual((ozet.write_errors, kod, len(satirlar)), (0, 0, 2))
+        self.assertEqual(satirlar["a"]["boylam"], BOYLAM + 0.1)
+
+    def test_adresi_bos_uzak_adas_yeni_istasyondur(self):
+        satirlar, _, _ = self._kaydet([_istasyon(id="a", adres=None)], [_istasyon(adres="", boylam=BOYLAM + 0.1)])
+        self.assertEqual((len(satirlar), satirlar["a"]["boylam"]), (2, BOYLAM))
+
+    def test_bos_alan_bilineni_silmez(self):
+        satirlar, _, _ = self._kaydet([_istasyon(id="a")], [_istasyon(adres="", ilce="")])
+        self.assertEqual((satirlar["a"]["adres"], satirlar["a"]["ilce"]), ("A", "MERKEZ"))
+
+    def test_kaynagin_yakin_kopyasi_tek_istasyon_olur(self):
+        """Aynı istasyon kaynakta ~40 m arayla iki kez, farklı adresle."""
+        satirlar, _, _ = self._kaydet([], [_istasyon(), _istasyon(adres="B", boylam=BOYLAM + 0.0005)])
+        self.assertEqual(len(satirlar), 1)
+
     def test_konumsuz_kayit_adiyla_bulunur(self):
         satirlar, _, _ = self._kaydet([_istasyon(id="a", enlem=None, boylam=None)], [_istasyon()])
         self.assertEqual({k: s["boylam"] for k, s in satirlar.items()}, {"a": BOYLAM})
@@ -125,8 +146,8 @@ class EnvanterYazmaTest(unittest.TestCase):
             self.assertEqual((satirlar["a"]["adres"], len(satirlar)), ("A", 2))
 
     def test_reddedilen_parti_kosuyu_basarisiz_yapar(self):
-        canli = [_istasyon(id="a")]
-        satirlar, ozet, kod = self._kaydet(canli, [_istasyon(boylam=BOYLAM + 0.1)])  # aynı dörtlü
+        canli = [_istasyon(id="a", marka="Shell")]  # kısıt markaya bakmaz
+        satirlar, ozet, kod = self._kaydet(canli, [_istasyon()])
         self.assertEqual((ozet.stations_touched, ozet.write_errors, kod), (0, 1, 1))
         self.assertEqual(satirlar, {"a": canli[0]})
 

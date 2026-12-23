@@ -149,7 +149,9 @@ def match_station_inventory(
 
     Önce bütün istasyonlar konumla eşlenir (aynı marka + <=75 m), sonra kalanlar
     adla. Adla eşleşen kayıt başka bir istasyona konumla eşlenmemiş ve ya
-    konumsuz ya da NAME_MATCH_RADIUS_METERS içinde olmalıdır.
+    konumsuz ya da NAME_MATCH_RADIUS_METERS içinde olmalıdır. Adresi de aynıysa
+    uzaklığa bakılmaz: kaynak konumu düzeltmiştir. Yeni istasyon sayılsaydı
+    `unique_isim_ilce_adres` markanın bütün yeni istasyonlarını reddederdi.
     """
     assert supabase is not None
     existing_by_id: dict[str, dict[str, Any]] = {}
@@ -182,6 +184,9 @@ def match_station_inventory(
                         if coordinates is not None
                         else NAME_MATCH_RADIUS_METERS
                     )
+                    address = clean_text(item.get("adres"))
+                    if address and address == clean_text(row.get("adres")):
+                        distance = 0.0
                     if row["id"] not in taken and distance <= NAME_MATCH_RADIUS_METERS:
                         candidates.append((distance, row["id"]))
             if candidates:
