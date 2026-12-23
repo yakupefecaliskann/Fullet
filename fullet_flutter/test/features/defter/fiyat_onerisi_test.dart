@@ -25,7 +25,8 @@ IlFiyatlari _il(Map<String, double> fiyatlar,
     );
 
 void main() {
-  final gun = DateTime.utc(2026, 12, 21);
+  // Yayının günü.
+  final gun = DateTime.utc(2026, 12, 22);
 
   double? oneri(IlFiyatlari? il,
           {String yakit = 'Motorin', String? marka, DateTime? tarih}) =>
@@ -55,18 +56,24 @@ void main() {
 
   test('dolum gününden sonra değişmiş fiyat önerilmez', () {
     // Türkiye saatiyle 21 Aralık 00.00.
-    final il = _il({'Opet': 63, 'Aytemiz': 60},
-        degisim: {'Opet': DateTime.utc(2026, 12, 20, 21)});
+    final il = _il({
+      'Opet': 63,
+      'Aytemiz': 60
+    }, degisim: {
+      'Opet': DateTime.utc(2026, 12, 20, 21),
+      'Aytemiz': DateTime.utc(2026, 12, 11),
+    });
     expect(oneri(il, marka: 'Opet', tarih: DateTime.utc(2026, 12, 21)), 63);
     expect(oneri(il, marka: 'Opet', tarih: DateTime.utc(2026, 12, 20)), isNull);
     expect(oneri(il, tarih: DateTime.utc(2026, 12, 20)), 60);
   });
 
-  test('değişimi bilinmeyen eski güne bugünün fiyatı önerilmez', () {
-    // Yayın 22 Aralık'ta oluştu, son 14 günü kapsıyor.
+  test('değişimi bilinmeyen fiyat yayının gününden öncesine önerilmez', () {
+    // Yayın Türkiye saatiyle 22 Aralık'ta oluştu.
     final il = _il({'Opet': 63});
-    expect(oneri(il, tarih: DateTime.utc(2026, 12, 8)), 63);
-    expect(oneri(il, tarih: DateTime.utc(2026, 12, 7)), isNull);
+    expect(oneri(il, tarih: DateTime.utc(2026, 12, 23)), 63);
+    expect(oneri(il, tarih: DateTime.utc(2026, 12, 22)), 63);
+    expect(oneri(il, tarih: DateTime.utc(2026, 12, 21)), isNull);
     expect(oneri(il, tarih: DateTime.utc(2025, 6)), isNull);
   });
 }

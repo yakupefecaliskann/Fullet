@@ -195,10 +195,6 @@ class YayinOzeti {
       zamAkisi.where((o) => !o.supheli);
 }
 
-/// Üreticinin geriye baktığı süre (otopilot.yml, `yayin_verisi.py --gun`).
-/// `son_degisim` boşsa fiyat bu sürede değişmemiştir; öncesi bilinmez.
-const degisimPenceresi = Duration(days: 14);
-
 /// Bir markanın ildeki son değişimi.
 class SonDegisim {
   const SonDegisim({required this.fark, required this.tarih});
@@ -248,6 +244,10 @@ class MarkaFiyati {
   /// hesaplanır. Yayındaki `durum` (fresh/stale) okunmaz: üretim anını anlatır,
   /// önbellekten saatler sonra gösterildiğinde yanlış olurdu.
   final DateTime? sonDogrulama;
+
+  /// Üreticinin baktığı son 14 günde kayıtlı değişim yoksa boş. Fiyatın o
+  /// sürede aynı kaldığını göstermez: kaynağı kesilip dönen markada aradaki
+  /// değişim geçmişe yazılmaz.
   final SonDegisim? sonDegisim;
 
   /// İl içinde fark varsa (ör. İstanbul Avrupa ve Anadolu) aralık.

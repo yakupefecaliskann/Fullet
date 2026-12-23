@@ -36,9 +36,8 @@ FiyatOnerisi? fiyatOnerisi(
   );
 }
 
-/// Fiyat son değişiminden, değişim yoksa pencerenin başından beri aynıdır.
-bool _oGunGecerli(MarkaFiyati f, DateTime gun, DateTime olusturma) {
-  final gecerlilik =
-      f.sonDegisim?.tarih ?? olusturma.subtract(degisimPenceresi);
-  return !turkiyeGunu(gecerlilik).isAfter(gun);
-}
+/// Fiyat son değişiminden beri aynıdır. Değişim bilinmiyorsa yalnızca yayının
+/// gününden beri geçerli sayılır: kaynağı kesilip dönen markada (Shell, Aralık
+/// 2026) aradaki zam geçmişe yazılmaz ve değişim boş gelir.
+bool _oGunGecerli(MarkaFiyati f, DateTime gun, DateTime olusturma) =>
+    !turkiyeGunu(f.sonDegisim?.tarih ?? olusturma).isAfter(gun);
