@@ -330,10 +330,11 @@ class OpsReportVisibilityTest(unittest.TestCase):
         """Haritayı besleyen RPC'ler migration'da hangi durumları gösteriyorsa rapor onları sayar."""
         listeler = [
             set(re.findall(r"'(\w+)'", liste))
-            for dosya in MIGRATIONS.glob("*nearby_stations*.sql")
-            for liste in re.findall(r"visibility_status IN \(([^)]*)\)", dosya.read_text(encoding="utf-8"))
+            for sql in (dosya.read_text(encoding="utf-8") for dosya in MIGRATIONS.glob("*.sql"))
+            if re.search(r"FUNCTION\s+(public\.)?get_nearby_stations", sql)
+            for liste in re.findall(r"visibility_status IN \(([^)]*)\)", sql)
         ]
-        self.assertTrue(listeler)
+        self.assertGreaterEqual(len(listeler), 2)  # get_nearby_stations ve _v2
         for liste in listeler:
             self.assertEqual(liste, models.USER_VISIBLE_STATUSES)
 

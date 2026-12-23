@@ -514,7 +514,7 @@ def il_ozeti(
     ozet: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for il, yakit, marka in sorted(gruplar):
         tum = gruplar[(il, yakit, marka)]
-        taze = [s for s in tum if s["price_status"] == "fresh"]
+        taze = [s for s in tum if s["price_status"] != "stale"]  # boş durum da tazedir (is_shown_price)
         satirlar = taze or tum
         fiyatlar = [float(s["fiyat"]) for s in satirlar]
         dogrulamalar = [z for z in (parse_timestamp(s.get("son_dogrulama")) for s in satirlar) if z]
