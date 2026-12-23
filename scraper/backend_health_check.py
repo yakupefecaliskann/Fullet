@@ -54,7 +54,7 @@ BOT_SILENCE_HOURS = {
 
 # system_alerts'te alarmın kimliği: değişirse canlıdaki açık alarm hiç kapanmaz.
 ALARM_KAYNAGI = "backend_health"
-ALARM_BASLIGI = "Sağlık kontrolü başarısız"
+ALARM_ON_EKI = "Sağlık kontrolü: "
 
 load_dotenv(ROOT / "fullet_flutter" / ".env")  # yerelde anon anahtar burada
 
@@ -137,13 +137,14 @@ def _warn(label: str, detail: str = "") -> None:
     print(f"[WARN] {label}{': ' + detail if detail else ''}")
 
 
-_basarisiz: list[str] = []
+# Düşen denetim → ayrıntı. Her denetimin kendi alarmı var: tek alarm olsaydı eski
+# haber alarmı açıkken RLS açığı Discord'a düşmezdi.
+_basarisiz: dict[str, str] = {}
 
 
 def _fail(label: str, detail: str = "") -> None:
-    satir = f"{label}{': ' + detail if detail else ''}"
-    _basarisiz.append(satir)
-    print(f"[FAIL] {satir}")
+    _basarisiz[label] = detail
+    print(f"[FAIL] {label}{': ' + detail if detail else ''}")
 
 
 def _migration_hint() -> str:
@@ -210,17 +211,18 @@ def _tablo(client, table: str, select: str) -> list[dict]:
     return tum_satirlar(lambda: client.table(table).select(select))
 
 
-def _denetle() -> None:
+def _denetle() -> bool:
+    """Denetimleri çalıştırır; hepsine sıra geldiyse True döner."""
     url = get_env("SUPABASE_URL")
     service_key = get_env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
     anon_key = get_env("SUPABASE_ANON_KEY")
 
     if not url or not service_key:
         _fail("service env", "SUPABASE_URL or service key missing")
-        return
+        return False
     if not anon_key:
         _fail("anon env", "SUPABASE_ANON_KEY missing")
-        return
+        return False
 
     parsed = urlparse(url)
     _ok("supabase project", parsed.netloc or url)
@@ -229,22 +231,29 @@ def _denetle() -> None:
     anon_role = _jwt_role(anon_key)
     if service_role != "service_role":
         _fail("service key role", f"expected service_role, got {service_role or 'unknown'}")
-        return
+        return False
     _ok("service key role", "service_role")
     if anon_role != "anon":
         _fail("anon key role", f"expected anon, got {anon_role or 'unknown'}")
-        return
+        return False
     _ok("anon key role", "anon")
 
     service = create_client(url, service_key)
     anon = create_client(url, anon_key)
 
-    for table in ("istasyonlar", "fiyatlar", "fiyat_gecmisi", "haberler"):
+    okunamayan = {}
+    tablolar = ("istasyonlar", "fiyatlar", "fiyat_gecmisi", "haberler")
+    for table in tablolar:
         try:
-            count = _count(service, table)
-            _ok(f"{table} service read", f"{count} rows")
+            _ok(f"{table} service read", f"{_count(service, table)} rows")
         except Exception as exc:
-            _fail(f"{table} service read", str(exc))
+            okunamayan[table] = str(exc)
+    if len(okunamayan) == len(tablolar):
+        # Kalan denetimlerin hepsi aynı nedenle düşer ve tek arıza ~20 alarm açardı.
+        _fail("database unreachable", okunamayan[tablolar[0]])
+        return False
+    for table, hata in okunamayan.items():
+        _fail(f"{table} service read", hata)
 
     try:
         latest_news = (
@@ -435,26 +444,27 @@ def _denetle() -> None:
                     _ok(etiket, ayrinti)
     except Exception as exc:
         _fail("bot silence check", str(exc))
+    return True
 
 
 def main() -> int:
     _basarisiz.clear()
+    tamamlandi = False
     try:
-        _denetle()
+        tamamlandi = _denetle()
     except Exception as exc:
         _fail("health check crashed", f"{type(exc).__name__}: {exc}")
 
+    alarmlar = {ALARM_ON_EKI + label: detail for label, detail in _basarisiz.items()}
+    # Yarıda kesilen koşu, sırası gelmeyen denetimlerin alarmını kapatamaz.
+    if tamamlandi:
+        resolve_system_alerts(source=ALARM_KAYNAGI, except_titles=alarmlar)
+    for title, detail in alarmlar.items():
+        create_system_alert(severity="error", source=ALARM_KAYNAGI, title=title, message=detail or title)
+
     if _basarisiz:
         print(f"[FAIL] backend health: {len(_basarisiz)} check(s) failed")
-        create_system_alert(
-            severity="error",
-            source=ALARM_KAYNAGI,
-            title=ALARM_BASLIGI,
-            message="\n".join(_basarisiz),
-        )
         return 1
-
-    resolve_system_alerts(source=ALARM_KAYNAGI)
     _ok("backend health", "all checked items passed")
     return 0
 

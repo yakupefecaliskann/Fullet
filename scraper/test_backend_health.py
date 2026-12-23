@@ -16,14 +16,14 @@ class AnonYazmaDenetimiTest(unittest.TestCase):
         anon.table.return_value.insert.return_value.execute.side_effect = hata
         silme = servis.table.return_value.delete.return_value.eq
         silme.return_value.execute.return_value.data = list(silinen)
-        with unittest.mock.patch.object(saglik, "_basarisiz", []) as basarisiz, \
+        with unittest.mock.patch.object(saglik, "_basarisiz", {}) as basarisiz, \
                 contextlib.redirect_stdout(io.StringIO()):
             saglik._anon_yazma_denetimi(anon, servis)
         return basarisiz, silme
 
     def test_yetki_hatasi_engellendi_demektir(self):
         basarisiz, silme = self._denetle(APIError({"code": "42501", "message": "row-level security"}))
-        self.assertEqual(basarisiz, [])
+        self.assertEqual(basarisiz, {})
         silme.assert_not_called()
 
     def test_ag_hatasi_engellendi_sayilmaz(self):
@@ -31,12 +31,12 @@ class AnonYazmaDenetimiTest(unittest.TestCase):
             with self.subTest(hata=hata):
                 basarisiz, silme = self._denetle(hata)
                 self.assertEqual(len(basarisiz), 1)
-                self.assertIn("denetlenemedi", basarisiz[0])
+                self.assertIn("denetlenemedi", basarisiz["anon station write blocked"])
                 silme.assert_called_once()  # satır eklenmiş, yanıt kaybolmuş olabilir
 
     def test_basarili_yazma_hatadir_ve_satir_silinir(self):
         basarisiz, silme = self._denetle(silinen=[{"id": 1}])
-        self.assertIn("unexpectedly succeeded", basarisiz[0])
+        self.assertIn("unexpectedly succeeded", basarisiz["anon station write blocked"])
         self.assertEqual(silme.call_args.args[0], "isim")
         self.assertTrue(silme.call_args.args[1].startswith("RLS_TEST_"))
 
@@ -50,26 +50,44 @@ class AlarmTest(unittest.TestCase):
                 yama(saglik, "resolve_system_alerts") as kapat, contextlib.redirect_stdout(io.StringIO()):
             return saglik.main(), ac, kapat
 
-    def test_basarisiz_denetim_alarm_acar(self):
+    def test_her_denetim_kendi_alarmini_acar(self):
+        """Eski haber alarmı açıkken RLS açığı da Discord'a düşmeli."""
         def denetle():
             saglik._fail("news freshness", "50.0h old")
-            saglik._fail("bot silence epdk_bot.py")
+            saglik._fail("anon station write blocked", "anon insert unexpectedly succeeded")
+            return True
 
         kod, ac, kapat = self._calistir(denetle)
         self.assertEqual(kod, 1)
-        self.assertEqual(ac.call_args.kwargs["message"], "news freshness: 50.0h old\nbot silence epdk_bot.py")
-        kapat.assert_not_called()
+        self.assertEqual({c.kwargs["title"]: c.kwargs["message"] for c in ac.call_args_list}, {
+            "Sağlık kontrolü: news freshness": "50.0h old",
+            "Sağlık kontrolü: anon station write blocked": "anon insert unexpectedly succeeded",
+        })
+        # Süren sorunun alarmı kapanıp yeniden açılsaydı her koşuda mesaj giderdi.
+        self.assertEqual(set(kapat.call_args.kwargs["except_titles"]), {c.kwargs["title"] for c in ac.call_args_list})
 
-    def test_yarida_kesilen_denetim_de_alarm_acar(self):
-        kod, ac, _ = self._calistir(unittest.mock.Mock(side_effect=ValueError("x")))
+    def test_yarida_kesilen_denetim_alarm_acar_ama_kapatmaz(self):
+        kod, ac, kapat = self._calistir(unittest.mock.Mock(side_effect=ValueError("x")))
         self.assertEqual(kod, 1)
         self.assertIn("ValueError", ac.call_args.kwargs["message"])
+        kapat.assert_not_called()
 
-    def test_temiz_denetim_alarmi_kapatir(self):
-        kod, ac, kapat = self._calistir(lambda: None)
+    def test_temiz_denetim_alarmlari_kapatir(self):
+        kod, ac, kapat = self._calistir(lambda: True)
         self.assertEqual(kod, 0)
         ac.assert_not_called()
-        kapat.assert_called_once_with(source=saglik.ALARM_KAYNAGI)
+        kapat.assert_called_once_with(source=saglik.ALARM_KAYNAGI, except_titles={})
+
+    def test_veritabani_erisilemezse_tek_alarm(self):
+        istemci = unittest.mock.MagicMock()
+        istemci.table.side_effect = TimeoutError("zaman aşımı")
+        ortam = {"SUPABASE_URL": "https://x.supabase.co", "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_x",
+                 "SUPABASE_ANON_KEY": "sb_publishable_x"}
+        with unittest.mock.patch.dict("os.environ", ortam), \
+                unittest.mock.patch.object(saglik, "create_client", return_value=istemci):
+            _, ac, kapat = self._calistir(saglik._denetle)
+        self.assertEqual([c.kwargs["title"] for c in ac.call_args_list], ["Sağlık kontrolü: database unreachable"])
+        kapat.assert_not_called()
 
 
 if __name__ == "__main__":
