@@ -122,6 +122,13 @@ Kurulum, SQL Editor'da sırayla:
 3. Migration `20261223130000`.
 4. Deneme: `select private.otopilot_tetikle('health');` Actions'ta birkaç saniyede
    "Otopilot health" görünmeli.
+5. İş akışını (yeni saatler ve `yedek` işi) hemen ardından main'e alın. Önce
+   alınırsa alarm SQL kurulana dek açık kalır; geç alınırsa her dilim iki kez koşar.
+
+Sonraki dilimde bakılacaklar: "Otopilot prices" dilimden sonraki 5 dakika içinde
+başlar, yedek koşuda `scrape` atlanır, alarm açılmaz,
+`select jobname, schedule from cron.job where jobname like 'fullet-otopilot-%';`
+üç satır döndürür.
 
 "Otopilot zamanında başlatılamadı" alarmını yedek koşu açar. Nedeni bulmak için:
 
