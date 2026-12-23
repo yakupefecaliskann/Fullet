@@ -33,8 +33,7 @@ Future<FiyatlarDenetleyicisi> _kur(http.Client istemci,
 }
 
 void main() {
-  test(
-      'ilk açılış: özet ve seçili il okunur, dinleyici başta ve sonda çağrılır',
+  test('ilk açılış: özet ve seçili il okunur, dinleyici okundukça çağrılır',
       () async {
     final d = await _kur(SahteSunucu(_yayin()).istemci);
     final gorulen = <(bool, bool)>[];
@@ -42,9 +41,27 @@ void main() {
     expect((d.ozet, d.fiyatlar, d.ilAdi), (null, null, 'İstanbul'));
 
     await d.gerekirseYenile();
-    expect(gorulen, [(true, false), (false, true)]);
+    expect(gorulen.first, (true, false));
+    expect(gorulen, contains((true, true)));
+    expect(gorulen.last, (false, true));
     expect(d.ozet, isNotNull);
     expect(d.yenilenemedi, isFalse);
+  });
+
+  test('zam akışı gecikse de ilin fiyatı beklemez', () async {
+    final ozet = Completer<void>();
+    final d = await _kur(MockClient((istek) async {
+      final dosya = istek.url.path.split('/veri/v1/').last;
+      if (dosya == 'ozet.json') await ozet.future;
+      return http.Response.bytes(utf8.encode(jsonEncode(_yayin()[dosya])), 200);
+    }));
+    String? gorulen;
+    d.addListener(() => gorulen = d.fiyatlar?.ad);
+    final yenileme = d.yenile();
+    await pumpEventQueue();
+    expect((gorulen, d.ozet), ('İstanbul', null));
+    ozet.complete();
+    await yenileme;
   });
 
   test('sonraki açılışta ağ beklenmeden son kopya gösterilir', () async {

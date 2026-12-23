@@ -5,7 +5,8 @@ import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-Station _istasyon(String id, String marka, {String? fiyat, String isim = ''}) =>
+Station _istasyon(String id, String marka,
+        {String? fiyat, String isim = '', String durum = 'fresh'}) =>
     Station.fromJson({
       'id': id,
       'marka': marka,
@@ -17,7 +18,7 @@ Station _istasyon(String id, String marka, {String? fiyat, String isim = ''}) =>
       'visibility_status': 'visible',
       'fiyatlar': [
         if (fiyat != null)
-          {'yakit_tipi': 'LPG', 'fiyat': fiyat, 'price_status': 'fresh'},
+          {'yakit_tipi': 'LPG', 'fiyat': fiyat, 'price_status': durum},
       ],
     });
 
@@ -42,14 +43,14 @@ Future<List<String>> _kur(WidgetTester tester,
               istasyonlariGetir: () async => istek++ < dusecek
                   ? throw Exception('ağ yok')
                   : [
-                      _istasyon('favori', 'Opet', fiyat: '38,2'),
+                      _istasyon('favori', 'Opet',
+                          fiyat: '38,2', durum: 'stale'),
                       _istasyon('yeni', 'Shell'),
                       _istasyon('diger', 'Aytemiz',
                           fiyat: '38,5', isim: 'YILMAZ PETROL'),
                     ],
               location: konum,
               selectedFuel: 'LPG',
-              selectedBrands: const {},
               favoriteStationIds: const {'favori'},
               recentStationIds: const ['yeni'],
               onSearchSubmitted: arandi ?? () {},
@@ -80,6 +81,10 @@ void main() {
     expect(find.text('Kadıköy, İstanbul · 1,1 km'), findsNWidgets(2));
     expect(find.text('38,20'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsOneWidget);
+    // Eskilik yalnızca renkle anlatılmaz.
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('LPG 38,20 TL, değişmiş olabilir')),
+        findsOneWidget);
 
     await tester.tap(find.text('Shell'));
     await tester.pumpAndSettle();

@@ -326,8 +326,6 @@ abstract final class PanoTema {
               BorderRadius.vertical(top: Radius.circular(PanoOlcu.kose)),
         ),
       ),
-      drawerTheme: DrawerThemeData(
-          backgroundColor: r.yuzey, surfaceTintColor: Colors.transparent),
       dialogTheme: DialogThemeData(
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,

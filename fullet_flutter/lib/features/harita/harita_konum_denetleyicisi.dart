@@ -17,10 +17,14 @@ typedef _Baslangic = ({int mudahale, int surusKonumu});
 class HaritaKonumDenetleyicisi extends ChangeNotifier {
   HaritaKonumDenetleyicisi({
     required this.ilMerkezi,
-    Future<KonumDurumu?> Function()? izinEngeli,
+    Future<KonumDurumu?> Function({bool iste})? izinEngeli,
+    Future<bool> Function()? yaklasikMi,
+    Future<void> Function()? kesinIste,
     Future<LatLng?> Function()? sonBilinen,
     Future<BulunanKonum?> Function()? konumAra,
   })  : _izinEngeli = izinEngeli ?? konumIzniEngeli,
+        _yaklasikMi = yaklasikMi ?? konumYaklasikMi,
+        _kesinIste = kesinIste ?? kesinKonumIste,
         _sonBilinen = sonBilinen ?? sonBilinenYer,
         _konumAra = konumAra ?? konumuBul;
 
@@ -28,7 +32,9 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   final Future<LatLng?> Function() ilMerkezi;
 
   // Testte gerçek GPS yerine sahtesi verilebilsin diye enjekte ediliyor.
-  final Future<KonumDurumu?> Function() _izinEngeli;
+  final Future<KonumDurumu?> Function({bool iste}) _izinEngeli;
+  final Future<bool> Function() _yaklasikMi;
+  final Future<void> Function() _kesinIste;
   final Future<LatLng?> Function() _sonBilinen;
   final Future<BulunanKonum?> Function() _konumAra;
 
@@ -36,6 +42,7 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
 
   LatLng _yer = _istanbul;
   KonumDurumu _durum = KonumDurumu.checking;
+  bool _yaklasik = false;
   LatLng _kameraMerkezi = _istanbul;
   GoogleMapController? _harita;
 
@@ -54,6 +61,9 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   LatLng get yer => _yer;
 
   KonumDurumu get durum => _durum;
+
+  /// Yalnızca yaklaşık konum izni var; [yer] kilometrelerce sapabilir.
+  bool get yaklasik => _yaklasik;
 
   /// Kameranın durduğu ya da gitmekte olduğu yer.
   LatLng get kameraMerkezi => _kameraMerkezi;
@@ -79,11 +89,43 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
     _guncelle(konum, KonumDurumu.precise);
   }
 
-  /// Konum servisini ve iznini denetler, gerekirse izin ister.
+  /// Konum servisini ve iznini denetler, gerekirse izin ister. Engel varsa
+  /// [durum] onu gösterir ve sonuç `false`'tur.
   Future<bool> izniSagla() async {
     final engel = await _izinEngeli();
-    if (engel != null) _guncelle(_yer, engel);
-    return engel == null;
+    if (engel != null) {
+      _guncelle(_yer, engel);
+      return false;
+    }
+    _yaklasik = await _yaklasikMi();
+    return true;
+  }
+
+  /// Sürüş takibi için: yalnızca yaklaşık konum izni varsa kesinini de ister.
+  /// Kullanıcı vermezse yaklaşıkla yetinilir ([yaklasik]).
+  Future<bool> kesinIzniSagla() async {
+    if (!await izniSagla()) return false;
+    if (_yaklasik) {
+      await _kesinIste();
+      _yaklasik = await _yaklasikMi();
+    }
+    return true;
+  }
+
+  /// Uygulama öne gelince: konumun önündeki engel telefon ayarlarından
+  /// kalkmış olabilir. İzin penceresi yalnızca kullanıcı konumu az önce
+  /// açtıysa çıkar.
+  Future<void> engeliYenidenOku() async {
+    if (!_durum.engelli) return;
+    final engel = await _izinEngeli(iste: false);
+    if (_kapandi || !_durum.engelli) return;
+    final servisAcildi =
+        _durum == KonumDurumu.serviceOff && engel != KonumDurumu.serviceOff;
+    if (engel == null || servisAcildi) {
+      await konumaGit();
+    } else if (engel == KonumDurumu.serviceOff) {
+      _guncelle(_yer, engel);
+    }
   }
 
   /// Önce bilinen yere, konum izni varsa ardından kesin konuma gider.
@@ -102,8 +144,11 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   /// bilinmiyorsa izni yeniden ister.
   Future<void> konumumaGit() async {
     if (_durum.biliniyor) {
+      final baslangic = _baslangic;
       _kamerayiTasi(_yer, 14);
-      return _kesinKonumaGit(_baslangic, yakinlik: 14);
+      // Konum bu arada telefondan kapatılmış olabilir.
+      if (await izniSagla()) await _kesinKonumaGit(baslangic, yakinlik: 14);
+      return;
     }
     _guncelle(_yer, KonumDurumu.checking);
     await konumaGit();

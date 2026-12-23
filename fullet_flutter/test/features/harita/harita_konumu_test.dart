@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/harita_konumu.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../../destek/sahte_konum_servisi.dart';
 
 Position _konum(double lat, double lng) => Position(
       latitude: lat,
@@ -36,7 +39,7 @@ class _SahteGps {
   final sorulan = <Object>[];
 
   Future<BulunanKonum?> bul() => konumuBul(
-        anlikKonum: (dogruluk) {
+        anlikKonum: (dogruluk, _) {
           sorulan.add(dogruluk);
           final yanit = switch (dogruluk) {
             LocationAccuracy.medium => orta,
@@ -56,10 +59,12 @@ class _SahteGps {
 /// kaydeder.
 class _KonumServisi extends GeolocatorPlatform {
   final googlesiz = <bool>[];
+  final sureler = <Duration?>[];
 
   @override
   Future<Position> getCurrentPosition(
       {LocationSettings? locationSettings, String? requestId}) {
+    sureler.add(locationSettings?.timeLimit);
     googlesiz.add((locationSettings! as AndroidSettings).forceLocationManager);
     return Future.error(const LocationServiceDisabledException());
   }
@@ -106,6 +111,55 @@ void main() {
     expect(await sonBilinenYer(() async => null), isNull);
     expect(await sonBilinenYer(() async => _paris), isNull);
     expect(await sonBilinenYer(() => Future.error(Exception('yok'))), isNull);
+    // `_yer` 22 Aralık 2026'dan: bir saatten eski.
+    expect(
+        await sonBilinenYer(() async => _yer(_ankara), Duration.zero), isNull);
+  });
+
+  group('izin', () {
+    testWidgets('ret, kalıcı ret ve kapalı servis ayrılır', (tester) async {
+      final telefon = SahteKonumServisi.kur();
+      expect(await konumIzniEngeli(), isNull);
+      expect(telefon.izinIstegi, 0, reason: 'izin varken sorulmaz');
+
+      telefon.izin = telefon.yanit = LocationPermission.denied;
+      expect(await konumIzniEngeli(iste: false), KonumDurumu.denied);
+      expect(telefon.izinIstegi, 0);
+      expect(await konumIzniEngeli(), KonumDurumu.denied);
+      telefon.yanit = LocationPermission.deniedForever;
+      expect(await konumIzniEngeli(), KonumDurumu.kaliciRed);
+      telefon.servisAcik = false;
+      expect(await konumIzniEngeli(), KonumDurumu.serviceOff);
+    });
+
+    testWidgets('üst üste iki istek tek pencere açar', (tester) async {
+      final telefon = SahteKonumServisi.kur()..izin = LocationPermission.denied;
+      expect(await Future.wait([konumIzniEngeli(), konumIzniEngeli()]),
+          [null, null]);
+      expect(telefon.izinIstegi, 1);
+    });
+
+    testWidgets('pencere yanıtsız kapanırsa öne dönünce izin okunur',
+        (tester) async {
+      final telefon = SahteKonumServisi.kur()
+        ..izin = LocationPermission.denied
+        ..yanit = null;
+      KonumDurumu? engel;
+      unawaited(konumIzniEngeli().then((e) => engel = e));
+      await tester.pump(const Duration(minutes: 1));
+      expect(engel, isNull, reason: 'pencere hâlâ açık');
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(engel, KonumDurumu.denied);
+
+      // Sonraki istek eskisini beklemez.
+      telefon.yanit = LocationPermission.whileInUse;
+      expect(await konumIzniEngeli(), isNull);
+    });
   });
 
   group('konumuBul kademeleri', () {
@@ -132,6 +186,9 @@ void main() {
 
       expect(await konumuBul(), isNull);
       expect(servis.googlesiz, [false, true]);
+      // Eklenti de vazgeçsin; yoksa GPS açık kalır.
+      expect(
+          servis.sureler, const [Duration(seconds: 5), Duration(seconds: 4)]);
     });
 
     test('3: anlık konum yoksa son bilinen konum, yaklaşık ve 12', () async {

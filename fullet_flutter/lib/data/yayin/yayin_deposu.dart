@@ -93,7 +93,7 @@ class YayinDeposu {
         .getKeys()
         .where((k) => k.startsWith('${_onek}il/') && k != '$_onek$dosya');
     for (final anahtar in digerIller.toList()) {
-      await _tercihler.remove(anahtar);
+      unawaited(_tercihler.remove(anahtar));
     }
     return fiyatlar;
   }
@@ -164,7 +164,8 @@ class YayinDeposu {
     }
     final eldeki = _onbellekten(dosya, coz);
     if (eldeki != null && uretim(yeni).isBefore(uretim(eldeki))) return eldeki;
-    await _tercihler.setString('$_onek$dosya', metin);
+    // Bellekteki kopya hemen değişir; ekran diske yazılmayı beklemesin.
+    unawaited(_tercihler.setString('$_onek$dosya', metin));
     return yeni;
   }
 

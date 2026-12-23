@@ -82,7 +82,9 @@ class _DolumFormuState extends State<DolumFormu> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Kaydetmeden çıkılsın mı?'),
-        content: const Text('Bu dolumda yazdıkların silinir.'),
+        content: Text(widget.duzenlenen == null
+            ? 'Bu dolumda yazdıkların silinir.'
+            : 'Yaptığın değişiklikler kaydedilmez.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

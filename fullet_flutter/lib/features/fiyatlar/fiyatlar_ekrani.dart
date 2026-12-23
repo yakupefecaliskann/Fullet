@@ -272,13 +272,15 @@ class _FiyatYok extends StatelessWidget {
       return _kart(
           context, 'Hangi ilin fiyatlarını görmek istersin?', 'İl seç', ilSec);
     }
-    if (veri.yenilenemedi && !veri.yenileniyor) {
+    // Kendiliğinden yeniden denerken kart yerinde kalır, yalnızca düğmesi
+    // bekler: ekran yanıp sönmesin.
+    if (veri.yenilenemedi) {
       return _kart(
           context,
           'Fiyatlar şu an okunamadı. İnternetin açıksa biraz sonra yeniden '
               'dene.',
           'Yeniden dene',
-          veri.yenile);
+          veri.yenileniyor ? null : veri.yenile);
     }
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 48),
@@ -288,8 +290,8 @@ class _FiyatYok extends StatelessWidget {
     );
   }
 
-  Widget _kart(
-          BuildContext context, String metin, String dugme, VoidCallback bas) =>
+  Widget _kart(BuildContext context, String metin, String dugme,
+          VoidCallback? bas) =>
       Card(
         child: Padding(
           padding: const EdgeInsets.all(PanoOlcu.kenar),

@@ -22,7 +22,7 @@ class IlSecici extends StatefulWidget {
   const IlSecici({super.key, this.secili, this.ilBul = konumdanIl});
 
   final String? secili;
-  final Future<String?> Function() ilBul;
+  final Future<KonumdanIlSonucu> Function() ilBul;
 
   @override
   State<IlSecici> createState() => _IlSeciciState();
@@ -57,13 +57,16 @@ class _IlSeciciState extends State<IlSecici> {
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 PanoOlcu.kenar, 0, PanoOlcu.kenar, PanoOlcu.bosluk),
-            child: TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'İl ara',
+            child: Semantics(
+              label: 'İl ara',
+              child: TextField(
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'İl ara',
+                ),
+                textInputAction: TextInputAction.search,
+                onChanged: (metin) => setState(() => _aranan = metin),
               ),
-              textInputAction: TextInputAction.search,
-              onChanged: (metin) => setState(() => _aranan = metin),
             ),
           ),
           Align(

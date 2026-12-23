@@ -42,7 +42,12 @@ class _Duzenek {
   }) {
     konum = HaritaKonumDenetleyicisi(
       ilMerkezi: il ?? () async => null,
-      izinEngeli: () async => engel,
+      izinEngeli: ({bool iste = true}) async {
+        if (iste) izinIstegi++;
+        return engel;
+      },
+      yaklasikMi: () async => yaklasik,
+      kesinIste: () async => yaklasik = !kesinVerir,
       sonBilinen: () async => son,
       konumAra: ara ?? () async => _kesin,
     );
@@ -50,6 +55,11 @@ class _Duzenek {
   }
 
   KonumDurumu? engel;
+  int izinIstegi = 0;
+  bool yaklasik = false;
+
+  /// Kullanıcı "kesin konum" penceresinde evet der mi?
+  bool kesinVerir = true;
   final harita = _SahteHarita();
   late final HaritaKonumDenetleyicisi konum;
 }
@@ -184,6 +194,63 @@ void main() {
     await d.konum.konumumaGit();
     expect(d.konum.durum, KonumDurumu.precise);
     expect(d.harita.hareketler, [_kay(_ankaraKesin, 13)]);
+  });
+
+  test('konum telefondan kapatıldıysa "Konumuma git" bunu söyler', () async {
+    final d = _Duzenek();
+    await d.konum.konumaGit();
+    d.engel = KonumDurumu.serviceOff;
+    await d.konum.konumumaGit();
+    expect(d.konum.durum, KonumDurumu.serviceOff);
+  });
+
+  test('kesin izin yalnızca yaklaşık konumda istenir; verilmezse sürer',
+      () async {
+    final d = _Duzenek()..yaklasik = true;
+    await d.konum.izniSagla();
+    expect(d.konum.yaklasik, isTrue);
+    expect(await d.konum.kesinIzniSagla(), isTrue);
+    expect(d.konum.yaklasik, isFalse);
+
+    d
+      ..yaklasik = true
+      ..kesinVerir = false;
+    expect(await d.konum.kesinIzniSagla(), isTrue);
+    expect(d.konum.yaklasik, isTrue);
+  });
+
+  group('öne gelince', () {
+    test('izin ayarlardan verildiyse konuma gider', () async {
+      final d = _Duzenek(engel: KonumDurumu.kaliciRed);
+      await d.konum.konumaGit();
+      d.engel = null;
+      await d.konum.engeliYenidenOku();
+      expect(d.konum.durum, KonumDurumu.precise);
+    });
+
+    test('engel sürüyorsa ne sorar ne de söylediğini değiştirir', () async {
+      final d = _Duzenek(engel: KonumDurumu.kaliciRed);
+      await d.konum.konumaGit();
+      d.engel = KonumDurumu.denied; // istemeden okununca böyle görünür
+      await d.konum.engeliYenidenOku();
+      expect(d.konum.durum, KonumDurumu.kaliciRed);
+      expect(d.izinIstegi, 1);
+    });
+
+    test('konum açıldıysa izin sorulur; bilinen konumda hiç bakılmaz',
+        () async {
+      final d = _Duzenek(engel: KonumDurumu.serviceOff);
+      await d.konum.konumaGit();
+      d.engel = KonumDurumu.denied;
+      await d.konum.engeliYenidenOku();
+      expect((d.konum.durum, d.izinIstegi), (KonumDurumu.denied, 2));
+
+      d.engel = null;
+      await d.konum.engeliYenidenOku();
+      d.engel = KonumDurumu.serviceOff;
+      await d.konum.engeliYenidenOku();
+      expect(d.konum.durum, KonumDurumu.precise);
+    });
   });
 
   test('ekran kapandıktan sonra gelen konum yok sayılır', () async {

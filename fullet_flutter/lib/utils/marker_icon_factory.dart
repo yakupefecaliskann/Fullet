@@ -1,9 +1,12 @@
 import 'dart:collection';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+/// Harita işaretçilerinin resimleri. Ölçüler dp'dir; resim, ekranın piksel
+/// yoğunluğunda ([yogunluk]) çizilir ki yazı her telefonda aynı boyda okunsun.
 class MarkerIconFactory {
   /// Anahtar fiyatı, markayı ve seçili olup olmadığını içerir: harita gezildikçe
   /// sürekli yeni ikon üretilir, sınırsız önbellek uzun bir sürüşte büyüdükçe
@@ -56,11 +59,12 @@ class MarkerIconFactory {
     required bool hasPrice,
     required String priceStatus,
     required bool compact,
+    required double yogunluk,
     bool isSelected = false,
     bool isLowPriority = false,
   }) async {
     final key =
-        'price|$brand|$priceText|$hasPrice|$priceStatus|$compact|$isSelected|$isLowPriority';
+        'price|$yogunluk|$brand|$priceText|$hasPrice|$priceStatus|$compact|$isSelected|$isLowPriority';
     final cached = _cacheGet(key);
     if (cached != null) return cached;
 
@@ -80,24 +84,23 @@ class MarkerIconFactory {
       palette: palette,
       compact: compact,
       isSelected: isSelected,
+      yogunluk: yogunluk,
     );
-    // payload for runtime-generated marker PNGs.
-    // ignore: deprecated_member_use
-    final descriptor = BitmapDescriptor.fromBytes(bytes);
+    final descriptor = BitmapDescriptor.bytes(bytes, imagePixelRatio: yogunluk);
     _cachePut(key, descriptor);
     return descriptor;
   }
 
   static Future<BitmapDescriptor> cluster({
     required int count,
+    required double yogunluk,
   }) async {
-    final key = 'cluster|$count';
+    final key = 'cluster|$yogunluk|$count';
     final cached = _cacheGet(key);
     if (cached != null) return cached;
 
-    final bytes = await _drawClusterMarker(count: count);
-    // ignore: deprecated_member_use
-    final descriptor = BitmapDescriptor.fromBytes(bytes);
+    final bytes = await _drawClusterMarker(count: count, yogunluk: yogunluk);
+    final descriptor = BitmapDescriptor.bytes(bytes, imagePixelRatio: yogunluk);
     _cachePut(key, descriptor);
     return descriptor;
   }
@@ -114,7 +117,7 @@ class MarkerIconFactory {
     if (priceStatus == 'stale') {
       return const _MarkerPalette(
         background: Color(0xFFF59E0B),
-        foreground: Colors.white,
+        foreground: Color(0xFF451A03),
         border: Color(0xFF92400E),
       );
     }
@@ -135,12 +138,6 @@ class MarkerIconFactory {
       case 'Petrol Ofisi':
         return const _MarkerPalette(
           background: Color(0xFFDF1B25),
-          foreground: Colors.white,
-          border: Color(0xFFFFFFFF),
-        );
-      case 'BP':
-        return const _MarkerPalette(
-          background: Color(0xFF009900),
           foreground: Colors.white,
           border: Color(0xFFFFFFFF),
         );
@@ -193,12 +190,6 @@ class MarkerIconFactory {
           foreground: Color(0xFFDF1B25),
           border: Color(0xFFDF1B25),
         );
-      case 'BP':
-        return const _MarkerPalette(
-          background: Color(0xFFF0FDF4),
-          foreground: Color(0xFF009900),
-          border: Color(0xFF009900),
-        );
       case 'TotalEnergies':
         return const _MarkerPalette(
           background: Color(0xFFFFF1F2),
@@ -232,160 +223,125 @@ class MarkerIconFactory {
     required String text,
     required _MarkerPalette palette,
     required bool compact,
-    bool isSelected = false,
-  }) async {
-    final scale = isSelected ? 1.32 : 1.0;
-    final width = (compact ? 92.0 : 124.0) * scale;
-    final height = (compact ? 46.0 : 60.0) * scale;
-    const bubbleLeft = 4.0;
-    const bubbleTop = 4.0;
-    final bubbleWidth = width - 8.0;
-    final bubbleHeight = (compact ? 26.0 : 36.0) * scale;
-    final radius = (compact ? 8.0 : 11.0) * scale;
-    final tipHeight = (compact ? 10.0 : 14.0) * scale;
-
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width, height));
-
+    required bool isSelected,
+    required double yogunluk,
+  }) {
+    final scale = isSelected ? 1.25 : 1.0;
+    final width = (compact ? 54.0 : 64.0) * scale;
+    final height = (compact ? 34.0 : 40.0) * scale;
+    const kenar = 3.0;
     final bubbleRect = Rect.fromLTWH(
-      bubbleLeft,
-      bubbleTop,
-      bubbleWidth,
-      bubbleHeight,
-    );
-    final bubblePath = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(bubbleRect, Radius.circular(radius)),
-      );
+        kenar, kenar, width - 2 * kenar, (compact ? 21.0 : 25.0) * scale);
+    final bubble = RRect.fromRectAndRadius(
+        bubbleRect, Radius.circular((compact ? 6.0 : 8.0) * scale));
+    final tipHalf = (compact ? 5.0 : 6.0) * scale;
     final tipPath = Path()
-      ..moveTo(width / 2 - (compact ? 10 : 13) * scale,
-          bubbleTop + bubbleHeight - 3 * scale)
-      ..lineTo(width / 2, bubbleTop + bubbleHeight + tipHeight)
-      ..lineTo(width / 2 + (compact ? 10 : 13) * scale,
-          bubbleTop + bubbleHeight - 3 * scale)
+      ..moveTo(width / 2 - tipHalf, bubbleRect.bottom - 1.5 * scale)
+      ..lineTo(width / 2, bubbleRect.bottom + (compact ? 7.0 : 9.0) * scale)
+      ..lineTo(width / 2 + tipHalf, bubbleRect.bottom - 1.5 * scale)
       ..close();
 
-    canvas.drawShadow(
-        bubblePath,
-        Colors.black.withValues(alpha: isSelected ? 0.26 : 0.18),
-        isSelected ? 10 : 6,
-        true);
-    canvas.drawShadow(tipPath, Colors.black.withValues(alpha: 0.22), 4, true);
+    return _png(width, height, yogunluk, (canvas) {
+      canvas.drawShadow(Path()..addRRect(bubble),
+          Colors.black.withValues(alpha: 0.22), isSelected ? 4 : 2.5, true);
 
-    final fillPaint = Paint()
-      ..color = palette.background
-      ..isAntiAlias = true;
-    final borderPaint = Paint()
-      ..color = palette.border
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..isAntiAlias = true;
-
-    canvas.drawPath(tipPath, fillPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bubbleRect, Radius.circular(radius)),
-      fillPaint,
-    );
-    canvas.drawPath(tipPath, borderPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bubbleRect, Radius.circular(radius)),
-      borderPaint,
-    );
-
-    // White outer ring for selected state
-    if (isSelected) {
-      final ringPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.95)
+      final fill = Paint()..color = palette.background;
+      final border = Paint()
+        ..color = palette.border
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..isAntiAlias = true;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            bubbleRect.inflate(2.5), Radius.circular(radius + 1.5)),
-        ringPaint,
+        ..strokeWidth = 1.5;
+      canvas
+        ..drawPath(tipPath, fill)
+        ..drawPath(tipPath, border)
+        ..drawRRect(bubble, fill)
+        ..drawRRect(bubble, border);
+      if (isSelected) {
+        canvas.drawRRect(
+          bubble.inflate(1.5),
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
+
+      _drawCenteredText(
+        canvas: canvas,
+        text: text,
+        color: palette.foreground,
+        maxWidth: bubbleRect.width - 6 * scale,
+        center: bubbleRect.center,
+        startFontSize: (compact ? 13 : 15) * scale,
+        minFontSize: 12,
       );
-    }
-
-    _drawCenteredText(
-      canvas: canvas,
-      text: text,
-      color: palette.foreground,
-      maxWidth: bubbleWidth - (compact ? 12 : 16) * scale,
-      center: Offset(width / 2, bubbleTop + bubbleHeight / 2 - 0.5),
-      startFontSize: (compact ? 16 : 21) * scale,
-      minFontSize: (compact ? 12 : 14) * scale,
-    );
-
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(width.toInt(), height.toInt());
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    });
   }
 
   static Future<Uint8List> _drawClusterMarker({
     required int count,
-  }) async {
-    const width = 80.0;
-    const height = 66.0;
+    required double yogunluk,
+  }) {
+    const width = 62.0;
+    const height = 50.0;
+    const siyah = Color(0xFF111111);
+    final bubble = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(3, 3, 56, 36), const Radius.circular(10));
+
+    return _png(width, height, yogunluk, (canvas) {
+      canvas
+        ..drawShadow(Path()..addRRect(bubble),
+            Colors.black.withValues(alpha: 0.22), 3, true)
+        ..drawRRect(bubble, Paint()..color = Colors.white)
+        ..drawRRect(
+            bubble,
+            Paint()
+              ..color = siyah
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5)
+        ..drawPath(
+            Path()
+              ..moveTo(width / 2 - 5, 39)
+              ..lineTo(width / 2, 47)
+              ..lineTo(width / 2 + 5, 39)
+              ..close(),
+            Paint()..color = siyah);
+      _drawCenteredText(
+        canvas: canvas,
+        text: count > 999 ? '999+' : count.toString(),
+        color: siyah,
+        maxWidth: 50,
+        center: const Offset(width / 2, 15),
+        startFontSize: 16,
+        minFontSize: 12,
+      );
+      _drawCenteredText(
+        canvas: canvas,
+        text: 'istasyon',
+        color: siyah,
+        maxWidth: 50,
+        center: const Offset(width / 2, 30),
+        startFontSize: 11,
+        minFontSize: 9,
+      );
+    });
+  }
+
+  /// [ciz]'in dp ile çizdiğini [yogunluk] katı pikselde PNG yapar.
+  static Future<Uint8List> _png(double width, double height, double yogunluk,
+      void Function(Canvas canvas) ciz) async {
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
-
-    final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.16)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    canvas.drawCircle(const Offset(width / 2, 29), 24, shadowPaint);
-
-    final outerPaint = Paint()
-      ..color = Colors.white
-      ..isAntiAlias = true;
-    final ringPaint = Paint()
-      ..color = const Color(0xFF111111)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..isAntiAlias = true;
-    final tipPaint = Paint()
-      ..color = const Color(0xFF111111)
-      ..isAntiAlias = true;
-
-    const bubbleRect = Rect.fromLTWH(12, 5, 56, 44);
-    final bubbleRRect = RRect.fromRectAndRadius(
-      bubbleRect,
-      const Radius.circular(14),
-    );
-    canvas.drawRRect(bubbleRRect, outerPaint);
-    canvas.drawRRect(bubbleRRect, ringPaint);
-
-    _drawCenteredText(
-      canvas: canvas,
-      text: count > 999 ? '999+' : count.toString(),
-      color: const Color(0xFF111827),
-      maxWidth: 48,
-      center: const Offset(width / 2, 23),
-      startFontSize: 20,
-      minFontSize: 13,
-    );
-
-    _drawCenteredText(
-      canvas: canvas,
-      text: 'istasyon',
-      color: const Color(0xFF111111),
-      maxWidth: 48,
-      center: const Offset(width / 2, 38),
-      startFontSize: 9,
-      minFontSize: 7,
-    );
-
-    final tipPath = Path()
-      ..moveTo(width / 2 - 6, 49)
-      ..lineTo(width / 2, 60)
-      ..lineTo(width / 2 + 6, 49)
-      ..close();
-    canvas.drawPath(tipPath, tipPaint);
-
+    ciz(Canvas(recorder)..scale(yogunluk));
     final picture = recorder.endRecording();
-    final image = await picture.toImage(width.toInt(), height.toInt());
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    final image = await picture.toImage(
+        (width * yogunluk).ceil(), (height * yogunluk).ceil());
+    // Resmin belleği çöp toplayıcıyı beklemesin.
+    picture.dispose();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   static void _drawCenteredText({
@@ -415,7 +371,8 @@ class MarkerIconFactory {
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: maxWidth);
 
-      if (painter.width <= maxWidth || fontSize <= minFontSize) break;
+      if (!painter.didExceedMaxLines || fontSize <= minFontSize) break;
+      painter.dispose();
       fontSize -= 1;
     }
 
@@ -423,6 +380,7 @@ class MarkerIconFactory {
       canvas,
       Offset(center.dx - painter.width / 2, center.dy - painter.height / 2),
     );
+    painter.dispose();
   }
 }
 

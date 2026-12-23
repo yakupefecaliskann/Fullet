@@ -1,6 +1,8 @@
 /// Fiyat, tarih ve yakıtın ekranda okunduğu Türkçe biçimler.
 library;
 
+import 'dart:math' as math;
+
 /// `76.8` → `76,80`.
 String tlMetni(double tutar) => tutar.toStringAsFixed(2).replaceAll('.', ',');
 
@@ -122,8 +124,10 @@ int turkceKarsilastir(String a, String b) {
   return x.length.compareTo(y.length);
 }
 
-/// "850 m", "1,2 km", "34 km".
-String uzaklikMetni(double km) {
+/// "850 m", "1,2 km", "34 km"; [yaklasik] ise "yaklaşık 3 km" (konum
+/// kilometrelerce sapabilir, metre yazılmaz).
+String uzaklikMetni(double km, {bool yaklasik = false}) {
+  if (yaklasik) return 'yaklaşık ${math.max(1, km.round())} km';
   if (km < 0.995) return '${(km * 100).round() * 10} m';
   return km < 9.95
       ? '${km.toStringAsFixed(1).replaceAll('.', ',')} km'

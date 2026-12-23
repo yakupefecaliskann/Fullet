@@ -19,6 +19,7 @@ import 'features/bildirimler/konu_aboneligi.dart';
 import 'features/defter/defter_denetleyicisi.dart';
 import 'features/fiyatlar/fiyatlar_denetleyicisi.dart';
 import 'features/kabuk/ana_kabuk.dart';
+import 'features/puan/puan_istegi.dart';
 import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
 import 'services/analytics_service.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
             create: (_) => UserPreferencesProvider(tercihler)),
         ChangeNotifierProvider.value(value: temaTercihi),
         Provider.value(value: depo),
+        Provider(create: (_) => PuanIstegi(tercihler: tercihler)),
         ChangeNotifierProvider(
           create: (_) =>
               FiyatlarDenetleyicisi(depo: depo, tercihler: tercihler),
@@ -61,6 +63,7 @@ Future<void> main() async {
             abonelik: const FirebaseKonuAboneligi(),
             izinVarMi: NotificationService.areNotificationsEnabled,
             izinSor: NotificationService.requestPermission,
+            kanalKapaliMi: NotificationService.zamKanaliKapali,
           ),
         ),
         ChangeNotifierProvider(
@@ -97,15 +100,22 @@ class _FulletAppState extends State<FulletApp> {
   void initState() {
     super.initState();
     final bildirimler = context.read<BildirimDenetleyicisi>();
-    unawaited(bildirimler.yenile());
-    _yasam =
-        AppLifecycleListener(onShow: () => unawaited(bildirimler.yenile()));
+    final puan = context.read<PuanIstegi>();
+    void goruldu() {
+      unawaited(bildirimler.yenile());
+      unawaited(puan.kullanildi());
+    }
+
+    goruldu();
+    _yasam = AppLifecycleListener(onShow: goruldu);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => gelenBildirimleriDinle(
         geldi: context.read<FiyatlarDenetleyicisi>().yenile,
-        dokunuldu: () {
+        dokunuldu: () async {
+          unawaited(context.read<FiyatlarDenetleyicisi>().yenile());
           if (_gezgin.currentState case final gezgin?) {
-            BildirimlerEkrani.ac(gezgin);
+            await BildirimlerEkrani.ac(gezgin);
+            await puan.uygunsaIste();
           }
         },
       ),

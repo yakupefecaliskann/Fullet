@@ -2,25 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/harita_durumlari.dart';
 import 'package:fullet_flutter/features/harita/harita_konumu.dart';
+import 'package:fullet_flutter/theme/pano.dart';
 
 /// Boş harita kartını kurar; hangi eylemin çağrıldığını kaydeder.
 Future<List<String>> _kartiKur(
   WidgetTester tester, {
-  bool hasError = false,
-  Set<String> selectedBrands = const {},
-  Set<String>? availableBrandKeys,
-  String selectedFuel = 'Kursunsuz 95',
+  bool istasyonHatasi = false,
+  bool istasyonVar = false,
+  Set<String> markalar = const {},
+  Set<String>? kaynagiAcik,
+  String yakit = 'Kursunsuz 95',
 }) async {
   final cagrilar = <String>[];
   await tester.pumpWidget(MaterialApp(
+    theme: PanoTema.acik(),
     home: Scaffold(
       body: BosHaritaKarti(
-        hasError: hasError,
-        selectedBrands: selectedBrands,
-        availableBrandKeys: availableBrandKeys,
-        selectedFuel: selectedFuel,
-        onRetry: () => cagrilar.add('tekrar dene'),
-        onClearFilters: () => cagrilar.add('filtreyi temizle'),
+        istasyonHatasi: istasyonHatasi,
+        istasyonVar: istasyonVar,
+        selectedBrands: markalar,
+        availableBrandKeys: kaynagiAcik,
+        selectedFuel: yakit,
+        yenidenDene: () => cagrilar.add('yeniden dene'),
+        filtreyiTemizle: () => cagrilar.add('filtreyi temizle'),
       ),
     ),
   ));
@@ -28,19 +32,44 @@ Future<List<String>> _kartiKur(
 }
 
 void main() {
-  String? mesaj({String? veri, String? surus, required KonumDurumu konum}) =>
-      haritaDurumMesaji(
-          stationLoadError: veri, drivingError: surus, locationState: konum);
+  (String, SeritEylemi)? durum(
+      {bool veri = false, String? surus, required KonumDurumu konum}) {
+    final d =
+        haritaDurumu(istasyonHatasi: veri, surusHatasi: surus, konum: konum);
+    return d == null ? null : (d.metin, d.eylem);
+  }
+
+  const kaydir = 'Haritayı kaydırarak istasyon arayabilirsin.';
 
   test('öncelik: veri hatası, sürüş hatası, sonra konum', () {
-    expect(mesaj(veri: 'v', surus: 's', konum: KonumDurumu.denied), 'v');
-    expect(mesaj(surus: 's', konum: KonumDurumu.denied), 's');
-    expect(mesaj(konum: KonumDurumu.denied),
-        'Konum izni yok. Haritayı kaydırarak istasyon arayabilirsin.');
-    expect(mesaj(konum: KonumDurumu.serviceOff),
-        'Telefonun konumu kapalı. Haritayı kaydırarak istasyon arayabilirsin.');
-    expect(mesaj(konum: KonumDurumu.bulunamadi),
-        'Konumun bulunamadı. Haritayı kaydırarak istasyon arayabilirsin.');
+    expect(durum(veri: true, surus: 's', konum: KonumDurumu.denied),
+        ('İstasyonlar yenilenemedi.', SeritEylemi.istasyonlariYenile));
+    expect(durum(surus: 's', konum: KonumDurumu.precise),
+        ('s', SeritEylemi.surusuBaslat));
+    expect(durum(konum: KonumDurumu.bulunamadi),
+        ('Konumun bulunamadı. $kaydir', SeritEylemi.konumuBul));
+  });
+
+  test('her engelin düğmesi onu kaldıran yere gider', () {
+    expect(durum(konum: KonumDurumu.serviceOff),
+        ('Telefonun konumu kapalı. $kaydir', SeritEylemi.konumAyarlari));
+    expect(durum(konum: KonumDurumu.denied),
+        ('Konum izni yok. $kaydir', SeritEylemi.konumIzniIste));
+    expect(durum(konum: KonumDurumu.kaliciRed),
+        ('Konum izni kapalı. $kaydir', SeritEylemi.uygulamaAyarlari));
+  });
+
+  test('sürüş açılamazsa neden servis mi izin mi söylenir', () {
+    expect(durum(surus: 's', konum: KonumDurumu.serviceOff), (
+      'Sürüş takibi için telefonun konumunu aç.',
+      SeritEylemi.konumAyarlari
+    ));
+    expect(durum(surus: 's', konum: KonumDurumu.denied),
+        ('Sürüş takibi için konum izni gerekli.', SeritEylemi.surusIzniIste));
+    expect(durum(surus: 's', konum: KonumDurumu.kaliciRed), (
+      'Sürüş takibi için konum iznini ayarlardan aç.',
+      SeritEylemi.uygulamaAyarlari
+    ));
   });
 
   test('konum bilinirken ya da aranırken şerit yok', () {
@@ -49,66 +78,81 @@ void main() {
       KonumDurumu.precise,
       KonumDurumu.checking,
     ]) {
-      expect(mesaj(konum: konum), isNull, reason: '$konum');
+      expect(durum(konum: konum), isNull, reason: '$konum');
     }
   });
 
+  testWidgets('şerit duyurulur ve düğmesi çalışır', (tester) async {
+    var basildi = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: PanoTema.acik(),
+      home: Scaffold(
+        body: HaritaDurumSeridi(
+          metin: 'Konum izni kapalı.',
+          eylem: SeritEylemi.uygulamaAyarlari,
+          basildi: () => basildi++,
+        ),
+      ),
+    ));
+    expect(tester.getSemantics(find.text('Konum izni kapalı.')),
+        isSemantics(isLiveRegion: true));
+    await tester.tap(find.text('Ayarlar'));
+    expect(basildi, 1);
+  });
+
   group('boş harita kartı', () {
-    testWidgets('veri hatası: filtre olsa da "Tekrar dene" yeniden çeker',
+    testWidgets('veri hatası: filtre olsa da yeniden çeker', (tester) async {
+      final cagrilar = await _kartiKur(tester,
+          istasyonHatasi: true, markalar: {'shell'}, kaynagiAcik: {});
+      expect(find.text('İstasyonlar okunamadı'), findsOneWidget);
+      expect(find.text('Filtreyi temizle'), findsNothing);
+      await tester.tap(find.text('Yeniden dene'));
+      expect(cagrilar, ['yeniden dene']);
+    });
+
+    testWidgets('marka var, yakıtının fiyatı bilinmiyor: kaydır denmez',
         (tester) async {
       final cagrilar = await _kartiKur(tester,
-          hasError: true, selectedBrands: {'shell'}, availableBrandKeys: {});
-
-      expect(find.text('Veri alınamadı'), findsOneWidget);
-      expect(find.text('Bağlantıyı kontrol edip tekrar deneyebilirsin.'),
+          istasyonVar: true,
+          markalar: {'opet'},
+          kaynagiAcik: {'opet'},
+          yakit: 'LPG');
+      expect(find.text('Opet istasyonlarının LPG fiyatını bilmiyoruz'),
           findsOneWidget);
-      expect(find.text('Filtreyi temizle'), findsNothing);
-      await tester.tap(find.text('Tekrar dene'));
-      expect(cagrilar, ['tekrar dene']);
+      expect(find.textContaining('kaydır'), findsNothing);
+      await tester.tap(find.text('Filtreyi temizle'));
+      expect(cagrilar, ['filtreyi temizle']);
     });
 
     testWidgets('seçili markaların hepsinin kaynağı kapalı', (tester) async {
-      final cagrilar = await _kartiKur(tester,
-          selectedBrands: {'shell'}, availableBrandKeys: {'opet'});
-
-      expect(find.text('Shell şu anda güncellenemiyor'), findsOneWidget);
-      expect(find.textContaining('Shell fiyat kaynağı şu anda yayında değil'),
-          findsOneWidget);
-      await tester.tap(find.text('Filtreyi temizle'));
-      expect(cagrilar, ['filtreyi temizle']);
-    });
-
-    testWidgets('marka bu bölgede yok (bir kısmının kaynağı açık)',
-        (tester) async {
-      final cagrilar = await _kartiKur(tester,
-          selectedBrands: {'shell', 'opet'}, availableBrandKeys: {'opet'});
-
-      expect(find.text('Bu bölgede Shell, Opet yok'), findsOneWidget);
-      expect(
-          find.text('Shell, Opet için Benzin fiyatı bu harita alanında '
-              'görünmüyor. Haritayı kaydırarak farklı bölgede ara veya '
-              'filtreyi temizle.'),
-          findsOneWidget);
-      await tester.tap(find.text('Filtreyi temizle'));
-      expect(cagrilar, ['filtreyi temizle']);
-    });
-
-    testWidgets('marka kaynakları henüz bilinmiyorsa "bölgede yok" denir',
-        (tester) async {
-      await _kartiKur(tester, selectedBrands: {'shell'});
-
-      expect(find.text('Bu bölgede Shell yok'), findsOneWidget);
+      await _kartiKur(tester, markalar: {'shell'}, kaynagiAcik: {'opet'});
+      expect(find.text('Shell fiyatlarını şu an alamıyoruz'), findsOneWidget);
+      expect(find.textContaining('kaydır'), findsNothing);
       expect(find.text('Filtreyi temizle'), findsOneWidget);
     });
 
-    testWidgets('filtre ve hata yokken: fiyat yok, düğme yok', (tester) async {
-      await _kartiKur(tester, selectedFuel: 'Motorin');
+    testWidgets('marka bu bölgede yok; kaynağı bilinmese de aynısı denir',
+        (tester) async {
+      for (final kaynak in [
+        {'opet'},
+        null
+      ]) {
+        await _kartiKur(tester,
+            markalar: {'shell', 'opet'}, kaynagiAcik: kaynak);
+        expect(find.text('Bu bölgede Shell, Opet istasyonu bulamadık'),
+            findsOneWidget);
+        expect(find.textContaining('kaydır'), findsOneWidget);
+      }
+    });
 
-      expect(find.text('Bu bölgede fiyat bulunamadı'), findsOneWidget);
-      expect(find.text('Motorin için doğrulanmış fiyat verisi görünmüyor.'),
+    testWidgets('filtre yokken: istasyon yok ya da fiyatı bilinmiyor',
+        (tester) async {
+      await _kartiKur(tester);
+      expect(find.text('Bu bölgede istasyon bulamadık'), findsOneWidget);
+      await _kartiKur(tester, istasyonVar: true, yakit: 'Motorin');
+      expect(find.text('Buradaki istasyonların motorin fiyatını bilmiyoruz'),
           findsOneWidget);
-      expect(find.text('Tekrar dene'), findsNothing);
-      expect(find.text('Filtreyi temizle'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
     });
   });
 }

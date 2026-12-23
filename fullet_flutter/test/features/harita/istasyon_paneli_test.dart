@@ -100,13 +100,13 @@ void main() {
 
   testWidgets('seçili yakıtı olmayan istasyon', (tester) async {
     await _kur(tester, _istasyon({'Motorin': 'fresh'}));
-    expect(find.text('Bu istasyon için Benzin fiyatı yok.'), findsOneWidget);
+    expect(
+        find.text('Bu istasyonun benzin fiyatını bilmiyoruz.'), findsOneWidget);
   });
 
   testWidgets('fiyat yayımlamayan marka yalnızca konum', (tester) async {
     await _kur(tester, _istasyon({}, marka: 'Shell'));
-    expect(
-        find.textContaining('Shell fiyatlarını yayımlamıyor'), findsOneWidget);
+    expect(find.textContaining('fiyatını şu an bilmiyoruz'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsNothing);
     expect(find.text('Yol tarifi'), findsOneWidget);
   });

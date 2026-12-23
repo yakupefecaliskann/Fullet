@@ -21,7 +21,7 @@ import 'ilk_acilis.dart';
 class AcilisEkrani extends StatefulWidget {
   const AcilisEkrani({super.key, this.ilBul = konumdanIl});
 
-  final Future<String?> Function() ilBul;
+  final Future<KonumdanIlSonucu> Function() ilBul;
 
   @override
   State<AcilisEkrani> createState() => _AcilisEkraniState();
@@ -83,8 +83,11 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
                     ),
                   ),
                   const SizedBox(height: PanoOlcu.kenar),
-                  Text('İlinin akaryakıt fiyatları ve zam haberi',
-                      style: yazilar.headlineLarge),
+                  Semantics(
+                    header: true,
+                    child: Text('İlinin akaryakıt fiyatları ve zam haberi',
+                        style: yazilar.headlineLarge),
+                  ),
                   const SizedBox(height: PanoOlcu.bosluk),
                   Text('Hesap açman gerekmez.', style: yazilar.bodyLarge),
                   const SizedBox(height: 32),
@@ -93,7 +96,9 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
                     onPressed: _ilSec,
                     child: Row(
                       children: [
-                        Expanded(child: Text(fiyatlar.ilAdi ?? 'Listeden seç')),
+                        Expanded(
+                            child:
+                                Text(fiyatlar.ilAdi ?? 'İlini listeden seç')),
                         const Icon(Icons.expand_more),
                       ],
                     ),

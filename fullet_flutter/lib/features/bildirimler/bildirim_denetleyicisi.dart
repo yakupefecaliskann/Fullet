@@ -23,11 +23,13 @@ class BildirimDenetleyicisi extends ChangeNotifier {
     required KonuAboneligi abonelik,
     required Future<bool> Function() izinVarMi,
     required Future<bool> Function() izinSor,
+    required Future<bool> Function() kanalKapaliMi,
   })  : _tercihler = tercihler,
         _fiyatlar = fiyatlar,
         _abonelik = abonelik,
         _izinVarMi = izinVarMi,
-        _izinSor = izinSor {
+        _izinSor = izinSor,
+        _kanalKapaliMi = kanalKapaliMi {
     _il = fiyatlar.il;
     fiyatlar.addListener(_ilDegistiMi);
   }
@@ -50,9 +52,11 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   final KonuAboneligi _abonelik;
   final Future<bool> Function() _izinVarMi;
   final Future<bool> Function() _izinSor;
+  final Future<bool> Function() _kanalKapaliMi;
 
   String? _il;
   bool? _izinli;
+  bool _kanalKapali = false;
   bool _esitlenemedi = false;
   Future<void>? _suren;
   bool _yeniden = false;
@@ -60,6 +64,10 @@ class BildirimDenetleyicisi extends ChangeNotifier {
 
   /// Telefonun bildirim izni; henüz sorulmadıysa boş.
   bool? get izinli => _izinli;
+
+  /// İzin açık ama kullanıcı telefonda zam bildirimlerinin kanalını kapattı:
+  /// bildirim gelmez.
+  bool get kanalKapali => (_izinli ?? false) && _kanalKapali;
 
   /// Son denemede abonelikler tercihlere uydurulamadı (çoğunlukla ağ yok).
   bool get esitlenemedi => _esitlenemedi;
@@ -95,6 +103,7 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   /// olabilir, yarım kalan abonelik tamamlanır.
   Future<void> yenile() async {
     _izinli = await _izinVarMi();
+    _kanalKapali = await _kanalKapaliMi();
     _bildir();
     await _esitle();
   }

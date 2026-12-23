@@ -67,6 +67,7 @@ class _Duzenek {
       },
       konumAkisi: (_) => akis.stream,
       saat: () => simdi,
+      ekraniAcikTut: (acik) async => ekran.add(acik),
     )..addListener(() => bildirimler.add((
           denetleyici.acik,
           denetleyici.basliyor,
@@ -82,6 +83,9 @@ class _Duzenek {
   double yakinlik = 12;
   DateTime simdi = DateTime(2026, 12, 22, 9);
   final konumlar = <LatLng>[];
+
+  /// Telefon ekranına verilen "açık kal" istekleri.
+  final ekran = <bool>[];
   final cekimler = <(LatLng, double, int)>[];
 
   /// Her bildirimde dinleyicinin gördüğü (acik, basliyor, hata).
@@ -121,6 +125,7 @@ void main() {
 
     d.denetleyici.dispose();
     expect(d.dinleniyor, isFalse);
+    expect(d.ekran, [true, false]);
   });
 
   test('durdur aboneliği kapatır ve durumu sıfırlar', () async {
@@ -133,6 +138,7 @@ void main() {
     expect(d.denetleyici.acik, isFalse);
     expect(d.bildirimler, [(false, false, null)]);
     d.denetleyici.dispose();
+    expect(d.ekran, [true, false], reason: 'takip yalnızca açıkken');
   });
 
   test('akıştan gelen konum uygulanır; Türkiye dışı konum yok sayılır',
@@ -164,7 +170,7 @@ void main() {
 
       expect(d.bildirimler, [
         (false, true, null),
-        (false, false, 'Konum izni olmadan sürüş takibi açılamaz.'),
+        (false, false, 'Sürüş takibi için konumun gerekli.'),
       ]);
       expect(d.dinleniyor, isFalse);
       d.denetleyici.dispose();
@@ -176,7 +182,7 @@ void main() {
 
       expect(d.bildirimler, [
         (false, true, null),
-        (false, false, 'Canlı konum başlatılamadı.'),
+        (false, false, 'Konumun alınamadı.'),
       ]);
       expect(d.dinleniyor, isFalse);
       d.denetleyici.dispose();
@@ -187,7 +193,7 @@ void main() {
       await d.denetleyici.baslat();
 
       expect(d.bildirimler.last,
-          (false, false, 'Geçerli Türkiye konumu alınamadı.'));
+          (false, false, 'Türkiye içinde bir konum bulunamadı.'));
       expect(d.konumlar, isEmpty);
       d.denetleyici.dispose();
     });
@@ -198,8 +204,7 @@ void main() {
 
       d.akis.addError(Exception('GPS kesildi'));
       await pumpEventQueue();
-      expect(d.bildirimler.last,
-          (true, false, 'Canlı konum geçici olarak alınamıyor.'));
+      expect(d.bildirimler.last, (true, false, 'Konumun şu an alınamıyor.'));
 
       await d.konumGelsin(_yarimKmKuzey);
       expect(d.bildirimler.last, (true, false, null));

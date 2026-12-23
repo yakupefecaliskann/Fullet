@@ -9,6 +9,7 @@ import 'package:fullet_flutter/features/defter/defter_denetleyicisi.dart';
 import 'package:fullet_flutter/features/defter/defter_dosyalari.dart';
 import 'package:fullet_flutter/features/defter/defter_ekrani.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:fullet_flutter/features/puan/puan_istegi.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:provider/provider.dart';
@@ -56,6 +57,7 @@ Future<DefterDenetleyicisi> defteriKur(
   DateTime? simdi,
   ThemeData? tema,
   double yazi = 1,
+  PuanIstegi? puan,
 }) async {
   SharedPreferences.setMockInitialValues(
       {'defaultFuel': yakit, if (ilSecili) 'seciliIl': 'ISTANBUL'});
@@ -78,6 +80,7 @@ Future<DefterDenetleyicisi> defteriKur(
   final defter = DefterDenetleyicisi(depo: depo);
   await tester.pumpWidget(MultiProvider(
     providers: [
+      Provider.value(value: puan ?? PuanIstegi(tercihler: prefs)),
       ChangeNotifierProvider(create: (_) => UserPreferencesProvider(prefs)),
       ChangeNotifierProvider(create: (_) => fiyatlar),
       ChangeNotifierProvider(create: (_) => defter),

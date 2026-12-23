@@ -105,6 +105,8 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
 
   Future<bool> _ozetiYenile() => _dene(() async {
         _ozet = await _depo.ozetiGetir();
+        // Biri gecikirse öbürü ekranda beklemesin.
+        _bildir();
       });
 
   Future<bool> _iliYenile() async {
@@ -112,7 +114,9 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
     if (istenen == null) return true;
     return _dene(() async {
       final gelen = await _depo.iliGetir(istenen);
-      if (istenen == _il) _fiyatlar = gelen;
+      if (istenen != _il) return;
+      _fiyatlar = gelen;
+      _bildir();
     });
   }
 

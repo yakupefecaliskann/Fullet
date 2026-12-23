@@ -6,26 +6,56 @@ import '../../utils/app_log.dart';
 import '../../utils/iller.dart';
 import '../harita/harita_konumu.dart';
 
-/// Telefonun bulunduğu ilin kimliği (`ISTANBUL`); izin verilmezse, konum
-/// bulunamazsa ya da ağ yoksa boş. İzin daha önce sorulmadıysa burada sorulur.
+/// İlin konumdan neden bulunamadığı ve kullanıcıya söylenişi.
+enum KonumdanIlSorunu {
+  servisKapali('Telefonun konumu kapalı.'),
+  izinYok('Konum izni vermedin.'),
+  izinKapali('Konum izni kapalı.'),
+  konumYok('Konumun bulunamadı.'),
+  istasyonYok('Çevrende istasyon bulamadık.'),
+  okunamadi('İstasyonlar okunamadı.');
+
+  const KonumdanIlSorunu(this.metin);
+
+  final String metin;
+}
+
+/// Bulunan ilin kimliği (`ISTANBUL`) ya da sorun; ikisinden biri boştur.
+typedef KonumdanIlSonucu = ({String? il, KonumdanIlSorunu? sorun});
+
+/// Telefonun bulunduğu il. İzin yoksa burada sorulur.
 ///
 /// Yakındaki istasyonun ilidir. Sınırda komşu il çıkabilir: yalnızca öneri
 /// olarak kullanılır, kullanıcı görür ve değiştirir.
-Future<String?> konumdanIl() async {
+Future<KonumdanIlSonucu> konumdanIl() async {
+  KonumdanIlSonucu olmadi(KonumdanIlSorunu sorun) => (il: null, sorun: sorun);
+
+  switch (await konumIzniEngeli()) {
+    case KonumDurumu.serviceOff:
+      return olmadi(KonumdanIlSorunu.servisKapali);
+    case KonumDurumu.kaliciRed:
+      return olmadi(KonumdanIlSorunu.izinKapali);
+    case KonumDurumu.denied:
+      return olmadi(KonumdanIlSorunu.izinYok);
+    default:
+  }
+  // İl için yeni bir son bilinen konum yeter; varsa GPS beklenmez.
+  final yer = await sonBilinenYer(null, const Duration(hours: 1)) ??
+      (await konumuBul())?.location;
+  if (yer == null) return olmadi(KonumdanIlSorunu.konumYok);
   try {
-    if (await konumIzniEngeli() != null) return null;
-    // İl için son bilinen konum yeter; varsa GPS beklenmez.
-    final yer = await sonBilinenYer() ?? (await konumuBul())?.location;
-    if (yer == null) return null;
     final istasyonlar = await SupabaseService.fetchStations(
       latitude: yer.latitude,
       longitude: yer.longitude,
       maxResults: 20,
     );
-    return enYakinIl(istasyonlar, yer.latitude, yer.longitude);
+    final il = enYakinIl(istasyonlar, yer.latitude, yer.longitude);
+    return il == null
+        ? olmadi(KonumdanIlSorunu.istasyonYok)
+        : (il: il, sorun: null);
   } on Object catch (hata) {
     appLog('Konumdan il bulunamadı: $hata');
-    return null;
+    return olmadi(KonumdanIlSorunu.okunamadi);
   }
 }
 

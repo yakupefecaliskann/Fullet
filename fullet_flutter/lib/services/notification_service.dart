@@ -84,6 +84,8 @@ class NotificationService {
             priority: Priority.high,
             icon: bildirimIkonu,
             tag: etiket,
+            // Uzun metin kesilmesin; bildirim açılınca bütünü okunur.
+            styleInformation: BigTextStyleInformation(metin),
           ),
         ),
         payload: _zamYuku,
@@ -109,6 +111,16 @@ class NotificationService {
         AndroidFlutterLocalNotificationsPlugin>();
     final granted = await android?.requestNotificationsPermission();
     return granted ?? false;
+  }
+
+  /// Kullanıcı telefonun ayarlarından zam bildirimlerinin kanalını kapattı.
+  static Future<bool> zamKanaliKapali() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    final kanallar = await android?.getNotificationChannels();
+    return kanallar?.any((kanal) =>
+            kanal.id == zamKanali && kanal.importance == Importance.none) ??
+        false;
   }
 
   static Future<bool> areNotificationsEnabled() async {

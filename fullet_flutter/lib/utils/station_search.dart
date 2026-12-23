@@ -1,5 +1,4 @@
 import '../models/station.dart';
-import 'brand_utils.dart';
 import 'distance_calculator.dart';
 import 'text_normalize.dart';
 
@@ -49,7 +48,6 @@ int stationSearchPinRank(StationSearchResult result) {
 List<StationSearchResult> rankStationSearchResults({
   required List<Station> stations,
   required String query,
-  required Set<String> selectedBrands,
   required Set<String> favoriteStationIds,
   required List<String> recentStationIds,
   required double? latitude,
@@ -61,10 +59,6 @@ List<StationSearchResult> rankStationSearchResults({
   final sozcukler = normalizedQuery.split(RegExp(r'\s+'));
 
   var filtered = stations.where((station) {
-    if (selectedBrands.isNotEmpty &&
-        !selectedBrands.contains(canonicalBrandKey(station.brand))) {
-      return false;
-    }
     if (!station.isVisibleInApp) return false;
     if (normalizedQuery.isEmpty) return true;
     // M2: istasyon başına bir kez hesaplanıp saklanan normalize metin.

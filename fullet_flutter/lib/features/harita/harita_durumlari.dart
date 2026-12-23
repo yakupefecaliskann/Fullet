@@ -5,66 +5,108 @@ import '../../utils/brand_utils.dart';
 import '../../utils/turkce_bicim.dart';
 import 'harita_konumu.dart';
 
-/// Durum şeridinin metni; öncelik veri hatası, sürüş hatası, sonra konum.
-/// Gösterilecek bir şey yoksa `null`.
-String? haritaDurumMesaji({
-  required String? stationLoadError,
-  required String? drivingError,
-  required KonumDurumu locationState,
-}) {
-  if (stationLoadError != null) return stationLoadError;
-  if (drivingError != null) return drivingError;
-  switch (locationState) {
-    case KonumDurumu.serviceOff:
-      return 'Telefonun konumu kapalı. Haritayı kaydırarak istasyon arayabilirsin.';
-    case KonumDurumu.denied:
-      return 'Konum izni yok. Haritayı kaydırarak istasyon arayabilirsin.';
-    case KonumDurumu.bulunamadi:
-      return 'Konumun bulunamadı. Haritayı kaydırarak istasyon arayabilirsin.';
-    case KonumDurumu.checking:
-    case KonumDurumu.precise:
-    case KonumDurumu.fallback:
-      return null;
-  }
+/// Durum şeridindeki düğmenin yaptığı iş.
+enum SeritEylemi {
+  istasyonlariYenile('Yeniden dene'),
+  surusuBaslat('Yeniden dene'),
+  konumuBul('Yeniden dene'),
+  surusIzniIste('İzin ver'),
+  konumIzniIste('İzin ver'),
+  uygulamaAyarlari('Ayarlar'),
+  konumAyarlari('Konumu aç');
+
+  const SeritEylemi(this.etiket);
+
+  final String etiket;
 }
 
-/// Üst paneldeki durum şeridi: konum izni ya da servis kapalıyken bilgi,
-/// veri veya canlı konum alınamazken hata. Hatada "Tekrar dene" görünür.
-class HaritaDurumSeridi extends StatelessWidget {
-  final String message;
-  final bool isError;
-  final VoidCallback onRetry;
+/// Haritanın üstünde söylenecek şey; öncelik veri hatası, sürüş hatası, sonra
+/// konum. Söylenecek bir şey yoksa `null`.
+({String metin, SeritEylemi eylem})? haritaDurumu({
+  required bool istasyonHatasi,
+  required String? surusHatasi,
+  required KonumDurumu konum,
+}) {
+  if (istasyonHatasi) {
+    return (
+      metin: 'İstasyonlar yenilenemedi.',
+      eylem: SeritEylemi.istasyonlariYenile,
+    );
+  }
+  const kaydir = 'Haritayı kaydırarak istasyon arayabilirsin.';
+  if (surusHatasi != null) {
+    return switch (konum) {
+      KonumDurumu.serviceOff => (
+          metin: 'Sürüş takibi için telefonun konumunu aç.',
+          eylem: SeritEylemi.konumAyarlari,
+        ),
+      KonumDurumu.denied => (
+          metin: 'Sürüş takibi için konum izni gerekli.',
+          eylem: SeritEylemi.surusIzniIste,
+        ),
+      KonumDurumu.kaliciRed => (
+          metin: 'Sürüş takibi için konum iznini ayarlardan aç.',
+          eylem: SeritEylemi.uygulamaAyarlari,
+        ),
+      _ => (metin: surusHatasi, eylem: SeritEylemi.surusuBaslat),
+    };
+  }
+  return switch (konum) {
+    KonumDurumu.serviceOff => (
+        metin: 'Telefonun konumu kapalı. $kaydir',
+        eylem: SeritEylemi.konumAyarlari,
+      ),
+    KonumDurumu.denied => (
+        metin: 'Konum izni yok. $kaydir',
+        eylem: SeritEylemi.konumIzniIste,
+      ),
+    KonumDurumu.kaliciRed => (
+        metin: 'Konum izni kapalı. $kaydir',
+        eylem: SeritEylemi.uygulamaAyarlari,
+      ),
+    KonumDurumu.bulunamadi => (
+        metin: 'Konumun bulunamadı. $kaydir',
+        eylem: SeritEylemi.konumuBul,
+      ),
+    KonumDurumu.checking || KonumDurumu.precise || KonumDurumu.fallback => null,
+  };
+}
 
+/// Üst paneldeki durum şeridi: ne olduğu ve çözümünün düğmesi.
+class HaritaDurumSeridi extends StatelessWidget {
   const HaritaDurumSeridi({
     super.key,
-    required this.message,
-    required this.isError,
-    required this.onRetry,
+    required this.metin,
+    required this.eylem,
+    required this.basildi,
   });
+
+  final String metin;
+  final SeritEylemi eylem;
+  final VoidCallback basildi;
 
   @override
   Widget build(BuildContext context) {
     final pano = context.pano;
+    final veri = eylem == SeritEylemi.istasyonlariYenile;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Row(
-            children: [
-              Icon(isError ? Icons.cloud_off : Icons.location_off_outlined,
-                  size: 20, color: isError ? pano.hata : pano.soluk),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(message,
-                    style: Theme.of(context).textTheme.bodyMedium),
+        padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+        child: Row(
+          children: [
+            Icon(veri ? Icons.cloud_off : Icons.location_off_outlined,
+                size: 20, color: veri ? pano.hata : pano.soluk),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child:
+                    Text(metin, style: Theme.of(context).textTheme.bodyMedium),
               ),
-              if (isError)
-                TextButton(
-                    onPressed: onRetry, child: const Text('Tekrar dene')),
-            ],
-          ),
+            ),
+            TextButton(onPressed: basildi, child: Text(eylem.etiket)),
+          ],
         ),
       ),
     );
@@ -78,88 +120,112 @@ class IstasyonYuklemeCizgisi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Center(
-      child: SizedBox(width: 120, child: LinearProgressIndicator(minHeight: 3)),
+      child: SizedBox(
+        width: 120,
+        child: LinearProgressIndicator(
+            minHeight: 3, semanticsLabel: 'İstasyonlar yükleniyor'),
+      ),
     );
   }
 }
 
 /// Haritada çizilecek istasyon kalmadığında ortadaki kart. Metin nedene göre
-/// değişir: veri hatası, kaynağı kapalı marka, bu bölgede olmayan marka ya da
-/// fiyatı olmayan bölge.
+/// değişir; "haritayı kaydır" yalnızca kaydırmak işe yarayacaksa söylenir.
 class BosHaritaKarti extends StatelessWidget {
-  final bool hasError;
-  final Set<String> selectedBrands;
-  final Set<String>? availableBrandKeys;
-  final String selectedFuel;
-  final VoidCallback onRetry;
-  final VoidCallback onClearFilters;
-
   const BosHaritaKarti({
     super.key,
-    required this.hasError,
+    required this.istasyonHatasi,
+    required this.istasyonVar,
     required this.selectedBrands,
     required this.availableBrandKeys,
     required this.selectedFuel,
-    required this.onRetry,
-    required this.onClearFilters,
+    required this.yenidenDene,
+    required this.filtreyiTemizle,
   });
+
+  /// İstasyonlar okunamadı.
+  final bool istasyonHatasi;
+
+  /// Süzgece uyan istasyon var ama seçili yakıtın fiyatı bilinmiyor.
+  final bool istasyonVar;
+  final Set<String> selectedBrands;
+  final Set<String>? availableBrandKeys;
+  final String selectedFuel;
+  final VoidCallback yenidenDene;
+  final VoidCallback filtreyiTemizle;
+
+  (String, String) get _metin {
+    final marka = brandFilterSummary(selectedBrands);
+    final yakit = yakitAdiCumlede(selectedFuel);
+    if (istasyonHatasi) {
+      return (
+        'İstasyonlar okunamadı',
+        'İnternetin açıksa biraz sonra yeniden dene.',
+      );
+    }
+    if (selectedBrands.isEmpty) {
+      return istasyonVar
+          ? (
+              'Buradaki istasyonların $yakit fiyatını bilmiyoruz',
+              'Başka bir yakıt seçebilirsin.',
+            )
+          : (
+              'Bu bölgede istasyon bulamadık',
+              'Haritayı kaydırarak başka yere bakabilirsin.',
+            );
+    }
+    // Hepsinin kaynağı kapalıysa kaydırmak hiçbir yerde sonuç vermez.
+    if (unavailableBrandsAmong(selectedBrands, availableBrandKeys).length ==
+        selectedBrands.length) {
+      return (
+        '$marka fiyatlarını şu an alamıyoruz',
+        'Filtreyi temizleyince diğer markalar görünür.',
+      );
+    }
+    return istasyonVar
+        ? (
+            '$marka istasyonlarının $yakit fiyatını bilmiyoruz',
+            'Filtreyi temizleyince fiyatını bildiğimiz istasyonlar görünür.',
+          )
+        : (
+            'Bu bölgede $marka istasyonu bulamadık',
+            'Haritayı kaydırabilir ya da filtreyi temizleyebilirsin.',
+          );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hasBrandFilter = selectedBrands.isNotEmpty;
-    final selectedBrandText = brandFilterSummary(selectedBrands);
-    final fuelText = yakitAdi(selectedFuel);
-
-    // Seçili markaların TAMAMI karanlıksa "haritayı kaydır" demek yalan olur:
-    // kaydırmak hiçbir şey bulamaz. Kısmen karanlıksa kaydırma hâlâ anlamlı,
-    // o yüzden ayrımı `every` ile yapıyoruz, `any` ile değil.
-    final darkBrands =
-        unavailableBrandsAmong(selectedBrands, availableBrandKeys);
-    final allSelectedBrandsDark =
-        hasBrandFilter && darkBrands.length == selectedBrands.length;
-
-    final title = hasError
-        ? 'Veri alınamadı'
-        : allSelectedBrandsDark
-            ? '$selectedBrandText şu anda güncellenemiyor'
-            : hasBrandFilter
-                ? 'Bu bölgede $selectedBrandText yok'
-                : 'Bu bölgede fiyat bulunamadı';
-    final description = hasError
-        ? 'Bağlantıyı kontrol edip tekrar deneyebilirsin.'
-        : allSelectedBrandsDark
-            ? '$selectedBrandText fiyat kaynağı şu anda yayında değil, bu yüzden hiçbir bölgede gösterilemiyor. Filtreyi temizleyip diğer markaları görebilirsin.'
-            : hasBrandFilter
-                ? '$selectedBrandText için $fuelText fiyatı bu harita alanında görünmüyor. Haritayı kaydırarak farklı bölgede ara veya filtreyi temizle.'
-                : '$fuelText için doğrulanmış fiyat verisi görünmüyor.';
-    final actionLabel = hasError
-        ? 'Tekrar dene'
-        : hasBrandFilter
-            ? 'Filtreyi temizle'
-            : null;
-
     final yazilar = Theme.of(context).textTheme;
-    return Center(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(PanoOlcu.kenar),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title,
-                  textAlign: TextAlign.center, style: yazilar.titleMedium),
-              const SizedBox(height: 4),
-              Text(description,
-                  textAlign: TextAlign.center, style: yazilar.bodyMedium),
-              if (actionLabel != null) ...[
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: hasError ? onRetry : onClearFilters,
-                  child: Text(actionLabel),
-                ),
-              ],
+    final (baslik, aciklama) = _metin;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PanoOlcu.kenar),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Column(
+                children: [
+                  Text(baslik,
+                      textAlign: TextAlign.center, style: yazilar.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(aciklama,
+                      textAlign: TextAlign.center, style: yazilar.bodyMedium),
+                ],
+              ),
+            ),
+            if (istasyonHatasi) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                  onPressed: yenidenDene, child: const Text('Yeniden dene')),
+            ] else if (selectedBrands.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                  onPressed: filtreyiTemizle,
+                  child: const Text('Filtreyi temizle')),
             ],
-          ),
+          ],
         ),
       ),
     );

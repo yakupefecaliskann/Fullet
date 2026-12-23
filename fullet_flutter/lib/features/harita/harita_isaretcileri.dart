@@ -6,12 +6,13 @@ import '../../utils/marker_icon_factory.dart';
 import '../../utils/turkce_bicim.dart';
 import 'harita_kumeleme.dart';
 
-/// Tek istasyonun işaretçisi: seçili yakıtın fiyatı, seçiliyse vurgu. Fiyatı olmayan (konum)
-/// istasyon yarı saydam çizilir.
+/// Tek istasyonun işaretçisi: seçili yakıtın fiyatı; seçiliyse büyük ve üstte.
+/// Fiyatı olmayan (konum) istasyon yarı saydam çizilir.
 Future<Marker> istasyonIsaretcisi({
   required Station station,
   required String selectedFuel,
   required bool compact,
+  required double yogunluk,
   required String? selectedStationId,
   required VoidCallback onTap,
 }) async {
@@ -30,6 +31,7 @@ Future<Marker> istasyonIsaretcisi({
     hasPrice: hasPrice,
     priceStatus: priceStatus,
     compact: compact,
+    yogunluk: yogunluk,
     isSelected: isSelected,
     isLowPriority: station.isLowPriority,
   );
@@ -39,6 +41,7 @@ Future<Marker> istasyonIsaretcisi({
     position: LatLng(latitude!, longitude!),
     icon: icon,
     alpha: hasPrice ? 1.0 : 0.5,
+    zIndexInt: isSelected ? 1 : 0,
     onTap: onTap,
   );
 }
@@ -46,10 +49,12 @@ Future<Marker> istasyonIsaretcisi({
 /// Kümenin işaretçisi: içindeki istasyon sayısı.
 Future<Marker> kumeIsaretcisi({
   required IstasyonKumesi cluster,
+  required double yogunluk,
   required VoidCallback onTap,
 }) async {
   final icon = await MarkerIconFactory.cluster(
     count: cluster.stations.length,
+    yogunluk: yogunluk,
   );
 
   return Marker(

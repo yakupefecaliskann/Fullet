@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/yayin/yayin_deposu.dart';
@@ -22,7 +23,8 @@ class BildirimlerEkrani extends StatefulWidget {
   static const _rotaAdi = 'bildirimler';
 
   /// Ekran zaten en üstteyse üst üste ikincisi açılmaz, tazesi yerine geçer.
-  static void ac(NavigatorState gezgin) {
+  /// Ekran kapanınca biter.
+  static Future<void> ac(NavigatorState gezgin) {
     var acik = false;
     gezgin.popUntil((rota) {
       acik = rota.settings.name == _rotaAdi;
@@ -32,7 +34,7 @@ class BildirimlerEkrani extends StatefulWidget {
       settings: const RouteSettings(name: _rotaAdi),
       builder: (_) => const BildirimlerEkrani(),
     );
-    unawaited(acik ? gezgin.pushReplacement(rota) : gezgin.push(rota));
+    return acik ? gezgin.pushReplacement(rota) : gezgin.push(rota);
   }
 
   @override
@@ -81,17 +83,21 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
             padding: const EdgeInsets.fromLTRB(
                 PanoOlcu.kenar, 0, PanoOlcu.kenar, PanoOlcu.kenar),
             children: [
-              if (tercih.izinli == false) ...[
-                const _IzinKapali(),
+              if (tercih.izinli == false || tercih.kanalKapali) ...[
+                _IzinKapali(yalnizcaKanal: tercih.kanalKapali),
                 const SizedBox(height: 14),
               ],
               _Tercihler(tercih: tercih),
               if (tercih.esitlenemedi) ...[
                 const SizedBox(height: PanoOlcu.bosluk),
-                Text(
-                  'Seçimin henüz uygulanamadı. İnternetin açıkken uygulamaya '
-                  'dönünce yeniden deneriz.',
-                  style: yazilar.bodySmall?.copyWith(color: context.pano.hata),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'Seçimin henüz uygulanamadı. İnternetin açıkken uygulamaya '
+                    'dönünce yeniden deneriz.',
+                    style:
+                        yazilar.bodySmall?.copyWith(color: context.pano.hata),
+                  ),
                 ),
               ],
               const SizedBox(height: 24),
@@ -130,11 +136,20 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
       if (_okunamadi)
         Padding(
           padding: const EdgeInsets.only(bottom: PanoOlcu.bosluk),
-          child: Text(
-            akis == null
-                ? 'Bildirimler okunamadı. Aşağı çekip yeniden dene.'
-                : 'Yenilenemedi, son okunan bildirimler gösteriliyor.',
-            style: yazilar.bodyMedium,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  akis == null
+                      ? 'Bildirimler okunamadı.'
+                      : 'Yenilenemedi, son okunan bildirimler gösteriliyor.',
+                  style: yazilar.bodyMedium,
+                ),
+              ),
+              TextButton(onPressed: _oku, child: const Text('Yeniden dene')),
+            ],
           ),
         ),
       if (akis != null && kayitlar.isEmpty && yakitlar.isNotEmpty)
@@ -157,7 +172,11 @@ class _BildirimlerEkraniState extends State<BildirimlerEkrani> {
 }
 
 class _IzinKapali extends StatelessWidget {
-  const _IzinKapali();
+  const _IzinKapali({required this.yalnizcaKanal});
+
+  /// Bildirim izni açık, yalnızca zam bildirimlerinin kanalı kapalı: onu izin
+  /// penceresi değil, telefonun ayarları açar.
+  final bool yalnizcaKanal;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -166,15 +185,23 @@ class _IzinKapali extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Telefonun Fullet için bildirim izni kapalı. Açmazsan '
-                'ne seçersen seç bildirim gelmez.',
-                style: Theme.of(context).textTheme.bodyMedium,
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  yalnizcaKanal
+                      ? 'Telefonunda Fullet\'in "Zam ve indirim" bildirimleri '
+                          'kapalı. Ayarlardan açmazsan bildirim gelmez.'
+                      : 'Telefonun Fullet için bildirim izni kapalı. Açmazsan '
+                          'ne seçersen seç bildirim gelmez.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: () => bildirimleriAc(context),
-                child: const Text('Bildirimleri aç'),
+                onPressed: yalnizcaKanal
+                    ? Geolocator.openAppSettings
+                    : () => bildirimleriAc(context),
+                child: Text(yalnizcaKanal ? 'Ayarları aç' : 'Bildirimleri aç'),
               ),
             ],
           ),
@@ -218,7 +245,10 @@ class _Tercihler extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Yakıtlar', style: yazilar.titleSmall),
+                Semantics(
+                  header: true,
+                  child: Text('Yakıtlar', style: yazilar.titleSmall),
+                ),
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: PanoOlcu.bosluk,

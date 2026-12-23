@@ -2,18 +2,13 @@
 
 Her yayın adayında bu liste bitmeden paket yüklenmez.
 
-> **1.0.3+6 koşusu (4 Ağustos 2026):** Backend ve Flutter blokları geçti
-> (`dart analyze` temiz, 45/45 test). Cihaz smoke test'i **Infinix X6528B /
-> Android 13** üzerinde release derlemesiyle koşuldu; crash yok. Edge-to-edge
-> bloğu **kısmen** doğrulandı — cihaz API 33 olduğu için Android 15/16'nın
-> zorunlu edge-to-edge davranışı tetiklenmedi. Bir sonraki koşuda API 35+ bir
-> cihaz kullanılmalı.
-
 ## Backend
 
-- `python scraper\backend_health_check.py`
-- `python scraper\ops_report.py`
-- `python -m unittest test_backend_utils test_aytemiz_bot`
+Aşağıdakilerin hepsini `scripts\release_check.ps1` koşar; Python için
+`scraper\.venv` ortamı gerekir.
+
+- `backend_health_check.py` ve `ops_report.py` (canlıyı yalnızca okur)
+- Bütün Python testleri: `cd scraper; .venv\Scripts\python -m unittest discover -p "test_*.py"`
 - Botlar DB yazmadan test edilecekse: `powershell -ExecutionPolicy Bypass -File .\scripts\release_check.ps1 -RunBotsDryRun`
 - Canlıya yazmadan önce `FULLET_DRY_RUN=1` ile bot çıktıları kontrol edilmeli.
 - Canlı yazma sadece `FULLET_ALLOW_DB_WRITE=1` ile bilinçli açılmalı.
@@ -23,7 +18,9 @@ Her yayın adayında bu liste bitmeden paket yüklenmez.
 - `flutter analyze`
 - `flutter test`
 - `flutter build apk --release`
-- Play adayı için: `flutter build appbundle --release`
+- Play adayı: `scripts\release_check.ps1 -BuildAab`. `--target-platform`
+  verilmez: üç işlemci türü de pakette olmalı (`verify_aab_abis.ps1`).
+- Paketin `.env`'i dolu ve yönetici anahtarı içermiyor (`verify_aab_env.ps1`)
 
 ## Cihaz Smoke Test
 
@@ -42,8 +39,11 @@ Her yayın adayında bu liste bitmeden paket yüklenmez.
 - Arama açılıyor, sonuç listesi geliyor, istasyon seçince panel açılıyor.
 - Favori çalışıyor; favori ve son bakılan istasyon aramada öne geliyor.
 - Marka çipleri haritayı süzüyor.
-- Konum izni reddedilirse anlaşılır bilgi gösteriliyor.
-- Bağlantı/veri hatasında tekrar dene akışı gösteriliyor.
+- Konum izni reddedilirse nedeni ve "İzin ver", kalıcı rette "Ayarlar", konum
+  kapalıysa "Konumu aç" görünüyor; dönünce şerit kendiliğinden kalkıyor.
+- Harita doluyken bağlantı kesilirse istasyonlar kalıyor, "Yeniden dene" çıkıyor.
+- Sürüş takibi: en yakın istasyon görünüyor, telefon ekranı kapanmıyor.
+- TalkBack: panel açılınca istasyonun adı okunuyor, durum şeritleri duyuruluyor.
 - Yol tarifi butonu harici harita uygulamasını açıyor.
 
 ## Edge-to-Edge (Android 15+ / API 36 — targetSdk 36'dan beri zorunlu)

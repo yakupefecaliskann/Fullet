@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import '../../data/defter/dolum_csv.dart';
 import '../../theme/pano.dart';
 import '../../utils/app_log.dart';
 import '../../utils/turkce_bicim.dart';
+import '../puan/puan_istegi.dart';
 import 'defter_denetleyicisi.dart';
 import 'defter_dosyalari.dart';
 import 'dolum_formu.dart';
@@ -56,14 +58,20 @@ class _DefterEkraniState extends State<DefterEkrani> {
         content: Text(metin),
         action: eylem,
         duration: const Duration(seconds: 6),
-        persist: false,
+        // Ekran okuyucuyla "Geri al"a 6 saniyede yetişilmez.
+        persist: eylem != null && MediaQuery.accessibleNavigationOf(context),
       ));
   }
 
   Future<void> _formuAc([Dolum? duzenlenen]) async {
     final defter = context.read<DefterDenetleyicisi>();
+    final puan = context.read<PuanIstegi>();
+    final onceki = defter.dolumlar.length;
+    // "Geri al" bildirimi formun Kaydet düğmesini kapatmasın.
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final silinen = await dolumFormunuAc(context,
         duzenlenen: duzenlenen, saat: widget.saat);
+    if (defter.dolumlar.length > onceki) unawaited(puan.uygunsaIste());
     if (silinen == null) return;
     _soyle(
       'Dolum silindi.',

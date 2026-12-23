@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fullet_flutter/features/harita/surus_modu.dart';
+import 'package:fullet_flutter/features/harita/surus_seridi.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
@@ -17,7 +17,10 @@ final _opet = Station.fromJson({
 });
 
 Future<List<String>> _kur(WidgetTester tester,
-    {Station? hedef, bool araniyor = false}) async {
+    {Station? hedef,
+    bool araniyor = false,
+    bool yaklasik = false,
+    bool hata = false}) async {
   final olaylar = <String>[];
   await tester.pumpWidget(MaterialApp(
     theme: PanoTema.acik(),
@@ -25,6 +28,8 @@ Future<List<String>> _kur(WidgetTester tester,
       body: SurusSeridi(
         targetStation: hedef,
         distanceKm: hedef == null ? null : 1.24,
+        yaklasik: yaklasik,
+        istasyonHatasi: hata,
         selectedFuel: 'Motorin',
         isFetchingStations: araniyor,
         onStationTap: (s) => olaylar.add('istasyon ${s.id}'),
@@ -46,12 +51,22 @@ void main() {
     expect(olaylar, ['istasyon opet-1', 'yol opet-1', 'kapat']);
   });
 
+  testWidgets('yaklaşık konumda uzaklık kesinmiş gibi yazılmaz',
+      (tester) async {
+    await _kur(tester, hedef: _opet, yaklasik: true);
+    expect(find.text('Sürüş takibi açık · konumun yaklaşık'), findsOneWidget);
+    expect(
+        find.text('En yakın: Opet · yaklaşık 1 km · 90,26 TL'), findsOneWidget);
+  });
+
   testWidgets('istasyon yoksa aranıyor mu, yok mu söylenir', (tester) async {
     await _kur(tester, araniyor: true);
     expect(find.text('Yakındaki istasyonlar aranıyor'), findsOneWidget);
     await _kur(tester);
-    expect(find.text('Yakında Motorin fiyatı bilinen istasyon yok'),
+    expect(find.text('Çevrende motorin fiyatını bildiğimiz istasyon yok'),
         findsOneWidget);
+    await _kur(tester, hata: true);
+    expect(find.text('İstasyonlar okunamadı'), findsOneWidget);
     expect(find.byTooltip('Yol tarifi'), findsNothing);
   });
 }

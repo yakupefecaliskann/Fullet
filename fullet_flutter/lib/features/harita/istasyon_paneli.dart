@@ -16,6 +16,7 @@ class IstasyonPaneli extends StatelessWidget {
     required this.istasyon,
     required this.secilenYakit,
     required this.uzaklikKm,
+    this.yaklasik = false,
     required this.favori,
     required this.favoriDegisti,
     required this.yolTarifi,
@@ -26,6 +27,9 @@ class IstasyonPaneli extends StatelessWidget {
   final Station istasyon;
   final String secilenYakit;
   final double? uzaklikKm;
+
+  /// Yalnızca yaklaşık konum izni var.
+  final bool yaklasik;
   final bool favori;
   final VoidCallback favoriDegisti;
   final VoidCallback yolTarifi;
@@ -38,9 +42,9 @@ class IstasyonPaneli extends StatelessWidget {
     final pano = context.pano;
     final yer = [
       yerMetni(il: istasyon.city, ilce: istasyon.district),
-      if (uzaklikKm case final km?) uzaklikMetni(km),
+      if (uzaklikKm case final km?) uzaklikMetni(km, yaklasik: yaklasik),
     ].where((parca) => parca.isNotEmpty).join(' · ');
-    return Material(
+    final panel = Material(
       color: pano.yuzey,
       shape: RoundedRectangleBorder(
         borderRadius:
@@ -62,7 +66,11 @@ class IstasyonPaneli extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(istasyon.brand, style: yazilar.titleLarge),
+                        Semantics(
+                          header: true,
+                          child:
+                              Text(istasyon.brand, style: yazilar.titleLarge),
+                        ),
                         if (yer.isNotEmpty)
                           Text(yer,
                               maxLines: 2,
@@ -124,19 +132,29 @@ class IstasyonPaneli extends StatelessWidget {
         ],
       ),
     );
+    // Ekran okuyucu paneli açılınca duyurur ve odağı ona taşır.
+    return Semantics(
+      key: ValueKey(istasyon.id),
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: '${istasyon.brand} istasyonu',
+      child: panel,
+    );
   }
 
   /// Fiyatın nereden geldiği ve ne kadar güvenilir olduğu.
   List<String> _aciklama() {
     if (istasyon.isLocationOnly) {
       return [
-        '${istasyon.brand} fiyatlarını yayımlamıyor; yalnızca istasyonun '
-            'yeri gösteriliyor.',
+        'Bu istasyonun fiyatını şu an bilmiyoruz; yalnızca yeri gösteriliyor.',
       ];
     }
     final fiyat = istasyon.displayPriceFor(secilenYakit);
     if (fiyat == null) {
-      return ['Bu istasyon için ${yakitAdi(secilenYakit)} fiyatı yok.'];
+      return [
+        'Bu istasyonun ${yakitAdiCumlede(secilenYakit)} fiyatını bilmiyoruz.'
+      ];
     }
     final dogrulama = switch (fiyat.verifiedAt) {
       final an? => '${_buyukBasla(onceMetni(an, saat()))} doğrulandı',

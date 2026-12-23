@@ -23,8 +23,8 @@
 #>
 param(
     [string]$Path = "",
-    # Yeni upload sertifikasi (4 Agustos 2026'da uretildi; eski anahtar
-    # kaybedildigi icin Play Console'dan "upload key reset" talep edilecek).
+    # Upload sertifikasi: 4 Agustos 2026'da uretildi, Play'deki anahtar sifirlama
+    # onaylandi; 1.0.4'ten beri butun surumler bununla imzali.
     [string]$ExpectedSha1 = "497B9CC2DF7F949365F6B80A35CB7F9444CD67E2"
 )
 

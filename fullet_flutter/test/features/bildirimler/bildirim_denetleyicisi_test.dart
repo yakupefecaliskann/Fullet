@@ -17,6 +17,7 @@ void main() {
   late FiyatlarDenetleyicisi fiyatlar;
   late bool izin;
   late bool pencereCikar;
+  var kanalKapali = false;
 
   BildirimDenetleyicisi denetleyici(SharedPreferences prefs) =>
       BildirimDenetleyicisi(
@@ -25,6 +26,7 @@ void main() {
         abonelik: abonelik,
         izinVarMi: () async => izin,
         izinSor: () async => pencereCikar && (izin = true),
+        kanalKapaliMi: () async => kanalKapali,
       );
 
   Future<BildirimDenetleyicisi> kur(

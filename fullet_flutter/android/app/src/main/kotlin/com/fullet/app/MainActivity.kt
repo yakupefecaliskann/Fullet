@@ -3,6 +3,7 @@ package com.fullet.app
 import android.app.UiModeManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,12 +20,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val iletisim = flutterEngine.dartExecutor.binaryMessenger
         // lib/providers/tema_tercihi.dart
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fullet/tema")
-            .setMethodCallHandler { cagri, sonuc ->
-                acilisTemasi(cagri.arguments as String)
-                sonuc.success(null)
-            }
+        MethodChannel(iletisim, "fullet/tema").setMethodCallHandler { cagri, sonuc ->
+            acilisTemasi(cagri.arguments as String)
+            sonuc.success(null)
+        }
+        // lib/features/harita/surus_modu.dart
+        MethodChannel(iletisim, "fullet/ekran").setMethodCallHandler { cagri, sonuc ->
+            ekraniAcikTut(cagri.arguments as Boolean)
+            sonuc.success(null)
+        }
+    }
+
+    /** Sürüş takibi açıkken telefon ekranı kendiliğinden kapatmasın. */
+    private fun ekraniAcikTut(acik: Boolean) {
+        val bayrak = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (acik) window.addFlags(bayrak) else window.clearFlags(bayrak)
     }
 
     /**

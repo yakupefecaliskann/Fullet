@@ -22,6 +22,11 @@ Fullet baştan yazıldı.
 - Bildirimler Firebase konularına aboneliktir (il × yakıt). Google girişi,
   istasyon fiyat alarmı, premium düğmesi, haber listesi, garaj ve akıllı skor
   kalktı. 1.0.x'in kurulu hatırlatıcıları ilk açılışta silinir.
+- Açılış ilk karede fiyatı gösterir; Firebase ve Supabase arkadan kurulur.
+- Harita: işaretçiler ekran yoğunluğuna göre çizilir, bağlantı kopunca
+  istasyonlar kalır, konum engeli nedenini söyler ve ilgili ayarı açar.
+- Google Play puan penceresi: en az beş ayrı gün kullanana, bir işini
+  bitirince, dört ayda en çok bir kez.
 - Analytics'in reklam kimliği izinleri kaldırıldı. Ayarlar'da kurulum kimliği
   var; veri silme talebi onunla eşlenir.
 
@@ -242,14 +247,12 @@ sonrası en az bir hafta gözlemlenmeli.
 
 ### 🔧 Teknik not — AAB hedef platformları
 
-Bu derlemede `--target-platform android-arm,android-arm64` kullanıldı;
-**android-x64 hariç tutuldu**. Sebep: bu makinede Windows'un Uygulama Denetimi
-ilkesi, x64 AOT derleyicisini (`gen_snapshot.EXE`) çalıştırmayı reddetti.
-Gerçek Android telefonlarda x86_64 pratikte hiç kullanılmadığı için (yalnızca
-bazı emülatör/Chromebook senaryoları) bu dışlama üründe bir kayıp yaratmıyor,
-ama gelecekteki her sürümde aynı bloklamayla karşılaşılacaksa
-`scripts/release_check.ps1`'in build satırına da bu bayrak eklenmeli — ya da
-Windows tarafındaki ilke kalıcı olarak çözülmeli.
+Bu sürüm `--target-platform android-arm,android-arm64` ile, x86_64 dışarıda
+bırakılarak derlendi. **Bu bayrak bir daha kullanılmaz:** eklentilerin x86_64
+kütüphaneleri pakette kaldığı için Play uygulamayı o cihazlara (Chromebook,
+bazı tabletler) yine dağıtır ve uygulama açılışta çöker. 1.0.6 ve 1.0.7 de
+böyleydi. Üç işlemci türü birlikte derlenir, `scripts/verify_aab_abis.ps1`
+denetler.
 
 ---
 

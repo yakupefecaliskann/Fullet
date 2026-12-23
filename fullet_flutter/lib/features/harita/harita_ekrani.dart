@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +10,7 @@ import '../../providers/user_preferences_provider.dart';
 import '../../services/analytics_service.dart';
 import '../../services/supabase_service.dart';
 import '../../theme/pano.dart';
+import '../../utils/app_log.dart';
 import '../../utils/brand_utils.dart';
 import '../../utils/distance_calculator.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
@@ -24,10 +27,17 @@ import 'istasyon_arama.dart';
 import 'istasyon_paneli.dart';
 import 'istasyon_paneli_yeri.dart';
 import 'surus_modu.dart';
+import 'surus_seridi.dart';
+import 'yol_tarifi.dart';
+
+/// İstasyonları istenen bölge.
+typedef _Bolge = ({LatLng merkez, double yaricapMetre, int enFazla});
 
 /// Harita sekmesi: istasyonlar, yakıt ve marka seçimi, arama, sürüş takibi.
 class HaritaEkrani extends StatefulWidget {
-  const HaritaEkrani({super.key});
+  const HaritaEkrani({super.key, this.saat = DateTime.now});
+
+  final DateTime Function() saat;
 
   @override
   State<HaritaEkrani> createState() => _HaritaEkraniState();
@@ -38,7 +48,13 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   List<Station> _stations = [];
   bool _isLoading = true;
   bool _isFetchingStations = false;
-  String? _stationLoadError;
+
+  /// Son istek düştü; [_stations] ondan öncekidir.
+  bool _istasyonHatasi = false;
+
+  /// Bundan eski fiyatlar, ekran yeniden görününce tazelenir.
+  static const _tazelik = Duration(minutes: 10);
+  DateTime? _sonCekim;
 
   Station? _visibleStation;
   final ValueNotifier<Set<Marker>> _markersNotifier = ValueNotifier({});
@@ -56,8 +72,11 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   int _markerBuildSerial = 0;
 
   int? _renderedZoomBucket;
-  LatLng? _lastFetchCenter;
-  double? _lastFetchRadiusMeters;
+
+  /// En son istenen bölge; henüz istenmediyse boş.
+  _Bolge? _bolge;
+  bool _gorunur = false;
+  late final AppLifecycleListener _yasam;
   late final HaritaKonumDenetleyicisi _konum;
   late final SurusModuDenetleyicisi _surusModu;
 
@@ -74,14 +93,23 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   void initState() {
     super.initState();
     _konum = HaritaKonumDenetleyicisi(ilMerkezi: _seciliIlMerkezi)
-      ..addListener(_denetleyiciDegisti);
+      ..addListener(_konumDegisti);
     _surusModu = SurusModuDenetleyicisi(
-      konumIzniniSagla: _konum.izniSagla,
+      konumIzniniSagla: _konum.kesinIzniSagla,
       konumDegisti: _surusKonumuGeldi,
-      bolgeyiCek: _fetchStationsForRegion,
+      bolgeyiCek: (merkez, {required maxDistMeters, required maxResults}) =>
+          _bolgeyiCek((
+        merkez: merkez,
+        yaricapMetre: maxDistMeters,
+        enFazla: maxResults,
+      )),
       haritaDenetleyicisi: () => _mapController,
       yakinlastirma: () => _currentZoom,
     )..addListener(_denetleyiciDegisti);
+    _yasam = AppLifecycleListener(
+      onResume: () => unawaited(_konum.engeliYenidenOku()),
+      onShow: _eskidiyseTazele,
+    );
     context.read<GeriTusu>().once = _geriTusu;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadBrandAvailability());
@@ -92,6 +120,12 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   /// Konum ve sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.
   void _denetleyiciDegisti() {
     if (mounted) setState(() {});
+  }
+
+  void _konumDegisti() {
+    // Konum bulundu: eski "sürüş için konum gerekli" uyarısı kalmasın.
+    if (_konum.durum.biliniyor && !_surusModu.acik) _surusModu.hatayiSil();
+    _denetleyiciDegisti();
   }
 
   void _surusKonumuGeldi(LatLng location) {
@@ -115,7 +149,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   /// Kamera sonra kesin konuma kayarsa oranın istasyonlarını onCameraIdle
   /// getirir.
   Future<void> _ilkIstasyonlariGetir() async {
-    await _fetchStationsForRegion(_konum.kameraMerkezi);
+    await _bolgeyiCek(_baslangicBolgesi(_konum.kameraMerkezi));
     if (!mounted) return;
     // Arama açılınca beklenmesin; hata olursa arama yeniden ister.
     SupabaseService.fetchAllActiveStations().ignore();
@@ -130,34 +164,64 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     setState(() => _availableBrandKeys = keys);
   }
 
-  Future<void> _fetchStationsForRegion(
-    LatLng center, {
-    double maxDistMeters = 20000,
-    int? maxResults,
-    Set<String>? brandKeys,
-  }) async {
-    final requestId = ++_stationFetchSerial;
-    final selectedBrandKeys = brandKeys ?? _selectedBrands;
+  _Bolge _baslangicBolgesi(LatLng merkez) => (
+        merkez: merkez,
+        yaricapMetre: 20000,
+        enFazla: cekilecekEnFazlaIstasyon(_currentZoom),
+      );
+
+  /// Bölgenin istasyonlarını seçili markalarla çeker. Okunamazsa eldekiler
+  /// kalır, ekran yenilenemediğini söyler.
+  Future<void> _bolgeyiCek(_Bolge bolge) async {
+    final istek = ++_stationFetchSerial;
+    // Bekleyen kaydırma isteği bundan eskidir.
+    _fetchDebouncer?.cancel();
+    _bolge = bolge;
     if (mounted && !_isLoading) {
       setState(() => _isFetchingStations = true);
     }
-    final data = await SupabaseService.fetchStations(
-      latitude: center.latitude,
-      longitude: center.longitude,
-      maxDistMeters: maxDistMeters,
-      maxResults: maxResults ?? cekilecekEnFazlaIstasyon(_currentZoom),
-      brandKeys: selectedBrandKeys,
-    );
-    if (!mounted || requestId != _stationFetchSerial) return;
+    List<Station>? gelen;
+    try {
+      gelen = await SupabaseService.fetchStations(
+        latitude: bolge.merkez.latitude,
+        longitude: bolge.merkez.longitude,
+        maxDistMeters: bolge.yaricapMetre,
+        maxResults: bolge.enFazla,
+        brandKeys: _selectedBrands,
+      );
+    } on Object catch (hata) {
+      appLog('İstasyonlar alınamadı: $hata');
+    }
+    if (!mounted || istek != _stationFetchSerial) return;
     setState(() {
-      _stations = data;
-      _lastFetchCenter = center;
-      _lastFetchRadiusMeters = maxDistMeters;
-      _stationLoadError = SupabaseService.lastStationFetchError;
+      if (gelen != null) {
+        _stations = gelen;
+        _sonCekim = widget.saat();
+        // Açık panel de yeni fiyatı göstersin.
+        _visibleStation = gelen
+                .where((istasyon) => istasyon.id == _visibleStation?.id)
+                .firstOrNull ??
+            _visibleStation;
+      }
+      _istasyonHatasi = gelen == null;
       _isLoading = false;
       _isFetchingStations = false;
     });
     _isaretcileriYenile();
+  }
+
+  /// Aynı bölgeyi yeniden çeker: markalar değişti, istek düştü ya da fiyatlar
+  /// eskidi.
+  void _yenidenCek() =>
+      unawaited(_bolgeyiCek(_bolge ?? _baslangicBolgesi(_konum.yer)));
+
+  /// Uygulama öne gelince ve haritaya dönülünce.
+  void _eskidiyseTazele() {
+    final son = _sonCekim;
+    if (!_gorunur || son == null) return;
+    if (_istasyonHatasi || widget.saat().difference(son) >= _tazelik) {
+      _yenidenCek();
+    }
   }
 
   void _isaretcileriYenile() {
@@ -192,6 +256,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       selectedBrands: _selectedBrands,
     );
     final markerFutures = <Future<Marker>>[];
+    final yogunluk = MediaQuery.devicePixelRatioOf(context);
 
     if (zoom < 11.0 && displayStations.length > 25) {
       final clusters = istasyonKumeleri(
@@ -204,6 +269,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
         // zoom < 11: tüm cluster'lar (tek istasyonlu dahil) cluster marker olarak göster
         markerFutures.add(kumeIsaretcisi(
           cluster: cluster,
+          yogunluk: yogunluk,
           onTap: () {
             _mapController?.animateCamera(
               CameraUpdate.newCameraPosition(
@@ -231,6 +297,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
           station: station,
           selectedFuel: selectedFuel,
           compact: useCompactMarkers,
+          yogunluk: yogunluk,
           selectedStationId: _visibleStation?.id,
           onTap: () {
             _selectStation(station);
@@ -247,6 +314,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   @override
   void dispose() {
+    _yasam.dispose();
     _fetchDebouncer?.cancel();
     _markerDebouncer?.cancel();
     _surusModu.dispose();
@@ -260,6 +328,10 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final gorunur = Visibility.of(context);
+    final dondu = gorunur && !_gorunur;
+    _gorunur = gorunur;
+    if (dondu) _eskidiyseTazele();
     if (_isLoading) return;
     if (_imza(context.read<UserPreferencesProvider>()) != _cizilenImza) {
       _isaretcileriYenile();
@@ -272,12 +344,6 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     _isaretcileriYenile();
   }
 
-  String? get _statusMessage => haritaDurumMesaji(
-        stationLoadError: _stationLoadError,
-        drivingError: _surusModu.hata,
-        locationState: _konum.durum,
-      );
-
   /// Sürüş hedefi fiyatlı istasyonlardan seçilir: fiyatı bilinmeyen konum
   /// istasyonu "en yakın" diye gösterilmez.
   Widget _buildDrivingBanner(UserPreferencesProvider prefs) {
@@ -287,6 +353,8 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       targetStation: station,
       distanceKm: getDistanceKm(_konum.yer.latitude, _konum.yer.longitude,
           station?.latitude, station?.longitude),
+      yaklasik: _konum.yaklasik,
+      istasyonHatasi: _istasyonHatasi,
       selectedFuel: prefs.selectedFuel,
       isFetchingStations: _isFetchingStations,
       onStationTap: (station) => _selectStation(station, animate: true),
@@ -295,57 +363,66 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     );
   }
 
-  Widget _buildStatusBanner() {
-    final message = _statusMessage;
-    if (message == null) return const SizedBox.shrink();
+  /// Ekranda hiç istasyon yokken veri hatasını ortadaki kart söyler.
+  Widget? _durumSeridi({required bool bosHarita}) {
+    final durum = haritaDurumu(
+      istasyonHatasi: _istasyonHatasi && !bosHarita,
+      surusHatasi: _surusModu.hata,
+      konum: _konum.durum,
+    );
+    if (durum == null) return null;
     return HaritaDurumSeridi(
-      message: message,
-      isError: _stationLoadError != null || _surusModu.hata != null,
-      onRetry:
-          _stationLoadError != null ? _retryStationFetch : _surusModu.baslat,
+      metin: durum.metin,
+      eylem: durum.eylem,
+      basildi: switch (durum.eylem) {
+        SeritEylemi.istasyonlariYenile => _yenidenCek,
+        SeritEylemi.surusuBaslat ||
+        SeritEylemi.surusIzniIste =>
+          _surusModu.baslat,
+        SeritEylemi.konumuBul || SeritEylemi.konumIzniIste => _konumumaGit,
+        // Dönüşte _yasam izni yeniden okur.
+        SeritEylemi.uygulamaAyarlari => Geolocator.openAppSettings,
+        SeritEylemi.konumAyarlari => Geolocator.openLocationSettings,
+      },
     );
   }
 
-  Widget _buildEmptyState(UserPreferencesProvider prefs) {
-    return Positioned(
-      top: MediaQuery.of(context).size.height * 0.34,
-      left: 26,
-      right: 26,
-      child: BosHaritaKarti(
-        hasError: _stationLoadError != null,
-        selectedBrands: _selectedBrands,
-        availableBrandKeys: _availableBrandKeys,
-        selectedFuel: prefs.selectedFuel,
-        onRetry: _retryStationFetch,
-        onClearFilters: _clearBrandFilters,
-      ),
-    );
+  void _konumumaGit() {
+    _surusModu.hatayiSil();
+    unawaited(_konum.konumumaGit());
   }
 
-  void _retryStationFetch() {
-    _fetchStationsForRegion(
-      _lastFetchCenter ?? _konum.yer,
-      maxDistMeters: _lastFetchRadiusMeters ?? 20000,
-      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
-      brandKeys: _selectedBrands,
-    );
+  /// Kart üst panelin altında kalan yere ortalanır, sığmazsa kayar.
+  Widget _bosHaritaKarti(UserPreferencesProvider prefs) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+              horizontal: 26, vertical: PanoOlcu.bosluk),
+          child: BosHaritaKarti(
+            istasyonHatasi: _istasyonHatasi,
+            istasyonVar: _stations.any((istasyon) =>
+                _selectedBrands.isEmpty ||
+                _selectedBrands.contains(canonicalBrandKey(istasyon.brand))),
+            selectedBrands: _selectedBrands,
+            availableBrandKeys: _availableBrandKeys,
+            selectedFuel: prefs.selectedFuel,
+            yenidenDene: _yenidenCek,
+            filtreyiTemizle: _clearBrandFilters,
+          ),
+        ),
+      );
+
+  void _markalariSec(Set<String> markalar) {
+    setState(() {
+      _selectedBrands = markalar;
+      _visibleStation = null;
+    });
+    unawaited(
+        AnalyticsService.logBrandFilterChanged(brandLabelsForKeys(markalar)));
+    _yenidenCek();
   }
 
   void _clearBrandFilters() {
-    if (_selectedBrands.isEmpty) return;
-    final center = _lastFetchCenter ?? _konum.yer;
-    final radius = _lastFetchRadiusMeters ?? 20000;
-    setState(() {
-      _selectedBrands = {};
-      _visibleStation = null;
-    });
-    unawaited(AnalyticsService.logBrandFilterChanged(const []));
-    unawaited(_fetchStationsForRegion(
-      center,
-      maxDistMeters: radius,
-      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
-      brandKeys: const {},
-    ));
+    if (_selectedBrands.isNotEmpty) _markalariSec({});
   }
 
   void _toggleBrandFilter(String brandKey) {
@@ -364,8 +441,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${brandLabelForKey(brandKey)} fiyatları şu anda alınamıyor. '
-              'Kaynak yeniden yayına girdiğinde bu marka kendiliğinden döner.',
+              '${brandLabelForKey(brandKey)} fiyatlarını şu an alamıyoruz.',
             ),
           ),
         );
@@ -373,21 +449,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       }
       next.add(brandKey);
     }
-    final center = _lastFetchCenter ?? _konum.yer;
-    final radius = _lastFetchRadiusMeters ?? 20000;
-    setState(() {
-      _selectedBrands = next;
-      _visibleStation = null;
-    });
-    unawaited(AnalyticsService.logBrandFilterChanged(
-      brandLabelsForKeys(next),
-    ));
-    unawaited(_fetchStationsForRegion(
-      center,
-      maxDistMeters: radius,
-      maxResults: cekilecekEnFazlaIstasyon(_currentZoom),
-      brandKeys: next,
-    ));
+    _markalariSec(next);
   }
 
   void _yolTarifi(Station station) {
@@ -420,13 +482,19 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       IstasyonAramaSayfasi(
         istasyonlariGetir: SupabaseService.fetchAllActiveStations,
         location: _konum.durum.biliniyor ? _konum.yer : null,
+        yaklasik: _konum.yaklasik,
         selectedFuel: prefs.selectedFuel,
-        selectedBrands: _selectedBrands,
         favoriteStationIds: prefs.favoriteStationIds,
         recentStationIds: prefs.recentStationIds,
         onSearchSubmitted: () =>
             unawaited(AnalyticsService.logSearchPerformed()),
         onStationSelected: (station) {
+          // Arama bütün markalara bakar; seçilen, süzgeç yüzünden haritada
+          // görünmez kalmasın.
+          if (_selectedBrands.isNotEmpty &&
+              !_selectedBrands.contains(canonicalBrandKey(station.brand))) {
+            _clearBrandFilters();
+          }
           _selectStation(station, animate: true);
         },
       ),
@@ -466,6 +534,12 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   @override
   Widget build(BuildContext context) {
     final prefs = context.watch<UserPreferencesProvider>();
+    final bosHarita = !_isLoading &&
+        haritaIstasyonlari(
+          _stations,
+          fuelType: prefs.selectedFuel,
+          selectedBrands: _selectedBrands,
+        ).isEmpty;
     // Alta sabitlenen kontroller altlarındaki çubuğun arkasında kalmasın diye
     // bu değer kadar yukarı kayar. AnaKabuk'un içinde değer 0: Scaffold,
     // `bottomNavigationBar` varken gövdeyi çubuğun üstünde bitirir ve gövdenin
@@ -524,8 +598,12 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                   onCameraIdle: () async {
                     if (_mapController == null) return;
                     _scheduleMarkerRefresh(force: true);
+                    // Sürüş takibi kendi geniş bölgesini çeker; görünen dar
+                    // alan onun yerine geçerse yoldaki istasyon kaybolur.
+                    if (_surusModu.acik) return;
 
                     final bounds = await _mapController!.getVisibleRegion();
+                    if (!mounted || _surusModu.acik) return;
                     final center = LatLng(
                         (bounds.northeast.latitude +
                                 bounds.southwest.latitude) /
@@ -543,24 +621,24 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                     final maxDistMeters =
                         (radiusKm * 1400).clamp(3000, 100000).toDouble();
                     final maxResults = cekilecekEnFazlaIstasyon(_currentZoom);
-                    if (!bolgeYenidenCekilmeli(
-                      center,
-                      maxDistMeters,
-                      lastFetchCenter: _lastFetchCenter,
-                      lastFetchRadiusMeters: _lastFetchRadiusMeters,
-                    )) {
+                    if (!_istasyonHatasi &&
+                        !bolgeYenidenCekilmeli(
+                          center,
+                          maxDistMeters,
+                          lastFetchCenter: _bolge?.merkez,
+                          lastFetchRadiusMeters: _bolge?.yaricapMetre,
+                        )) {
                       return;
                     }
 
                     _fetchDebouncer?.cancel();
                     _fetchDebouncer =
                         Timer(const Duration(milliseconds: 450), () {
-                      _fetchStationsForRegion(
-                        center,
-                        maxDistMeters: maxDistMeters,
-                        maxResults: maxResults,
-                        brandKeys: _selectedBrands,
-                      );
+                      unawaited(_bolgeyiCek((
+                        merkez: center,
+                        yaricapMetre: maxDistMeters,
+                        enFazla: maxResults,
+                      )));
                     });
                   },
                 ),
@@ -572,6 +650,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
             top: MediaQuery.of(context).padding.top + 10,
             left: 0,
             right: 0,
+            bottom: bosHarita ? 0 : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -595,9 +674,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                   onClear: _clearBrandFilters,
                   onToggle: _toggleBrandFilter,
                 ),
-                if (_statusMessage != null) ...[
+                if (_durumSeridi(bosHarita: bosHarita) case final serit?) ...[
                   const SizedBox(height: 8),
-                  _buildStatusBanner(),
+                  serit,
                 ],
                 if (_surusModu.acik) ...[
                   const SizedBox(height: 8),
@@ -607,6 +686,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                   const SizedBox(height: 6),
                   const IstasyonYuklemeCizgisi(),
                 ],
+                if (bosHarita) Expanded(child: _bosHaritaKarti(prefs)),
               ],
             ),
           ),
@@ -620,14 +700,16 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                 HaritaDugmesi(
                   ikon: Icons.my_location,
                   ipucu: 'Konumuma git',
-                  basildi: _konum.konumumaGit,
+                  basildi: _konumumaGit,
                 ),
                 const SizedBox(height: PanoOlcu.bosluk),
                 HaritaDugmesi(
                   ikon: Icons.navigation_outlined,
-                  ipucu: _surusModu.acik
-                      ? 'Sürüş takibini kapat'
-                      : 'Sürüş takibini aç',
+                  ipucu: _surusModu.basliyor
+                      ? 'Sürüş takibi açılıyor'
+                      : _surusModu.acik
+                          ? 'Sürüş takibini kapat'
+                          : 'Sürüş takibini aç',
                   basildi: _surusModu.acKapat,
                   acik: _surusModu.acik,
                   bekliyor: _surusModu.basliyor,
@@ -636,15 +718,11 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
             ),
           ),
 
-          if (haritaIstasyonlari(
-                _stations,
-                fuelType: prefs.selectedFuel,
-                selectedBrands: _selectedBrands,
-              ).isEmpty &&
-              !_isLoading)
-            _buildEmptyState(prefs),
-
-          if (_isLoading) const Center(child: CircularProgressIndicator()),
+          if (_isLoading)
+            const Center(
+              child: CircularProgressIndicator(
+                  semanticsLabel: 'İstasyonlar yükleniyor'),
+            ),
 
           if (_visibleStation case final station?)
             IstasyonPaneliYeri(
@@ -655,6 +733,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
                     ? getDistanceKm(_konum.yer.latitude, _konum.yer.longitude,
                         station.latitude, station.longitude)
                     : null,
+                yaklasik: _konum.yaklasik,
                 favori: prefs.isFavoriteStation(station.id),
                 favoriDegisti: () => _favoriDegistir(station),
                 yolTarifi: () => _yolTarifi(station),

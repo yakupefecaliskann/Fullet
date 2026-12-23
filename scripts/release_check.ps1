@@ -9,6 +9,11 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $FlutterDir = Join-Path $Root "fullet_flutter"
 $ScraperDir = Join-Path $Root "scraper"
+# PATH'teki Python'da botlarin paketleri olmayabilir.
+$Python = Join-Path $ScraperDir ".venv\Scripts\python.exe"
+if (-not (Test-Path $Python)) {
+    throw "scraper\.venv yok. Kurulum: python -m venv scraper\.venv; scraper\.venv\Scripts\pip install -r scraper\requirements.txt"
+}
 $PubspecPath = Join-Path $FlutterDir "pubspec.yaml"
 
 $PubspecVersionLine = Select-String -Path $PubspecPath -Pattern '^\s*version:\s*([0-9A-Za-z\.\-\+]+)\s*$' | Select-Object -First 1
@@ -43,19 +48,19 @@ Push-Location $Root
 try {
     Invoke-Step "Backend health check" {
         Push-Location $ScraperDir
-        try { python backend_health_check.py } finally { Pop-Location }
+        try { & $Python backend_health_check.py } finally { Pop-Location }
     }
 
     Invoke-Step "Backend operations report" {
         Push-Location $ScraperDir
-        try { python ops_report.py } finally { Pop-Location }
+        try { & $Python ops_report.py } finally { Pop-Location }
     }
 
     Invoke-Step "Backend unit tests" {
         Push-Location $ScraperDir
         # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
         # CI ile ayni sekilde butun test modulleri kosulur.
-        try { python -m unittest discover -p "test_*.py" } finally { Pop-Location }
+        try { & $Python -m unittest discover -p "test_*.py" } finally { Pop-Location }
     }
 
     if ($RunBotsDryRun) {
@@ -64,7 +69,7 @@ try {
             try {
                 $env:FULLET_DRY_RUN = "1"
                 $env:FULLET_ALLOW_DB_WRITE = "0"
-                python run_all_bots.py
+                & $Python run_all_bots.py
             } finally {
                 Remove-Item Env:\FULLET_DRY_RUN -ErrorAction SilentlyContinue
                 Remove-Item Env:\FULLET_ALLOW_DB_WRITE -ErrorAction SilentlyContinue
@@ -114,6 +119,10 @@ try {
 
         Invoke-Step "AAB islemci turleri" {
             & (Join-Path $PSScriptRoot "verify_aab_abis.ps1")
+        }
+
+        Invoke-Step "AAB ayar dosyasi" {
+            & (Join-Path $PSScriptRoot "verify_aab_env.ps1")
         }
     }
 

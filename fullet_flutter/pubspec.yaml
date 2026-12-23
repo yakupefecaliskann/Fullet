@@ -28,6 +28,7 @@ dependencies:
   firebase_messaging: ^14.7.19
   flutter_local_notifications: ^17.2.2
   package_info_plus: ^8.0.0
+  in_app_review: ^2.0.12
   # package_info_plus, win32'yi ">=4.0.0 <6.0.0" olarak serbest bırakıyor ve
   # çözümleyici 5.2.0'ı seçiyor. O sürüm `UnmodifiableUint8ListView` kullanıyor;
   # bu tip Dart 3.4'te KALDIRILDI, dolayısıyla `flutter test` derlemesi

@@ -14,6 +14,7 @@ class IstasyonAramaSonucu extends StatelessWidget {
     required this.station,
     required this.selectedFuel,
     required this.distanceKm,
+    this.yaklasik = false,
     required this.isFavorite,
     required this.isRecent,
     required this.onTap,
@@ -22,6 +23,9 @@ class IstasyonAramaSonucu extends StatelessWidget {
   final Station station;
   final String selectedFuel;
   final double? distanceKm;
+
+  /// Yalnızca yaklaşık konum izni var.
+  final bool yaklasik;
   final bool isFavorite;
   final bool isRecent;
   final VoidCallback onTap;
@@ -52,7 +56,7 @@ class IstasyonAramaSonucu extends StatelessWidget {
         children: [
           Text([
             if (yer.isNotEmpty) yer,
-            if (distanceKm case final km?) uzaklikMetni(km),
+            if (distanceKm case final km?) uzaklikMetni(km, yaklasik: yaklasik),
           ].join(' · ')),
           // Çoğu kayıtta işletmenin ticaret unvanı: aranabilir ama uzun.
           if (station.ownName case final ad?)
@@ -61,9 +65,26 @@ class IstasyonAramaSonucu extends StatelessWidget {
       ),
       trailing: fiyat == null
           ? Text('Fiyat yok', style: Theme.of(context).textTheme.bodySmall)
-          : Text(tlMetni(fiyat.price),
-              style: PanoYazi.rakam(18,
-                  renk: fiyat.isStale ? pano.soluk : pano.murekkep)),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (fiyat.isStale)
+                  ExcludeSemantics(
+                    child: Icon(Icons.warning_amber_rounded,
+                        size: 18, color: pano.soluk),
+                  ),
+                const SizedBox(width: 4),
+                Text(
+                  tlMetni(fiyat.price),
+                  semanticsLabel: [
+                    '${yakitAdi(selectedFuel)} ${tlMetni(fiyat.price)} TL',
+                    if (fiyat.isStale) 'değişmiş olabilir',
+                  ].join(', '),
+                  style: PanoYazi.rakam(18,
+                      renk: fiyat.isStale ? pano.soluk : pano.murekkep),
+                ),
+              ],
+            ),
     );
   }
 }

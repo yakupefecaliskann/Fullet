@@ -25,8 +25,10 @@ class IstasyonAramaSayfasi extends StatefulWidget {
 
   /// Kullanıcının konumu; bilinmiyorsa `null`, uzaklık gösterilmez.
   final LatLng? location;
+
+  /// Yalnızca yaklaşık konum izni var.
+  final bool yaklasik;
   final String selectedFuel;
-  final Set<String> selectedBrands;
   final Set<String> favoriteStationIds;
   final List<String> recentStationIds;
   final VoidCallback onSearchSubmitted;
@@ -36,8 +38,8 @@ class IstasyonAramaSayfasi extends StatefulWidget {
     super.key,
     required this.istasyonlariGetir,
     required this.location,
+    this.yaklasik = false,
     required this.selectedFuel,
-    required this.selectedBrands,
     required this.favoriteStationIds,
     required this.recentStationIds,
     required this.onSearchSubmitted,
@@ -53,6 +55,10 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
   String _query = '';
   Timer? _debounce;
   late Future<List<Station>> _istasyonlar = widget.istasyonlariGetir();
+
+  /// Klavye açılırken sayfa her karede yeniden kurulur; binlerce istasyon
+  /// yalnızca aranan ya da liste değişince süzülür.
+  (String, List<Station>, List<StationSearchResult>)? _suzulen;
 
   @override
   void dispose() {
@@ -83,14 +89,17 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      onChanged: _onSearch,
-                      decoration: const InputDecoration(
-                        hintText: 'İstasyon, marka, il ya da ilçe',
-                        prefixIcon: Icon(Icons.search),
+                    child: Semantics(
+                      label: 'İstasyon ara',
+                      child: TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _onSearch,
+                        decoration: const InputDecoration(
+                          hintText: 'İstasyon, marka, il ya da ilçe',
+                          prefixIcon: Icon(Icons.search),
+                        ),
                       ),
                     ),
                   ),
@@ -107,7 +116,10 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
                   future: _istasyonlar,
                   builder: (context, snapshot) => switch (snapshot) {
                     AsyncSnapshot(connectionState: != ConnectionState.done) =>
-                      const Center(child: CircularProgressIndicator()),
+                      const Center(
+                        child: CircularProgressIndicator(
+                            semanticsLabel: 'İstasyonlar yükleniyor'),
+                      ),
                     AsyncSnapshot(:final data?) => _sonuclar(data),
                     _ => _Mesaj(
                         'İstasyonlar yüklenemedi. İnternetini kontrol et.',
@@ -125,16 +137,25 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
     );
   }
 
-  Widget _sonuclar(List<Station> stations) {
-    final results = rankStationSearchResults(
+  List<StationSearchResult> _suz(List<Station> stations) {
+    if (_suzulen case (final aranan, final liste, final sonuclar)
+        when aranan == _query && identical(liste, stations)) {
+      return sonuclar;
+    }
+    final sonuclar = rankStationSearchResults(
       stations: stations,
       query: _query,
-      selectedBrands: widget.selectedBrands,
       favoriteStationIds: widget.favoriteStationIds,
       recentStationIds: widget.recentStationIds,
       latitude: widget.location?.latitude,
       longitude: widget.location?.longitude,
     );
+    _suzulen = (_query, stations, sonuclar);
+    return sonuclar;
+  }
+
+  Widget _sonuclar(List<Station> stations) {
+    final results = _suz(stations);
     if (results.isEmpty) {
       return _Mesaj(_query.trim().isEmpty
           ? 'Aramak için yazmaya başla.'
@@ -149,6 +170,7 @@ class _IstasyonAramaSayfasiState extends State<IstasyonAramaSayfasi> {
           station: sonuc.station,
           selectedFuel: widget.selectedFuel,
           distanceKm: sonuc.distanceKm,
+          yaklasik: widget.yaklasik,
           isFavorite: sonuc.isFavorite,
           isRecent: sonuc.isRecent,
           onTap: () {
@@ -173,9 +195,12 @@ class _Mesaj extends StatelessWidget {
         child: SingleChildScrollView(
             child: Column(
           children: [
-            Text(metin,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyLarge),
+            Semantics(
+              liveRegion: true,
+              child: Text(metin,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge),
+            ),
             if (yenidenDene != null)
               TextButton(
                   onPressed: yenidenDene, child: const Text('Yeniden dene')),

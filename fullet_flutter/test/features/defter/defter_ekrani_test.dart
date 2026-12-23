@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/data/defter/dolum.dart';
 import 'package:fullet_flutter/data/defter/dolum_csv.dart';
 import 'package:fullet_flutter/data/defter/dolum_deposu.dart';
+import 'package:fullet_flutter/features/puan/puan_istegi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
 import '../../data/defter/ornek_dolum.dart';
@@ -16,6 +17,16 @@ final _dolumlar = [
       litre: 38, tutar: 2310, km: 84400, marka: 'Opet'),
   ornekDolum('c', '2026-11-18', litre: 42, tutar: 2520, km: 83800),
 ];
+
+class _SahtePuan implements PuanIstegi {
+  var istek = 0;
+
+  @override
+  Future<void> uygunsaIste() async => istek++;
+
+  @override
+  Future<void> kullanildi() async {}
+}
 
 Future<void> _menu(WidgetTester tester, String secenek) async {
   await tester.tap(find.byTooltip('Yedekleme'));
@@ -63,6 +74,31 @@ void main() {
     await defteriKur(tester, dolumlar: [_dolumlar.last]);
     expect(iceren('0,00 TL'), findsWidgets);
     expect(find.text('Ortalama litre fiyatı'), findsNothing);
+  });
+
+  testWidgets('puan yalnızca yeni dolum kaydedilince istenir', (tester) async {
+    final puan = _SahtePuan();
+    final defter = await defteriKur(tester, dolumlar: _dolumlar, puan: puan);
+    await tester.tap(find.text('Dolum ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Kapat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Motorin · Opet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Dolumu sil'));
+    await tester.pumpAndSettle();
+    expect(puan.istek, 0);
+
+    await tester.tap(find.text('Dolum ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('Litre')), '20');
+    await tester.enterText(find.byKey(const ValueKey('Tutar')), '1200');
+    await tester.ensureVisible(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(defter.dolumlar, hasLength(_dolumlar.length));
+    expect(puan.istek, 1);
   });
 
   testWidgets('silinen dolum geri alınır', (tester) async {

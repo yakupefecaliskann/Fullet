@@ -1,15 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../models/station.dart';
-import '../../services/analytics_service.dart';
-import '../../theme/pano.dart';
+import '../../utils/app_log.dart';
 import '../../utils/distance_calculator.dart';
-import '../../utils/turkce_bicim.dart';
 import 'harita_konumu.dart';
 
 /// Sürüş takibi: açıkken canlı konumu dinler, haritayı kullanıcının üstünde
@@ -31,16 +28,19 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
     Future<Position> Function()? anlikKonum,
     Stream<Position> Function(LocationSettings ayar)? konumAkisi,
     DateTime Function()? saat,
+    Future<void> Function(bool acik)? ekraniAcikTut,
   })  : _anlikKonum = anlikKonum ?? _cihazinAnlikKonumu,
         _konumAkisi = konumAkisi ?? _cihazinKonumAkisi,
-        _saat = saat ?? DateTime.now;
+        _saat = saat ?? DateTime.now,
+        _ekraniAcikTut = ekraniAcikTut ?? _telefonunEkraniniAcikTut;
 
   static const double _cekimYaricapiMetre = 30000;
   static const int _cekimEnFazlaIstasyon = 300;
   static const double _yenilemeMesafesiMetre = 1200;
   static const Duration _yenilemeAraligi = Duration(seconds: 45);
 
-  /// Konum servisini ve iznini denetler, gerekirse izin ister.
+  /// Konum servisini ve iznini denetler, gerekirse izin ister. `false` ise
+  /// nedenini ekranın konum durumu söyler.
   final Future<bool> Function() konumIzniniSagla;
 
   /// Geçerli her yeni konumda çağrılır: ekran konumu ve hesapları günceller.
@@ -61,12 +61,29 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   final Future<Position> Function() _anlikKonum;
   final Stream<Position> Function(LocationSettings ayar) _konumAkisi;
   final DateTime Function() _saat;
+  final Future<void> Function(bool acik) _ekraniAcikTut;
 
+  static const _konumSuresi = Duration(seconds: 6);
+
+  /// Süre eklentiye de verilir: yoksa vazgeçilen istek GPS'i açık tutar.
   static Future<Position> _cihazinAnlikKonumu() =>
-      Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high, timeLimit: _konumSuresi);
 
   static Stream<Position> _cihazinKonumAkisi(LocationSettings ayar) =>
       Geolocator.getPositionStream(locationSettings: ayar);
+
+  @visibleForTesting
+  static const ekranKanali = MethodChannel('fullet/ekran');
+
+  /// MainActivity.kt: takip açıkken telefon ekranı kapatmasın.
+  static Future<void> _telefonunEkraniniAcikTut(bool acik) async {
+    try {
+      await ekranKanali.invokeMethod<void>('acikTut', acik);
+    } on Exception catch (hata) {
+      appLog('Ekran ayarı değişmedi: $hata');
+    }
+  }
 
   StreamSubscription<Position>? _konumAboneligi;
   bool _acik = false;
@@ -84,6 +101,14 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   /// Kullanıcıya gösterilecek sürüş hatası; yoksa `null`.
   String? get hata => _hata;
+
+  /// Kullanıcı konumunu başka yoldan istedi ya da konum bulundu: eski hata
+  /// onu örtmesin.
+  void hatayiSil() {
+    if (_hata == null) return;
+    _hata = null;
+    notifyListeners();
+  }
 
   Future<void> acKapat() async {
     if (_acik) {
@@ -103,18 +128,18 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
     if (_kapandi) return;
     if (!izinVar) {
       _basliyor = false;
-      _hata = 'Konum izni olmadan sürüş takibi açılamaz.';
+      _hata = 'Sürüş takibi için konumun gerekli.';
       notifyListeners();
       return;
     }
 
     try {
-      final gelen = await _anlikKonum().timeout(const Duration(seconds: 6));
+      final gelen = await _anlikKonum().timeout(_konumSuresi);
       final konum = turkiyeKonumu(gelen);
       if (_kapandi) return;
       if (konum == null) {
         _basliyor = false;
-        _hata = 'Geçerli Türkiye konumu alınamadı.';
+        _hata = 'Türkiye içinde bir konum bulunamadı.';
         notifyListeners();
         return;
       }
@@ -132,10 +157,12 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
       ));
       _kamerayiTasi(konum);
       _konumuDinle();
-    } catch (e) {
+      unawaited(_ekraniAcikTut(true));
+    } on Object catch (hata) {
+      appLog('Sürüş takibi başlatılamadı: $hata');
       if (_kapandi) return;
       _basliyor = false;
-      _hata = 'Canlı konum başlatılamadı.';
+      _hata = 'Konumun alınamadı.';
       notifyListeners();
     }
   }
@@ -148,9 +175,10 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
     );
     _konumAboneligi = _konumAkisi(ayar).listen(
       _konumGeldi,
-      onError: (_) {
+      onError: (Object hata) {
+        appLog('Sürüş konumu kesildi: $hata');
         if (_kapandi) return;
-        _hata = 'Canlı konum geçici olarak alınamıyor.';
+        _hata = 'Konumun şu an alınamıyor.';
         notifyListeners();
       },
     );
@@ -203,11 +231,15 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
     ));
   }
 
-  void durdur() {
+  void _dinlemeyiBirak() {
     _konumAboneligi?.cancel();
     _konumAboneligi = null;
-    if (_kapandi) return;
+    if (_acik) unawaited(_ekraniAcikTut(false));
     _acik = false;
+  }
+
+  void durdur() {
+    _dinlemeyiBirak();
     _basliyor = false;
     _hata = null;
     _sonCekimKonumu = null;
@@ -218,122 +250,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   @override
   void dispose() {
     _kapandi = true;
-    _konumAboneligi?.cancel();
-    _konumAboneligi = null;
+    _dinlemeyiBirak();
     super.dispose();
-  }
-}
-
-/// İstasyona yol tarifini Google Haritalar uygulamasında, uygulama yoksa
-/// tarayıcıda açar. Açarken hata olursa [acilamadi] çağrılır.
-Future<void> yolTarifiniAc(
-  Station station, {
-  required VoidCallback acilamadi,
-}) async {
-  unawaited(AnalyticsService.logDirectionsRequested(
-    stationId: station.id,
-    brand: station.brand,
-  ));
-  final latitude = station.latitude;
-  final longitude = station.longitude;
-  if (latitude == null || longitude == null) return;
-
-  final uri = Uri.parse('google.navigation:q=$latitude,$longitude&mode=d');
-  try {
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-      return;
-    }
-    final webUri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude',
-    );
-    await launchUrl(webUri, mode: LaunchMode.externalApplication);
-  } catch (e) {
-    acilamadi();
-  }
-}
-
-/// Sürüş takibi açıkken haritanın üstündeki şerit: en yakın istasyon,
-/// uzaklığı ve seçili yakıtın fiyatı; "Git" yol tarifini açar, çarpı takibi
-/// kapatır.
-class SurusSeridi extends StatelessWidget {
-  final Station? targetStation;
-  final double? distanceKm;
-  final String selectedFuel;
-  final bool isFetchingStations;
-  final ValueChanged<Station> onStationTap;
-  final ValueChanged<Station> onDirections;
-  final VoidCallback onClose;
-
-  const SurusSeridi({
-    super.key,
-    required this.targetStation,
-    required this.distanceKm,
-    required this.selectedFuel,
-    required this.isFetchingStations,
-    required this.onStationTap,
-    required this.onDirections,
-    required this.onClose,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pano = context.pano;
-    final yazilar = Theme.of(context).textTheme;
-    final station = targetStation;
-    final fiyat = station?.displayPriceFor(selectedFuel);
-    final satir = station == null
-        ? (isFetchingStations
-            ? 'Yakındaki istasyonlar aranıyor'
-            : 'Yakında ${yakitAdi(selectedFuel)} fiyatı bilinen istasyon yok')
-        : [
-            'En yakın: ${station.brand}',
-            if (distanceKm case final km?) uzaklikMetni(km),
-            if (fiyat != null) '${tlMetni(fiyat.price)} TL',
-          ].join(' · ');
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
-      color: pano.kehribar,
-      clipBehavior: Clip.antiAlias,
-      child: IconTheme.merge(
-        data: IconThemeData(color: pano.kehribarUstu),
-        child: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: station == null ? null : () => onStationTap(station),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 0, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Sürüş takibi açık',
-                          style: yazilar.bodySmall
-                              ?.copyWith(color: pano.kehribarUstu)),
-                      Text(satir,
-                          style: yazilar.titleMedium
-                              ?.copyWith(color: pano.kehribarUstu)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (station != null)
-              IconButton(
-                tooltip: 'Yol tarifi',
-                color: pano.kehribarUstu,
-                icon: const Icon(Icons.directions_outlined),
-                onPressed: () => onDirections(station),
-              ),
-            IconButton(
-              tooltip: 'Sürüş takibini kapat',
-              color: pano.kehribarUstu,
-              icon: const Icon(Icons.close),
-              onPressed: onClose,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

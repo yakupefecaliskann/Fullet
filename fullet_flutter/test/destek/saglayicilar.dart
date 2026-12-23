@@ -6,6 +6,7 @@ import 'package:fullet_flutter/features/bildirimler/bildirim_denetleyicisi.dart'
 import 'package:fullet_flutter/features/bildirimler/konu_aboneligi.dart';
 import 'package:fullet_flutter/features/defter/defter_denetleyicisi.dart';
 import 'package:fullet_flutter/features/fiyatlar/fiyatlar_denetleyicisi.dart';
+import 'package:fullet_flutter/features/puan/puan_istegi.dart';
 import 'package:fullet_flutter/providers/tema_tercihi.dart';
 import 'package:fullet_flutter/providers/user_preferences_provider.dart';
 import 'package:http/http.dart' as http;
@@ -17,9 +18,13 @@ import '../features/bildirimler/sahte_abonelik.dart';
 
 /// Telefonun bildirim izni; [sorulunca] izin penceresinin sonucu.
 class SahteIzin {
-  SahteIzin({this.verildi = true, this.sorulunca = true});
+  SahteIzin(
+      {this.verildi = true, this.sorulunca = true, this.kanalKapali = false});
 
   bool verildi;
+
+  /// İzin açık ama zam bildirimlerinin kanalı telefondan kapatılmış.
+  final bool kanalKapali;
   final bool sorulunca;
 }
 
@@ -42,6 +47,7 @@ Future<Widget> saglayicilarla(
   SahteIzin? izin,
   bool ilkAcilisTamam = true,
   bool bildirimSecildi = true,
+  PuanIstegi? puan,
 }) async {
   SharedPreferences.setMockInitialValues({
     if (ilkAcilisTamam) ilkAcilisAnahtari: true,
@@ -55,6 +61,7 @@ Future<Widget> saglayicilarla(
   return MultiProvider(
     providers: [
       Provider.value(value: depo),
+      Provider.value(value: puan ?? PuanIstegi(tercihler: prefs)),
       ChangeNotifierProvider(create: (_) => UserPreferencesProvider(prefs)),
       ChangeNotifierProvider.value(value: tema),
       ChangeNotifierProvider(
@@ -68,6 +75,7 @@ Future<Widget> saglayicilarla(
           abonelik: abonelik ?? SahteAbonelik(),
           izinVarMi: () async => telefon.verildi,
           izinSor: () async => telefon.verildi = telefon.sorulunca,
+          kanalKapaliMi: () async => telefon.kanalKapali,
         )..yenile(),
       ),
       ChangeNotifierProvider(

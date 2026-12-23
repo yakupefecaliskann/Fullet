@@ -15,9 +15,11 @@ import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
 import '../bildirimler/sahte_abonelik.dart';
 
+const _konumYok = (il: null, sorun: KonumdanIlSorunu.konumYok);
+
 Future<void> _kur(
   WidgetTester tester, {
-  FutureOr<String?> konum,
+  FutureOr<KonumdanIlSonucu> konum = _konumYok,
   SahteAbonelik? abonelik,
   SahteIzin? izin,
   ThemeData? tema,
@@ -63,7 +65,9 @@ void main() {
   testWidgets('il, yakıt ve bildirim seçilip başlanır', (tester) async {
     final abonelik = SahteAbonelik();
     await _kur(tester,
-        konum: 'ISTANBUL', abonelik: abonelik, izin: SahteIzin(verildi: false));
+        konum: (il: 'ISTANBUL', sorun: null),
+        abonelik: abonelik,
+        izin: SahteIzin(verildi: false));
     await tester.tap(find.text('Konumumdan bul'));
     await tester.pumpAndSettle();
     expect(find.text('İstanbul'), findsOneWidget);
@@ -109,7 +113,7 @@ void main() {
     await tester.tap(find.text('Konumumdan bul'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Konumun bulunamadı'), findsOneWidget);
-    await tester.tap(find.text('Listeden seç'));
+    await tester.tap(find.text('İlini listeden seç'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Adana'));
     await tester.pumpAndSettle();
@@ -117,16 +121,16 @@ void main() {
   });
 
   testWidgets('konum aranırken listeden seçilen il ezilmez', (tester) async {
-    final konum = Completer<String?>();
+    final konum = Completer<KonumdanIlSonucu>();
     await _kur(tester, konum: konum.future);
     await tester.tap(find.text('Konumumdan bul'));
     await tester.pump();
     expect(find.text('Konumun aranıyor'), findsOneWidget);
-    await tester.tap(find.text('Listeden seç'));
+    await tester.tap(find.text('İlini listeden seç'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Adana'));
     await tester.pumpAndSettle();
-    konum.complete('ISTANBUL');
+    konum.complete((il: 'ISTANBUL', sorun: null));
     await tester.pumpAndSettle();
     expect(find.text('Adana'), findsOneWidget);
     expect(find.text('İstanbul'), findsNothing);

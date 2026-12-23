@@ -9,6 +9,7 @@ import 'package:fullet_flutter/theme/pano.dart';
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
+import '../../destek/sahte_konum_servisi.dart';
 import 'sahte_abonelik.dart';
 
 final _simdi = DateTime.utc(2026, 12, 22, 5, 25);
@@ -111,6 +112,16 @@ void main() {
     expect(abonelik.aboneler, hasLength(2));
   });
 
+  testWidgets('yalnızca zam kanalı kapalıysa telefon ayarlarına gönderir',
+      (tester) async {
+    final telefon = SahteKonumServisi.kur();
+    await _kur(tester, izin: SahteIzin(kanalKapali: true));
+    expect(find.textContaining('"Zam ve indirim" bildirimleri kapalı'),
+        findsOneWidget);
+    await tester.tap(find.text('Ayarları aç'));
+    expect(telefon.acilanlar, ['uygulama']);
+  });
+
   testWidgets('abonelik uygulanamazsa ve il yoksa söylenir', (tester) async {
     await _kur(tester,
         tercihler: const {},
@@ -124,8 +135,7 @@ void main() {
       (tester) async {
     final sunucu = SahteSunucu({'bildirimler.json': 503});
     await _kur(tester, sunucu: sunucu);
-    expect(find.text('Bildirimler okunamadı. Aşağı çekip yeniden dene.'),
-        findsOneWidget);
+    expect(find.text('Bildirimler okunamadı.'), findsOneWidget);
 
     Future<void> cek() async {
       await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
@@ -133,7 +143,8 @@ void main() {
     }
 
     sunucu.dosyalar['bildirimler.json'] = ornekAkis();
-    await cek();
+    await tester.tap(find.text('Yeniden dene'));
+    await tester.pumpAndSettle();
     expect(find.text('Motorine 1,20 TL zam geldi'), findsOneWidget);
     sunucu.dosyalar['bildirimler.json'] = 503;
     await cek();
