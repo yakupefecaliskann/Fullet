@@ -48,7 +48,6 @@ h2{font-size:21px;margin:32px 0 10px}
 table{width:100%;border-collapse:collapse;background:var(--yuzey);border-radius:16px;overflow:hidden}
 th,td{text-align:left;padding:12px 16px;border-top:1px solid var(--cizgi);vertical-align:top}
 thead th{border-top:0;color:var(--soluk);font-size:14px;font-weight:500}
-tbody th{font-weight:600}
 td:last-child,th:last-child{text-align:right;white-space:nowrap}
 .f{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 small{display:block;color:var(--soluk);font-size:14px;font-weight:400}
@@ -59,6 +58,10 @@ small{display:block;color:var(--soluk);font-size:14px;font-weight:400}
 .iller{columns:2 150px;list-style:none;padding:0;margin:16px 0 0}
 .iller li{break-inside:avoid}
 """.strip()
+
+
+def _cumle_ici(yakit_adi: str) -> str:
+    return yakit_adi if yakit_adi == "LPG" else yakit_adi.lower()
 
 
 def tl(sayi: float) -> str:
@@ -94,11 +97,11 @@ def _sayfa(*, baslik: str, aciklama: str, yol: str, govde: str) -> str:
 </style>
 </head>
 <body>
-<div class="w">
+<main class="w">
 {govde}
 <div class="u"><b>Fullet uygulaması</b>Yakınındaki istasyonlar ve fiyatları haritada. Ücretsiz, reklamsız.<br><a href="{escape(PLAY)}">Google Play'den indir</a></div>
-<p class="s" style="margin-top:28px">Fiyatlar markaların kendi yayınlarından okunur ve il düzeyindedir; istasyondaki fiyat birkaç kuruş farklı olabilir. Sıralama alfabetiktir. Fullet hiçbir akaryakıt markasıyla bağlantılı değildir.</p>
-</div>
+<p class="s" style="margin-top:28px">Fiyatlar markaların kendi yayınlarından ya da EPDK'ya bildirdikleri fiyatlardan okunur ve il düzeyindedir; istasyondaki fiyat farklı olabilir. Sıralama alfabetiktir. Fullet hiçbir akaryakıt markasıyla bağlantılı değildir.</p>
+</main>
 </body>
 </html>
 """
@@ -106,6 +109,8 @@ def _sayfa(*, baslik: str, aciklama: str, yol: str, govde: str) -> str:
 
 def _satir(kayit: Mapping[str, Any]) -> str:
     alt = []
+    if kayit["durum"] != "fresh":
+        alt.append("<small><b>Güncel olmayabilir</b></small>")
     dogrulama = parse_timestamp(kayit.get("son_dogrulama"))
     if dogrulama:
         alt.append(f"<small>{gun_saat(dogrulama)} doğrulandı</small>")
@@ -117,7 +122,7 @@ def _satir(kayit: Mapping[str, Any]) -> str:
     aralik = ""
     if "en_dusuk" in kayit:
         aralik = f'<small>il içinde {tl(kayit["en_dusuk"])}–{tl(kayit["en_yuksek"])}</small>'
-    return (f'<tr><th scope="row">{escape(kayit["marka"])}{"".join(alt)}</th>'
+    return (f'<tr><td><b>{escape(kayit["marka"])}</b>{"".join(alt)}</td>'
             f'<td><span class="f">{tl(kayit["fiyat"])}</span> TL{aralik}</td></tr>')
 
 
@@ -143,19 +148,19 @@ def il_sayfasi(il: Mapping[str, Any], beklentiler: Iterable[Mapping[str, Any]], 
         dusuk, yuksek = min(fiyatlar), max(fiyatlar)
         ozet.append(f"{yakit_adi} {tl(dusuk)}" + (f"–{tl(yuksek)}" if yuksek != dusuk else "") + " TL")
         bolumler.append(
-            f"<h2>{escape(ad)} {yakit_adi.lower() if yakit_adi != 'LPG' else yakit_adi} fiyatı</h2>\n"
+            f"<h2>{escape(ad)} {_cumle_ici(yakit_adi)} fiyatı</h2>\n"
             '<table><thead><tr><th scope="col">Marka</th><th scope="col">Litre fiyatı</th></tr></thead>\n'
             f"<tbody>{''.join(map(_satir, kayitlar))}</tbody></table>\n"
         )
     adlar = [a for y, a in YAKITLAR.items() if il["yakitlar"].get(y)]
     return _sayfa(
         baslik=f"{ad} akaryakıt fiyatları, {gun(zaman, yil=True)} | Fullet",
-        aciklama=f"{ad} güncel fiyatlar: {', '.join(ozet)}. Marka marka, son zam ve doğrulanma saatiyle.",
+        aciklama=f"{ad} litre fiyatları: {', '.join(ozet)}. Marka marka, son fiyat değişimi ve doğrulanma saatiyle.",
         yol=yol,
         govde=(
             f'<nav><a href="../">Bütün iller</a><a href="{escape(PLAY)}">Fullet uygulaması</a></nav>\n'
             f"<h1>{escape(ad)} akaryakıt fiyatları</h1>\n"
-            f'<p class="s">{", ".join(adlar)}. Son güncelleme: '
+            f'<p class="s">{adlar[0]}{"".join(", " + _cumle_ici(a) for a in adlar[1:])}. Son güncelleme: '
             f'<time datetime="{il["olusturma"]}">{gun(zaman, yil=True)}, {zaman.astimezone(TSI):%H:%M}</time></p>\n'
             f"{_beklenti_metni(beklentiler)}{''.join(bolumler)}"
         ),
@@ -167,7 +172,7 @@ def dizin_sayfasi(iller: Mapping[str, str], zaman: datetime) -> str:
     baglar = "".join(f'<li><a href="{s}/">{escape(ad)}</a></li>' for s, ad in iller.items())
     return _sayfa(
         baslik=f"İl il akaryakıt fiyatları, {gun(zaman, yil=True)} | Fullet",
-        aciklama=f"{len(iller)} ilin güncel benzin, motorin ve LPG fiyatları; marka marka, son zam bilgisiyle.",
+        aciklama=f"{len(iller)} ilin benzin, motorin ve LPG fiyatları; marka marka, son fiyat değişimiyle.",
         yol="fiyat/",
         govde=(
             "<h1>İl il akaryakıt fiyatları</h1>\n"

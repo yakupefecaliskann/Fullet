@@ -58,6 +58,10 @@ class IlSayfasiTest(unittest.TestCase):
         for degisen in ({"bildirime_uygun": False}, {"durum": "gerceklesti"}):
             self.assertNotIn("bekleniyor", self._html(beklentiler=[_beklenti(**degisen)]))
 
+    def test_bayat_fiyat_isaretlenir(self):
+        self.assertNotIn("Güncel olmayabilir", self._html())
+        self.assertIn("Güncel olmayabilir", self._html(_il(LPG=[_kayit(durum="stale")])))
+
     def test_veri_html_olarak_yorumlanmaz(self):
         self.assertIn("A&amp;B &lt;i&gt;", self._html(_il(LPG=[_kayit("A&B <i>")])))
 
@@ -97,9 +101,11 @@ class UretTest(unittest.TestCase):
         self.assertEqual(kok[0].findtext(f"{ns}lastmod"), "2026-12-24T01:30:00+03:00")
 
     def test_bozuk_veri_siteye_dosya_birakmaz(self):
-        for iller in ({"X": {"ad": "X", "dosya": "il/yok.json"}}, {"X": {"ad": "X", "dosya": "il/../x.json"}}):
-            self._ozet(iller)
-            with self.assertRaises((OSError, ValueError)):
+        (self.veri / "il" / "X1.json").write_text(json.dumps(_il("X")), encoding="utf-8")
+        for dosya, hata in (("yok", FileNotFoundError), ("X1", ValueError)):
+            self._ozet({"BURSA": {"ad": "Bursa", "dosya": "il/bursa.json"},
+                        "X": {"ad": "X", "dosya": f"il/{dosya}.json"}})
+            with self.assertRaises(hata):
                 self._calistir()
         self.assertFalse((self.kok / "fiyat").exists())
 
