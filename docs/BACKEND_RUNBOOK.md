@@ -199,6 +199,27 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   başlamamasına** yol açar; botlar, sağlık kontrolü ve alarm da koşmaz. O
   dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 
+Alarmlar (`scraper/yayin_alarmi.py`, otopilot'un `yayin_alarmi` işi): yayın
+verisinin üretilmeye çalışıldığı her koşudan sonra dört adımın sonucuna bakar.
+`system_alerts`'e (kaynak `yayin`) yazar; Fullet Durum'da görünür, Discord'a
+yalnızca alarm yeni açıldığında düşer. Her adımın kendi alarmı var ve o adım
+düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
+
+- "Yayın verisi üretilemedi" (hata): veri üretilemedi (ör. 78'den az il) ya da
+  artifact yüklenemedi. Site önceki veriyle kaldı, bildirim kararı yayınlanmadı.
+- "Bildirim kararı verilemedi" (uyarı): veri bildirimsiz yayına gönderildi. O
+  yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir. Tekrarlıyorsa
+  önbellek kaydına bakın (aşağıda Kurtarma).
+- "Uygulama verisi yayınlanamadı" (hata): Pages iş akışının `deploy` işi düştü.
+  - Kırmızı adım yayından (deploy-pages) önce ya da yayının kendisiyse site
+    önceki veriyle kaldı.
+  - Kırmızı adım kayıt doğrulamasıysa site YENİ veriyle yayında ama önbellekte
+    kaydı yok: sonraki `admin_panel` push'u eski veriyi geri koyar. Bir sonraki
+    başarılı fiyat ya da haber koşusu düzeltir; o zamana kadar push yayını
+    yapmayın.
+- "Bildirim gönderimi başarısız" (hata): `gonder` işi düştü ya da süresi doldu.
+  Bildirimlerin bir kısmı gitmiş olabilir; kalanlar yeniden gönderilmez.
+
 Bilinen sınırlar:
 
 - Bildirimdeki fiyat aralığı olayın markalarının ildeki güncel fiyatıdır; il
@@ -209,9 +230,10 @@ Bilinen sınırlar:
 - İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
-- Yeni hata yolları (karar, kayıt, gönderim) yalnızca Actions'ta kırmızıdır;
-  `system_alerts`/Discord'a düşmez ve `/veri/v1` tazeliği izlenmez. Uygulama
-  /veri/v1'i okumaya başlamadan önce eklenecek (TAKIP: B8 koşulları).
+- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
+  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir (B12 zamanlayıcı planı).
+- `deploy` işinin zaman aşımı GitHub'da "cancelled" görünürse sırada
+  değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
 
 Kurtarma:
 
@@ -223,6 +245,10 @@ Kurtarma:
   Pages iş akışına dokunduğu için push yayınını kendisi tetikler: site eski iş
   akışıyla `/veri`'siz yayınlanır, `/veri/v1` hemen kalkar. Uygulama
   `/veri/v1`'i okumaya başladıktan sonra geri alma uygulamayı bozar.
+- Alarm işi geri alınırsa açık kalmış `yayin` alarmlarını kapatacak kimse
+  kalmaz. SQL Editor'de kapatın:
+  `update public.system_alerts set status = 'resolved', resolved_at = now()
+  where source = 'yayin' and status = 'open';`
 
 Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
@@ -322,6 +348,7 @@ Admin panel için önce Supabase SQL Editor içinde çalıştır:
 
 ```text
 database/admin_observability.sql
+supabase/migrations/20261223120000_kullanim_sayaci_sertlestirme.sql
 ```
 
 Ardından kendi giriş e-postanı admin listesine ekle:
@@ -348,6 +375,23 @@ npm run dev
 
 Bot çalışmaları `bot_runs`, açık sorunlar `system_alerts`, anonim cihaz
 heartbeat kayıtları `app_heartbeats` tablosundan takip edilir.
+
+Kullanım sayacı (`record_app_heartbeat`) herkese açıktır ve taklit edilebilir. İki
+sınır var:
+
+- Saatte yaklaşık 60 yeni cihaz (migration `20261223120000`; değiştirmek yeni bir
+  migration ister). Sınıra takılan gerçek cihaz sonraki çağrısında (15 dakika sonra
+  ya da yeniden açılışta) kaydolur.
+- Son 24 saatte 30 yeni cihaz (`kullanim_denetimi.GUNLUK_YENI_CIHAZ_ESIGI`): aşılınca
+  "Olağandışı yeni cihaz artışı" alarmı açılır, altına inince kapanır.
+
+Alarmda önce Play Console'daki kurulumlara bakın. Orada da artış varsa gerçek
+büyümedir, iki sınırı da yükseltin; reklam kampanyasından önce de yükseltin. Artış
+yoksa sayaç şişiriliyordur: sınırı yükseltmeyin, o günlerin kullanım sayısına
+güvenmeyin.
+
+Migration'dan sonra bakılacaklar: "Usage counter check" adımı yeşil, kayıtlı
+cihazların `last_seen`'i ilerliyor.
 
 ## 9. `public.spatial_ref_sys` güvenlik uyarısı — ✅ 24 Kasım 2026'da kapandı
 

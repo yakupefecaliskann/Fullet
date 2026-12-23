@@ -41,6 +41,15 @@ on:
       # Yalnızca gonder işine girer; yoksa otopilot kararları gönderimsiz yazar.
       FIREBASE_SERVICE_ACCOUNT:
         required: false
+    # İşlerin sonuçları (success/failure/cancelled/skipped): otopilot'un
+    # yayin_alarmi işi yayın ve gönderim alarmlarını ayrı ayrı bunlardan açar.
+    outputs:
+      yayin:
+        description: "deploy işinin sonucu"
+        value: ${{ jobs.deploy.result }}
+      gonderim:
+        description: "gonder işinin sonucu (yeni bildirim yoksa skipped)"
+        value: ${{ jobs.gonder.result }}
 
 # otopilot.yml `pages` işinin izinlerini aşmamalı; aşarsa otopilot HİÇ
 # başlamaz: botlar, sağlık kontrolü ve alarm da koşmaz (test_bildirim denetler).
