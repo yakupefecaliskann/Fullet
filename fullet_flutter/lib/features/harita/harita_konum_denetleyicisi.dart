@@ -97,6 +97,8 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
       _guncelle(_yer, engel);
       return false;
     }
+    // Engel kalktı: konum bulunamasa da "izin yok" yazmayı sürdürmesin.
+    if (_durum.engelli) _guncelle(_yer, KonumDurumu.checking);
     _yaklasik = await _yaklasikMi();
     return true;
   }

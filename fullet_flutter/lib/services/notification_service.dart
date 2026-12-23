@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/bildirimler/bildirim_konulari.dart';
@@ -122,6 +124,12 @@ class NotificationService {
             kanal.id == zamKanali && kanal.importance == Importance.none) ??
         false;
   }
+
+  @visibleForTesting
+  static const ayarKanali = MethodChannel('fullet/bildirim_ayarlari');
+
+  /// Telefonun Fullet bildirimleri sayfasını açar (MainActivity.kt).
+  static Future<void> ayarlariAc() => ayarKanali.invokeMethod<void>('ac');
 
   static Future<bool> areNotificationsEnabled() async {
     final android = _plugin.resolvePlatformSpecificImplementation<

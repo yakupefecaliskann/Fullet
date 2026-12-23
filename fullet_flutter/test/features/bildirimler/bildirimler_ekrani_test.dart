@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirim_konulari.dart';
 import 'package:fullet_flutter/features/bildirimler/bildirimler_ekrani.dart';
+import 'package:fullet_flutter/services/notification_service.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
 import '../../data/yayin/ornek_yayin.dart';
 import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
-import '../../destek/sahte_konum_servisi.dart';
 import 'sahte_abonelik.dart';
 
 final _simdi = DateTime.utc(2026, 12, 22, 5, 25);
@@ -114,12 +114,17 @@ void main() {
 
   testWidgets('yalnızca zam kanalı kapalıysa telefon ayarlarına gönderir',
       (tester) async {
-    final telefon = SahteKonumServisi.kur();
+    var acilan = 0;
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(NotificationService.ayarKanali, (_) async {
+      acilan++;
+      return null;
+    });
     await _kur(tester, izin: SahteIzin(kanalKapali: true));
     expect(find.textContaining('"Zam ve indirim" bildirimleri kapalı'),
         findsOneWidget);
     await tester.tap(find.text('Ayarları aç'));
-    expect(telefon.acilanlar, ['uygulama']);
+    expect(acilan, 1);
   });
 
   testWidgets('abonelik uygulanamazsa ve il yoksa söylenir', (tester) async {

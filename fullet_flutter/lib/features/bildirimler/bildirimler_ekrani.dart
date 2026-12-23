@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/yayin/yayin_deposu.dart';
 import '../../data/yayin/yayin_modelleri.dart';
 import '../../providers/user_preferences_provider.dart';
+import '../../services/notification_service.dart';
 import '../../theme/pano.dart';
 import '../../utils/app_log.dart';
 import '../../utils/turkce_bicim.dart';
@@ -199,7 +199,7 @@ class _IzinKapali extends StatelessWidget {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: yalnizcaKanal
-                    ? Geolocator.openAppSettings
+                    ? NotificationService.ayarlariAc
                     : () => bildirimleriAc(context),
                 child: Text(yalnizcaKanal ? 'Ayarları aç' : 'Bildirimleri aç'),
               ),

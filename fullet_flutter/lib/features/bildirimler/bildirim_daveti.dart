@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/notification_service.dart';
 import '../../theme/pano.dart';
 import 'bildirim_denetleyicisi.dart';
 
@@ -51,7 +51,7 @@ Future<void> bildirimleriAc(BuildContext context) async {
   if (await context.read<BildirimDenetleyicisi>().bildirimleriAc()) return;
   mesajlar.showSnackBar(const SnackBar(
     content: Text('Bildirim izni kapalı. Telefon ayarlarından açabilirsin.'),
-    action:
-        SnackBarAction(label: 'Ayarlar', onPressed: Geolocator.openAppSettings),
+    action: SnackBarAction(
+        label: 'Ayarlar', onPressed: NotificationService.ayarlariAc),
   ));
 }

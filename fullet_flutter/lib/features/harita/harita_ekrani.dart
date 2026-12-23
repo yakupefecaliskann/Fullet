@@ -125,8 +125,8 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   }
 
   void _konumDegisti() {
-    // Konum bulundu: eski "sürüş için konum gerekli" uyarısı kalmasın.
-    if (_konum.durum.biliniyor && !_surusModu.acik) _surusModu.hatayiSil();
+    // Engel kalktı: eski "sürüş için konum gerekli" uyarısı kalmasın.
+    if (!_konum.durum.engelli && !_surusModu.acik) _surusModu.hatayiSil();
     _denetleyiciDegisti();
   }
 

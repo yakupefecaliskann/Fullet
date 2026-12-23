@@ -62,7 +62,7 @@ class _IlSeciciState extends State<IlSecici> {
               child: TextField(
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
-                  hintText: 'İl ara',
+                  hintText: 'İl adı yaz',
                 ),
                 textInputAction: TextInputAction.search,
                 onChanged: (metin) => setState(() => _aranan = metin),

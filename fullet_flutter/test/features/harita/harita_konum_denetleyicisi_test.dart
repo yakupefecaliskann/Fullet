@@ -228,6 +228,15 @@ void main() {
       expect(d.konum.durum, KonumDurumu.precise);
     });
 
+    test('izin verildi ama konum bulunamadı: "izin yok" denmez', () async {
+      final d =
+          _Duzenek(engel: KonumDurumu.kaliciRed, ara: () => Future.value(null));
+      await d.konum.konumaGit();
+      d.engel = null;
+      await d.konum.engeliYenidenOku();
+      expect(d.konum.durum, KonumDurumu.bulunamadi);
+    });
+
     test('engel sürüyorsa ne sorar ne de söylediğini değiştirir', () async {
       final d = _Duzenek(engel: KonumDurumu.kaliciRed);
       await d.konum.konumaGit();
