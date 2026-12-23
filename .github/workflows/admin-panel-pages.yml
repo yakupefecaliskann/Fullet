@@ -2,7 +2,8 @@ name: Fullet Pages
 
 # Tek Pages sitesi (https://yakupefecaliskann.github.io/Fullet/): durum
 # uygulaması (admin_panel), yasal sayfalar (privacy.html: Play gizlilik
-# politikası adresi) ve uygulamanın okuduğu durağan veri (/veri/v1, B8).
+# politikası adresi), uygulamanın okuduğu durağan veri (/veri/v1, B8) ve ondan
+# üretilen il fiyat sayfaları (/fiyat/, scraper/il_sayfalari.py).
 #
 # İki yoldan yayınlanır:
 # - otopilot her fiyat ve haber koşusunun sonunda bu iş akışını çağırır
@@ -167,6 +168,16 @@ jobs:
           mkdir -p admin_panel/dist/veri
           cp -r "$KAYNAK" admin_panel/dist/veri/v1
           echo "Yayına giren veri: $(find admin_panel/dist/veri -type f | wc -l) dosya, $(du -sh admin_panel/dist/veri | cut -f1)."
+
+      # /fiyat/: 81 ilin arama motorları için durağan sayfaları. Yalnızca yayına
+      # giren veriyi okur; düşerse sayfalar o yayında eksik kalır ama uygulamanın
+      # verisi ve bildirimler durmaz.
+      - name: Build province pages
+        continue-on-error: true
+        run: |
+          if [ -s admin_panel/dist/veri/v1/ozet.json ]; then
+            python3 scraper/il_sayfalari.py --veri admin_panel/dist/veri/v1 --site admin_panel/dist
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

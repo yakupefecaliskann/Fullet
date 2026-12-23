@@ -157,6 +157,10 @@ koşusu kırmızıya döner ve site bir önceki veriyle kalır. Anon anahtar yet
 `fiyat_gecmisi` taraması anon rolünün sorgu süre sınırına takılır; bu yüzden
 service anahtarıyla otopilot işinde üretilir.
 
+Aynı yayında `scraper/il_sayfalari.py` bu veriden arama motorları için 81 ilin
+sayfasını (`/fiyat/<il>/`) ve `sitemap.xml`'i üretir. Adım düşerse iş yeşil kalır
+ama sayfalar o yayında siteden kalkar: "Build province pages" adımına bakın.
+
 Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
 (kurallar, konu adları ve dosya biçimleri modülün başında):
 
