@@ -7,13 +7,14 @@
 -- Kural:
 -- - Kayıtlı cihaz: son yazmadan 5 dakika geçmediyse ve sürüm aynıysa yazılmaz
 --   (uygulama açıkken 15 dakikada bir çağırır).
--- - Yeni cihaz: kimlik rastgele (v4) UUID olmalı ve son bir saatte en çok 60 yeni
---   cihaz kabul edilir. Sınır dolunca çağrı sessizce atlanır; gerçek cihaz bir
+-- - Yeni cihaz: kimlik rastgele (v4) UUID olmalı ve son bir saatte yaklaşık 60 yeni
+--   cihaz kabul edilir (sayım kilitsizdir: aynı anda gelen çağrılar sınırı birkaç
+--   satır aşabilir). Sınır dolunca çağrı sessizce atlanır; gerçek cihaz bir
 --   sonraki çağrısında yeniden dener. Aralık 2026'da gelen yeni cihaz haftada
 --   10'un altında.
 -- - Sürüm sürüm numarasına benzemiyorsa boş yazılır.
 --
--- Bu, şişirmeyi önlemez, günde en çok 1.440 cihazla sınırlar.
+-- Bu, şişirmeyi önlemez; günde yaklaşık 1.440 cihazla sınırlar.
 -- scraper/kullanim_denetimi.py olağandışı artışı alarma çevirir. Cihazı gerçekten
 -- doğrulamak Play Integrity ister; bugünkü ölçekte gerekmiyor.
 --

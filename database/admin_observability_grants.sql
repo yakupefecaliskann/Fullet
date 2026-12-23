@@ -1,5 +1,6 @@
 -- Fullet admin observability API grants.
--- Run after the admin observability tables are created.
+-- Run after admin_observability.sql and migration 20261223120000 (it defines
+-- record_app_heartbeat).
 -- RLS still protects the rows; these grants only make the tables visible to
 -- authenticated Supabase users so admin policies can run.
 
