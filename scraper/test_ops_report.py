@@ -20,12 +20,17 @@ Testler bu yüzden ÜÇ şeyi birden kilitler:
 
 from __future__ import annotations
 
+import re
 import unittest
 import unittest.mock
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import known_outages
+import models
 import ops_report
+
+MIGRATIONS = Path(__file__).resolve().parents[1] / "supabase" / "migrations"
 
 VERIFIED_SOURCE = "api.opet.com.tr/api/fuelprices/allprices"
 # MIN_ACTIVE_STATIONS ve EXPECTED_FUELS bu markayı tanımıyor: istasyon tabanı
@@ -321,12 +326,17 @@ class OpsReportVisibilityTest(unittest.TestCase):
         selected = fake.table.return_value.select.call_args[0][0]
         self.assertIn("visibility_status", selected)
 
-    def test_allowlist_RLS_politikasiyla_ayni(self):
-        """Tek tanım kaynağı kontrolü: sapma olursa burada yakalanır."""
-        self.assertEqual(
-            ops_report.USER_VISIBLE_STATUSES,
-            frozenset({"visible", "low_priority"}),
-        )
+    def test_gorunur_durumlar_harita_sorgusuyla_ayni(self):
+        """Haritayı besleyen RPC'ler migration'da hangi durumları gösteriyorsa rapor onları sayar."""
+        listeler = [
+            set(re.findall(r"'(\w+)'", liste))
+            for sql in (dosya.read_text(encoding="utf-8") for dosya in MIGRATIONS.glob("*.sql"))
+            if re.search(r"FUNCTION\s+(public\.)?get_nearby_stations", sql)
+            for liste in re.findall(r"visibility_status IN \(([^)]*)\)", sql)
+        ]
+        self.assertGreaterEqual(len(listeler), 2)  # get_nearby_stations ve _v2
+        for liste in listeler:
+            self.assertEqual(liste, models.USER_VISIBLE_STATUSES)
 
 
 def _shown_price(station_id: str, fuel: str, status: str | None = "fresh") -> dict:
@@ -441,7 +451,7 @@ class OpsReportFuelCoverageTest(unittest.TestCase):
 
     def test_gosterilen_durumlar_uygulamayla_ayni(self):
         """Uygulama yalnızca `unknown`u gizler (FuelPrice.isUnknown)."""
-        self.assertEqual(ops_report.SHOWN_PRICE_STATUSES, frozenset({"fresh", "stale"}))
+        self.assertEqual(models.SHOWN_PRICE_STATUSES, frozenset({"fresh", "stale"}))
 
     def test_durumu_bos_satir_uygulama_gibi_gosterilir_sayilir(self):
         """Uygulama boş durumu `fresh` okur; rapor onu kayıp saymamalı."""
@@ -473,6 +483,38 @@ class LocationOnlyBrandsSyncTest(unittest.TestCase):
         panel = set(re.findall(r"'([^']+)'", match.group(1)))
         self.assertEqual(panel, set(ops_report.LOCATION_ONLY_BRANDS))
 
+
+class AlarmKimligiTest(unittest.TestCase):
+    """Alarm marka VE türle tanınır; Discord yalnızca yeni açılan alarmı bildirir."""
+
+    def _kos(self, prices, stations):
+        acilan, kapatma = [], []
+        yama = unittest.mock.patch.object
+        with yama(ops_report, "supabase", unittest.mock.MagicMock()), \
+             yama(ops_report, "BRANDS", [TEST_BRAND]), \
+             yama(ops_report, "_select_brand_stations", return_value=stations), \
+             yama(ops_report, "_select_prices", return_value=prices), \
+             yama(ops_report, "resolve_system_alerts", side_effect=lambda **kw: kapatma.append(kw)), \
+             yama(ops_report, "create_system_alert", side_effect=lambda **kw: acilan.append(kw["title"])):
+            ops_report.main()
+        return acilan, kapatma
+
+    def test_ikinci_sorun_kendi_alarmini_acar(self):
+        """Bayat fiyat alarmı açıkken bütün istasyonlar gizlenirse bu da bildirilmeli."""
+        bayat = [_price(changed_hours_ago=120, verified_hours_ago=120)]
+        self.assertEqual(self._kos(bayat, [_station()])[0], [f"{TEST_BRAND}: fiyatlar bayat"])
+        self.assertEqual(
+            self._kos(bayat, [_station(visibility="hidden")])[0],
+            [f"{TEST_BRAND}: hiçbir istasyon görünmüyor", f"{TEST_BRAND}: fiyatlar bayat"],
+        )
+
+    def test_suren_sorunun_alarmi_kapatilmaz(self):
+        acilan, kapatma = self._kos([_price(changed_hours_ago=120, verified_hours_ago=120)], [_station()])
+        self.assertEqual(kapatma, [{"source": "ops_report", "except_titles": acilan}])
+
+    def test_temiz_rapor_hepsini_kapatir(self):
+        _, kapatma = self._kos([_price(changed_hours_ago=1, verified_hours_ago=1)], [_station()])
+        self.assertEqual(kapatma, [{"source": "ops_report", "except_titles": []}])
 
 if __name__ == "__main__":
     unittest.main()

@@ -46,5 +46,36 @@ class GeciciHataTest(unittest.TestCase):
         self.assertEqual(self._calistir([404]), [])
 
 
+class BaslikSiniriTest(unittest.TestCase):
+    def test_uzun_baslik_ve_kaynak_kolona_sigar(self):
+        rss = RSS.decode().replace("Benzine zam geldi", "Zam " * 80).replace("<source>", "<source>" + "Haber " * 20)
+        yanit = mock.Mock(content=rss.encode())
+        with mock.patch.object(news_bot.HTTP, "get", return_value=yanit), contextlib.redirect_stdout(io.StringIO()):
+            [haber] = news_bot.scrape_fuel_news()
+        self.assertTrue(haber["baslik"].startswith("Zam Zam") and haber["baslik"].endswith("…"))
+        self.assertLessEqual(len(haber["baslik"]), 255)
+        self.assertLessEqual(len(haber["kaynak"]), 100)
+
+
+class YazmaTest(unittest.TestCase):
+    HABERLER = [{"baslik": f"b{n}", "link": f"l{n}", "kaynak": "k", "tarih": None} for n in range(3)]
+
+    def _kaydet(self, *sonuclar):
+        tablo = mock.MagicMock()
+        tablo.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+        ekle = tablo.table.return_value.insert.return_value.execute
+        ekle.side_effect = [s if isinstance(s, Exception) else mock.Mock(data=[{}]) for s in sonuclar]
+        with mock.patch.object(news_bot, "supabase", tablo), \
+                mock.patch.object(news_bot, "is_write_allowed", return_value=True), \
+                mock.patch.dict("os.environ", {"FULLET_DRY_RUN": "0"}), contextlib.redirect_stdout(io.StringIO()):
+            return news_bot.save_news(self.HABERLER), ekle.call_count
+
+    def test_tek_dusen_yazma_kosuyu_dusurur_oburleri_yazilir(self):
+        self.assertEqual(self._kaydet(1, RuntimeError("22001"), 1), (-1, 3))
+
+    def test_hepsi_yazilirsa_sayi_doner(self):
+        self.assertEqual(self._kaydet(1, 1, 1), (3, 3))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,13 +1,21 @@
 import contextlib
 import io
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
+from pathlib import Path
 
 import yayin_alarmi as y
 from is_akisi_metni import alt_blok, is_blogu, oku
 
+BASH = shutil.which("bash")
+if BASH and "system32" in BASH.lower():
+    BASH = None  # Windows'un WSL başlatıcısı; geçici klasörün yolunu tanımaz
 KOSU = "https://github.com/o/r/actions/runs/1"
 SAGLIKLI = {"uretim": "success", "yukleme": "success", "karar": "success",
-            "pages": "success", "yayin": "success", "gonderim": "success"}
+            "pages": "success", "yayin": "success", "il_sayfalari": "success", "gonderim": "success"}
 
 
 def _kos(**degisen):
@@ -27,21 +35,23 @@ class KurallarTest(unittest.TestCase):
         # system_alerts'te açık alarm (source, title) ile bulunur: değişirse kapanmaz.
         self.assertEqual(y.KAYNAK, "yayin")
         self.assertEqual(
-            [y.URETIM_BASLIGI, y.KARAR_BASLIGI, y.YAYIN_BASLIGI, y.GONDERIM_BASLIGI],
-            ["Yayın verisi üretilemedi", "Bildirim kararı verilemedi",
-             "Uygulama verisi yayınlanamadı", "Bildirim gönderimi başarısız"])
+            [y.URETIM_BASLIGI, y.KARAR_BASLIGI, y.YAYIN_BASLIGI, y.IL_SAYFALARI_BASLIGI, y.GONDERIM_BASLIGI],
+            ["Yayın verisi üretilemedi", "Bildirim kararı verilemedi", "Uygulama verisi yayınlanamadı",
+             "İl sayfaları üretilemedi", "Bildirim gönderimi başarısız"])
 
     def test_hepsi_basariliysa_hepsi_kapanir(self):
         acilan, kapanan = _kos()
         self.assertEqual(acilan, [])
         self.assertEqual(_basliklar(kapanan),
-                         [y.URETIM_BASLIGI, y.KARAR_BASLIGI, y.YAYIN_BASLIGI, y.GONDERIM_BASLIGI])
+                         [y.URETIM_BASLIGI, y.KARAR_BASLIGI, y.YAYIN_BASLIGI, y.IL_SAYFALARI_BASLIGI,
+                          y.GONDERIM_BASLIGI])
         self.assertTrue(all(k["source"] == "yayin" for k in kapanan))
 
     def test_her_adim_yalnizca_kendi_alarmini_acar(self):
         durumlar = {
             "karar": ({"karar": "failure"}, y.KARAR_BASLIGI, "warning"),
             "yayin": ({"yayin": "failure", "pages": "failure"}, y.YAYIN_BASLIGI, "error"),
+            "il_sayfalari": ({"il_sayfalari": "failure"}, y.IL_SAYFALARI_BASLIGI, "warning"),
             "gonderim": ({"gonderim": "failure", "pages": "failure"}, y.GONDERIM_BASLIGI, "error"),
         }
         for adim, (degisen, baslik, seviye) in durumlar.items():
@@ -61,7 +71,7 @@ class KurallarTest(unittest.TestCase):
         ):
             with self.subTest(uretim=uretim, yukleme=yukleme):
                 acilan, kapanan = _kos(uretim=uretim, yukleme=yukleme, karar=karar,
-                                       pages="skipped", yayin="", gonderim="")
+                                       pages="skipped", yayin="", il_sayfalari="", gonderim="")
                 self.assertEqual([(k["title"], k["severity"]) for k in acilan],
                                  [(y.URETIM_BASLIGI, "error")])
                 self.assertIn(KOSU, acilan[0]["message"])
@@ -88,7 +98,7 @@ class KurallarTest(unittest.TestCase):
         self.assertEqual(_basliklar(acilan), [y.YAYIN_BASLIGI])
         # Sırada iptal edilen pages'ten çıktı gelmezse de alarm yok.
         self.assertEqual(_kos(pages="cancelled", yayin="", gonderim="")[0], [])
-        acilan, kapanan = _kos(pages="skipped", yayin="", gonderim="")
+        acilan, kapanan = _kos(pages="skipped", yayin="", il_sayfalari="", gonderim="")
         self.assertEqual(acilan, [])
         self.assertEqual(_basliklar(kapanan), [y.URETIM_BASLIGI, y.KARAR_BASLIGI])
 
@@ -96,12 +106,12 @@ class KurallarTest(unittest.TestCase):
         sira = []
         kurallar = y.kurallar(**{**SAGLIKLI, "gonderim": "failure", "pages": "failure"})
         y.denetle(kurallar, KOSU, lambda **k: sira.append("aç"), lambda **k: sira.append("kapat"))
-        self.assertEqual(sira, ["aç", "kapat", "kapat", "kapat"])
+        self.assertEqual(sira, ["aç", *["kapat"] * 4])
 
 
 class MainTest(unittest.TestCase):
     TAM = ["--uretim", "success", "--yukleme", "success", "--karar", "success", "--pages", "success",
-           "--yayin", "success", "--gonderim", "success", "--kosu", KOSU]
+           "--yayin", "success", "--il-sayfalari", "success", "--gonderim", "success", "--kosu", KOSU]
 
     def _main(self, **degisen):
         argv = list(self.TAM)
@@ -113,8 +123,8 @@ class MainTest(unittest.TestCase):
         return acilan, kapanan, cikti.getvalue()
 
     def test_argumanlar_kurallara_dogru_gecer(self):
-        acilan, kapanan, cikti = self._main(karar="failure", gonderim="")
-        self.assertEqual(_basliklar(acilan), [y.KARAR_BASLIGI])
+        acilan, kapanan, cikti = self._main(karar="failure", **{"il-sayfalari": "failure"}, gonderim="")
+        self.assertEqual(_basliklar(acilan), [y.KARAR_BASLIGI, y.IL_SAYFALARI_BASLIGI])
         self.assertEqual(_basliklar(kapanan), [y.URETIM_BASLIGI, y.YAYIN_BASLIGI])
         self.assertIn(f"[OK] açık: {y.KARAR_BASLIGI}", cikti)
         self.assertIn(f"[OK] kapalı (açıksa kapatıldı): {y.YAYIN_BASLIGI}", cikti)
@@ -160,7 +170,8 @@ class IsAkisiTest(unittest.TestCase):
         for arguman, ifade in (
             ("uretim", "needs.scrape.outputs.uretim"), ("yukleme", "needs.scrape.outputs.yukleme"),
             ("karar", "needs.scrape.outputs.karar"), ("pages", "needs.pages.result"),
-            ("yayin", "needs.pages.outputs.yayin"), ("gonderim", "needs.pages.outputs.gonderim"),
+            ("yayin", "needs.pages.outputs.yayin"), ("il-sayfalari", "needs.pages.outputs.il_sayfalari"),
+            ("gonderim", "needs.pages.outputs.gonderim"),
         ):
             with self.subTest(arguman=arguman):
                 self.assertIn(f'--{arguman} "${{{{ {ifade} }}}}"', self.is_)
@@ -170,11 +181,51 @@ class IsAkisiTest(unittest.TestCase):
         cagri = pages[pages.index("  workflow_call:\n"):pages.index("\npermissions:")]
         self.assertIn("value: ${{ jobs.deploy.result }}", alt_blok(cagri, "\n      yayin:", 6))
         self.assertIn("value: ${{ jobs.gonder.result }}", alt_blok(cagri, "\n      gonderim:", 6))
+        self.assertIn("value: ${{ jobs.deploy.outputs.il_sayfalari }}", alt_blok(cagri, "\n      il_sayfalari:", 6))
+        self.assertIn("il_sayfalari: ${{ steps.il_sayfalari.outcome }}", is_blogu(pages, "deploy"))
+
+    def test_canliya_alarm_yazabilen_adimlar_kuru_kosuyu_bilir(self):
+        for ad in ("Backend health check", "Live operations report", "Usage counter check"):
+            with self.subTest(adim=ad):
+                ortam = alt_blok(self.scrape, f"\n      - name: {ad}", 6)
+                self.assertIn("FULLET_DRY_RUN: ${{ steps.mode.outputs.dry_run }}", ortam)
+                self.assertIn("DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}", ortam)
 
     def test_izin_ve_sirlar(self):
         self.assertEqual(alt_blok(self.is_, "\n    permissions:", 4), ["contents: read"])
         self.assertIn("DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}", self.is_)
         self.assertNotIn("FIREBASE", self.is_, "Firebase anahtarı alarm işine girmemeli")
+
+
+class OncekiIlSayfalariTest(unittest.TestCase):
+    """Pages'in "Keep previous province pages" adımını gerçekten çalıştırır."""
+
+    def _calistir(self, onceki_var):
+        blok = is_blogu(oku("admin-panel-pages.yml"), "deploy")
+        adim = blok[blok.index("- name: Keep previous province pages"):blok.index("- name: Configure Pages")]
+        self.assertIn("if: steps.il_sayfalari.outcome == 'failure'", adim)
+        betik = textwrap.dedent(adim[adim.index("run: |\n") + len("run: |\n"):])
+        with tempfile.TemporaryDirectory() as klasor:
+            kok = Path(klasor)
+            # Yarım kalmış üretim: tek sayfa, site haritası yok.
+            (kok / "admin_panel/dist/fiyat/yarim").mkdir(parents=True)
+            if onceki_var:
+                (kok / "yayin-son/fiyat/bolu").mkdir(parents=True)
+                (kok / "yayin-son/fiyat/bolu/index.html").write_text("önceki", encoding="utf-8")
+                (kok / "yayin-son/sitemap.xml").write_text("harita", encoding="utf-8")
+            subprocess.run([BASH, "-e", "-c", betik], cwd=kok, check=True, capture_output=True)
+            site = kok / "admin_panel/dist"
+            return sorted(str(yol.relative_to(site).as_posix()) for yol in site.rglob("*") if yol.is_file())
+
+    @unittest.skipUnless(BASH, "bash yok")
+    def test_onceki_sayfalar_geri_konur(self):
+        self.assertEqual(self._calistir(True), ["fiyat/bolu/index.html", "sitemap.xml"])
+        self.assertEqual(self._calistir(False), [])
+
+    def test_yayinlanan_sayfalar_sonraki_kosuya_saklanir(self):
+        blok = is_blogu(oku("admin-panel-pages.yml"), "deploy")
+        sakla = blok[blok.index("- name: Keep published data"):blok.index("- name: Save published data")]
+        self.assertIn("cp -r admin_panel/dist/fiyat admin_panel/dist/sitemap.xml yayin-son/", sakla)
 
 
 class IsBloguTest(unittest.TestCase):

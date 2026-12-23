@@ -100,17 +100,6 @@ def age_hours(value, *, reference: datetime | None = None) -> float | None:
     return ((reference or now_utc()) - parsed).total_seconds() / 3600
 
 
-def status_for_age(hours: float | None) -> str:
-    """Doğrulama yaşına karşılık gelen price_status."""
-    if hours is None:
-        return "unknown"
-    if hours <= FRESH_MAX_HOURS:
-        return "fresh"
-    if hours <= STALE_MAX_HOURS:
-        return "stale"
-    return "unknown"
-
-
 def needs_verification_write(
     last_verified,
     current_status: str | None,

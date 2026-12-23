@@ -18,18 +18,20 @@
 -- for invalid/duplicate maintenance rows. Do NOT use it as the day-to-day
 -- production status migration.
 --
--- For the current safe production path, run these smaller idempotent scripts:
--- 1. database/add_status_columns.sql
--- 2. database/create_postgis_rpc.sql
--- 3. database/rls_policies.sql
---
 -- Runtime scraper behavior must keep fuel prices by status
 -- (fresh/stale/unknown) instead of deleting them.
 -- ==============================================================================
 
 -- Fullet production hardening migration.
 
+-- Yanlışlıkla çalıştırılırsa burada durur; açık işlem yüzünden aşağıdaki
+-- hiçbir ifade uygulanmaz.
 BEGIN;
+DO $$
+BEGIN
+    RAISE EXCEPTION 'Arşiv dosyası, çalıştırılmaz (bkz. database/arsiv/README.md)';
+END
+$$;
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;

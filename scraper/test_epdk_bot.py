@@ -348,7 +348,7 @@ class KayitHattiTest(unittest.TestCase):
         kayit = {"marka": "Shell", "il": "İSTANBUL (AVRUPA)", "ilce": "",
                  "fiyatlar": {"Motorin": 86.0}, "veri_kaynagi": e.KAYNAK}
         sonuc = normalize_scraped_item(kayit, default_brand="Shell")
-        self.assertEqual((sonuc["il"], sonuc["ilce"], sonuc["veri_kapsami"]), ("ISTANBUL", "AVRUPA", "regional_official"))
+        self.assertEqual((sonuc["il"], sonuc["ilce"], sonuc["veri_kaynagi"]), ("ISTANBUL", "AVRUPA", e.KAYNAK))
 
     def test_yayindaki_uygulama_kaynagi_shell_diye_etiketler(self):
         # fullet_flutter station_bottom_sheet._sourceLabel sırayla bu parçaları arar;

@@ -48,6 +48,9 @@ on:
       yayin:
         description: "deploy işinin sonucu"
         value: ${{ jobs.deploy.result }}
+      il_sayfalari:
+        description: "Build province pages adımının sonucu"
+        value: ${{ jobs.deploy.outputs.il_sayfalari }}
       gonderim:
         description: "gonder işinin sonucu (yeni bildirim yoksa skipped)"
         value: ${{ jobs.gonder.result }}
@@ -75,6 +78,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     outputs:
       adet: ${{ steps.kayit_denetimi.outputs.adet }}
+      il_sayfalari: ${{ steps.il_sayfalari.outcome }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -170,13 +174,26 @@ jobs:
           echo "Yayına giren veri: $(find admin_panel/dist/veri -type f | wc -l) dosya, $(du -sh admin_panel/dist/veri | cut -f1)."
 
       # /fiyat/: 81 ilin arama motorları için durağan sayfaları. Yalnızca yayına
-      # giren veriyi okur; düşerse sayfalar o yayında eksik kalır ama uygulamanın
-      # verisi ve bildirimler durmaz.
+      # giren veriyi okur; düşerse uygulamanın verisi ve bildirimler durmaz, alarm
+      # açılır ve bir sonraki adım önceki yayının sayfalarını koyar.
       - name: Build province pages
+        id: il_sayfalari
         continue-on-error: true
         run: |
           if [ -s admin_panel/dist/veri/v1/ozet.json ]; then
             python3 scraper/il_sayfalari.py --veri admin_panel/dist/veri/v1 --site admin_panel/dist
+          fi
+
+      # Eski fiyatlı sayfa, arama sonuçlarındaki 81 adresin 404 olmasından iyidir;
+      # sayfa kendi tarihini yazar.
+      - name: Keep previous province pages
+        if: steps.il_sayfalari.outcome == 'failure'
+        run: |
+          rm -rf admin_panel/dist/fiyat admin_panel/dist/sitemap.xml
+          if [ -d yayin-son/fiyat ]; then
+            cp -r yayin-son/fiyat yayin-son/sitemap.xml admin_panel/dist/
+          else
+            echo "::warning::Önceki yayının il sayfaları yok; site il sayfaları olmadan yayınlanıyor."
           fi
 
       - name: Configure Pages
@@ -199,6 +216,9 @@ jobs:
           rm -rf yayin-son
           mkdir -p yayin-son
           cp -r yeni-yayin/v1 yayin-son/v1
+          if [ -d admin_panel/dist/fiyat ]; then
+            cp -r admin_panel/dist/fiyat admin_panel/dist/sitemap.xml yayin-son/
+          fi
 
       - name: Save published data
         if: ${{ inputs.yayin_artifact }}

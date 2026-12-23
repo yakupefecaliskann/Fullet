@@ -1,9 +1,10 @@
 import sys
 from datetime import datetime
 
-from http_utils import HTTP
+from http_utils import HTTP, scrape_targets
 
 from db_utils import finish_bot_run, parse_price, save_regional_prices_to_supabase
+from normalization import PROVINCES, covered_provinces
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -25,47 +26,36 @@ def _get_json(path):
     return response.json()
 
 
+def _scrape_city(city):
+    parsed = []
+    for row in _get_json(f"/exapi/fuel_prices/{city['city_id']}"):
+        prices = {
+            "Kursunsuz 95": parse_price(row.get("kursunsuz_95_excellium_95")),
+            "Motorin": parse_price(row.get("motorin")),
+            "LPG": parse_price(row.get("otogaz")),
+        }
+        prices = {fuel: price for fuel, price in prices.items() if price is not None}
+        if not prices:
+            continue
+
+        parsed.append({
+            "marka": "TotalEnergies",
+            "il": city["city_name"],
+            "ilce": row.get("county_name") or "",
+            "fiyatlar": prices,
+            "veri_kaynagi": SOURCE,
+        })
+    return parsed
+
+
 def scrape_data():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] TotalEnergies bot started.")
-    scraped_data = []
-
     try:
-        cities = _get_json("/exapi/fuel_price_cities")
-        active_cities = [city for city in cities if city.get("active") is True]
-
-        for city in active_cities:
-            city_id = city.get("city_id")
-            city_name = city.get("city_name")
-            if city_id is None or not city_name:
-                continue
-
-            rows = _get_json(f"/exapi/fuel_prices/{city_id}")
-            for row in rows:
-                district = row.get("county_name") or ""
-                prices = {
-                    "Kursunsuz 95": parse_price(row.get("kursunsuz_95_excellium_95")),
-                    "Motorin": parse_price(row.get("motorin")),
-                    "LPG": parse_price(row.get("otogaz")),
-                }
-                prices = {
-                    fuel: price
-                    for fuel, price in prices.items()
-                    if price is not None
-                }
-                if not prices:
-                    continue
-
-                scraped_data.append({
-                    "marka": "TotalEnergies",
-                    "il": city_name,
-                    "ilce": district,
-                    "fiyatlar": prices,
-                    "veri_kaynagi": SOURCE,
-                })
+        cities = [city for city in _get_json("/exapi/fuel_price_cities") if city.get("active") is True]
     except Exception as exc:
-        print(f"[WARN] TotalEnergies scrape failed: {exc}")
-
-    return scraped_data
+        print(f"[WARN] TotalEnergies il listesi okunamadı: {exc}")
+        return []
+    return scrape_targets("TotalEnergies", cities, _scrape_city)
 
 
 if __name__ == "__main__":
@@ -73,4 +63,7 @@ if __name__ == "__main__":
     data = scrape_data()
     summary = save_regional_prices_to_supabase(data, default_brand="TotalEnergies")
     print(f"[OK] TotalEnergies finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("total_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(finish_bot_run(
+        "total_bot.py", scraped=len(data), summary=summary,
+        targets_ok=covered_provinces(data), targets_total=len(PROVINCES),
+    ))

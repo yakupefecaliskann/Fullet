@@ -6,7 +6,11 @@ botlarinin ortak savunmasi — biri bozulursa hepsi bozulur.
 """
 from __future__ import annotations
 
+import contextlib
+import importlib
+import io
 import unittest
+import unittest.mock
 
 import matching
 import station_inventory_common as ortak
@@ -133,10 +137,15 @@ class KaynakKaydiTest(unittest.TestCase):
     fiyat yazma yoluna sokar.
     """
 
-    def _botlar(self):
-        import opet_station_bot
-        import po_station_bot
-        return (opet_station_bot, po_station_bot)
+    @staticmethod
+    def _botlar():
+        import run_all_bots
+        return [importlib.import_module(ad.removesuffix(".py")) for ad in run_all_bots.STATION_BOTS]
+
+    def test_alti_markanin_da_envanter_botu_var(self):
+        """Liste disinda kalan bot hic kosmaz; envanter sessizce bayatlar."""
+        import config
+        self.assertEqual(len(self._botlar()), len(config.VALID_BRANDS))
 
     def test_kaynaklar_envanter_kumesinde(self):
         from config import OFFICIAL_STATION_SOURCES
@@ -148,11 +157,28 @@ class KaynakKaydiTest(unittest.TestCase):
         for bot in self._botlar():
             self.assertNotIn(bot.SOURCE, OFFICIAL_REGIONAL_SOURCES, bot.__name__)
 
-    def test_botlar_run_all_bots_listesinde(self):
-        """Liste disinda kalan bot hic kosmaz; envanter sessizce bayatlar."""
-        import run_all_bots
-        for beklenen in ("opet_station_bot.py", "po_station_bot.py"):
-            self.assertIn(beklenen, run_all_bots.STATION_BOTS)
+
+class SuzgecTest(unittest.TestCase):
+    """Dort botun (Opet, PO, Aytemiz, Shell) ortak suzgeci."""
+
+    def test_yalnizca_supheli_bozuk_ve_tekrar_kayitlar_elenir(self):
+        def kayit(isim, enlem, **degisen):
+            return {"istasyon_adi": isim, "il": "BOLU", "ilce": "MERKEZ", "adres": "A",
+                    "enlem": enlem, "boylam": "30.0", **degisen}
+
+        kaynak = [
+            kayit("ayni", "40.0001"),          # ~11 m: mevcut istasyon
+            kayit("supheli", "40.003"),        # ~330 m: karantina
+            kayit("yeni", "40.02"),            # ~2 km: yeni istasyon
+            kayit("YENI", "40.02"),            # kaynagin kendi kopyasi
+            kayit("bozuk il", "40.05", il="CADDE"),
+            kayit("konumsuz", ""),
+        ]
+        with unittest.mock.patch.object(ortak, "_canli_noktalar", return_value=[(40.0, 30.0)]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            yazilacak, elenen = ortak.suzgecten_gecir(kaynak, "Opet")
+        self.assertEqual([(k["istasyon_adi"], k["enlem"]) for k in yazilacak], [("ayni", 40.0001), ("yeni", 40.02)])
+        self.assertEqual(elenen, 2)
 
 
 if __name__ == "__main__":

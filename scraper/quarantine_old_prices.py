@@ -2,11 +2,8 @@ from __future__ import annotations
 
 import os
 import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
-from supabase import create_client
-
+from config import supabase
 from freshness import (
     FRESH_MAX_HOURS,
     STALE_MAX_HOURS,
@@ -19,30 +16,15 @@ try:
 except AttributeError:
     pass
 
-ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "scraper" / ".env")
-
-
-def _env(*names: str) -> str | None:
-    for name in names:
-        value = os.environ.get(name)
-        if value:
-            return value
-    return None
-
 
 def main() -> int:
     if os.environ.get("FULLET_ALLOW_DB_WRITE") != "1":
         print("[SAFE] Set FULLET_ALLOW_DB_WRITE=1 to update old prices.")
         return 1
 
-    url = _env("SUPABASE_URL")
-    key = _env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
-    if not url or not key:
+    if supabase is None:
         print("[FAIL] Supabase env values are missing.")
         return 1
-
-    supabase = create_client(url, key)
 
     # Eşikler tek kaynaktan (freshness.py) gelir; eskiden buradaki 72 saat
     # pg_cron'un 12/48 saatiyle ve admin panelin 72 saatiyle çelişiyordu

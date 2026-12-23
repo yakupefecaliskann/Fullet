@@ -10,10 +10,8 @@ from config import (
 from freshness import needs_verification_write, now_utc
 from matching import (
     StationProximityIndex,
-    _existing_station_inventory_indexes,
     _regional_targets_from_loaded,  # db_utils buradan alıyor — kullanılıyor
-    _station_inventory_key,
-    station_coordinates,
+    match_station_inventory,
 )
 from normalization import (
     clean_text,
@@ -21,6 +19,7 @@ from normalization import (
     normalize_province,
     split_province_district,
 )
+from sayfalama import tum_satirlar
 
 def _chunks(items: list[Any], size: int = 100) -> Iterable[list[Any]]:
     for index in range(0, len(items), size):
@@ -72,20 +71,19 @@ def _bulk_upsert_prices(rows: list[dict[str, Any]]) -> int:
 
     # Fetch existing prices for zero-cost diffing
     for batch in _chunks(station_ids, 200):
-        try:
-            res = (
-                supabase.table("fiyatlar")
-                .select(
-                    "istasyon_id, yakit_tipi, fiyat, price_status, "
-                    "son_guncelleme, son_dogrulama"
-                )
-                .in_("istasyon_id", batch)
-                .execute()
+        # Okunamazsa hata yukarı çıkar: "mevcut fiyat yok" sayılsaydı her satır yeni
+        # sanılır ve değişmemiş fiyatların `son_guncelleme`'si ilerlerdi.
+        res = (
+            supabase.table("fiyatlar")
+            .select(
+                "istasyon_id, yakit_tipi, fiyat, price_status, "
+                "son_guncelleme, son_dogrulama"
             )
-            for r in (res.data or []):
-                existing_prices[(r["istasyon_id"], r["yakit_tipi"])] = r
-        except Exception as exc:
-            print(f"[WARN] Failed to fetch existing prices for diffing: {exc}")
+            .in_("istasyon_id", batch)
+            .execute()
+        )
+        for r in (res.data or []):
+            existing_prices[(r["istasyon_id"], r["yakit_tipi"])] = r
 
     reference = now_utc()
     verified_at = reference.isoformat()
@@ -124,37 +122,8 @@ def _bulk_upsert_prices(rows: list[dict[str, Any]]) -> int:
 
 
 def _write_price_rows(rows_to_upsert: list[dict[str, Any]]) -> int:
-    if not rows_to_upsert:
-        return 0
-
-    def _upsert(batch_rows: list[dict[str, Any]]) -> None:
-        for batch in _chunks(batch_rows, 500):
-            supabase.table("fiyatlar").upsert(
-                batch,
-                on_conflict="istasyon_id,yakit_tipi",
-            ).execute()
-
-    try:
-        _upsert(rows_to_upsert)
-    except Exception as exc:
-        message = str(exc)
-        missing = next(
-            (col for col in ("veri_kaynagi", "son_dogrulama") if col in message),
-            None,
-        )
-        if missing is None:
-            raise
-        print(
-            f"[WARN] fiyatlar.{missing} kolonu yok; "
-            "canlıyı database/canli_sema_okuma.sql ile okuyup supabase/migrations/ "
-            "ve database/add_price_verification.sql ile karşılaştırın."
-        )
-        fallback_rows = [
-            {key: value for key, value in row.items() if key != missing}
-            for row in rows_to_upsert
-        ]
-        _upsert(fallback_rows)
-
+    for batch in _chunks(rows_to_upsert, 500):
+        supabase.table("fiyatlar").upsert(batch, on_conflict="istasyon_id,yakit_tipi").execute()
     return len(rows_to_upsert)
 
 
@@ -170,21 +139,13 @@ def _confirm_unchanged_prices(
     confirmed = 0
     for fuel, station_ids in confirm_by_fuel.items():
         for batch in _chunks(sorted(set(station_ids)), 500):
-            try:
-                supabase.table("fiyatlar").update({
-                    "son_dogrulama": verified_at,
-                    "price_status": "fresh",
-                }).in_("istasyon_id", batch).eq("yakit_tipi", fuel).execute()
-                confirmed += len(batch)
-            except Exception as exc:
-                if "son_dogrulama" in str(exc):
-                    print(
-                        "[WARN] fiyatlar.son_dogrulama kolonu yok; "
-                        "database/add_price_verification.sql çalıştırılmalı."
-                    )
-                    return confirmed
-                print(f"[WARN] {fuel} doğrulama izi güncellenemedi: {exc}")
+            supabase.table("fiyatlar").update({
+                "son_dogrulama": verified_at,
+                "price_status": "fresh",
+            }).in_("istasyon_id", batch).eq("yakit_tipi", fuel).execute()
+            confirmed += len(batch)
     return confirmed
+
 
 def _bulk_write_station_inventory(items: list[dict[str, Any]]) -> int:
     assert supabase is not None
@@ -192,28 +153,22 @@ def _bulk_write_station_inventory(items: list[dict[str, Any]]) -> int:
         return 0
 
     # Girdideki BİREBİR aynı kayıtları teke indirir. Yakın-ama-aynı-değil
-    # koordinatlar burada KASTEN elenmez; onları aşağıdaki yakınlık
-    # eşleştirmesi (mevcut kayıtlara karşı) ve `batch_proximity` (parti içi)
-    # çözer. Burada yuvarlanmış kova kullanmak, 11 m'lik kova sınırına düşen
-    # gerçek istasyonları sessizce yutardı.
-    deduped: dict[tuple[Any, ...], dict[str, Any]] = {}
-    for item in items:
-        coordinates = station_coordinates(item)
-        dedupe_key = (
-            (clean_text(item["marka"]), *coordinates)
-            if coordinates is not None
-            else _station_inventory_key(item)
-        )
-        deduped[dedupe_key] = item
+    # koordinatlar burada KASTEN elenmez; onları yakınlık eşleştirmesi (mevcut
+    # kayıtlara karşı) ve `batch_proximity` (parti içi) çözer. Burada
+    # yuvarlanmış kova kullanmak, 11 m'lik kova sınırına düşen gerçek
+    # istasyonları sessizce yutardı.
+    unique_items = list({
+        (clean_text(item["marka"]), item["enlem"], item["boylam"]): item
+        for item in items
+    }.values())
 
     now = datetime.now(timezone.utc).isoformat()
-    existing_by_key, existing_proximity, existing_location = _existing_station_inventory_indexes(
-        item["marka"] for item in deduped.values()
-    )
-    updates: list[dict[str, Any]] = []
+    updates_by_id: dict[str, dict[str, Any]] = {}
     inserts: list[dict[str, Any]] = []
+    # Partinin KENDİ içindeki yakın kopyalar da aynı yakınlık kuralıyla elenir.
+    batch_proximity = StationProximityIndex()
 
-    for key, item in deduped.items():
+    for item, existing in match_station_inventory(unique_items):
         payload = {
             "marka": item["marka"],
             "isim": item["isim"],
@@ -223,51 +178,29 @@ def _bulk_write_station_inventory(items: list[dict[str, Any]]) -> int:
             "enlem": item["enlem"],
             "boylam": item["boylam"],
             "veri_kaynagi": item["veri_kaynagi"],
+            "aktif": True,
             "guncellenme_tarihi": now,
         }
-        coordinates = station_coordinates(item)
-        station_id = existing_by_key.get(key)
-        if station_id is None:
-            for match_name in item.get("eslesme_isimleri", []):
-                match_key = (
-                    item["marka"],
-                    clean_text(match_name),
-                    normalize_city(item["il"]),
-                    normalize_city(item["ilce"]),
-                )
-                station_id = existing_by_key.get(match_key)
-                if station_id is not None:
-                    break
-        if station_id is None and coordinates is not None:
-            # Yakınlık eşleştirmesi: aynı marka + <=75 m => aynı istasyon.
-            # İdari alanlar (il/ilce) kimliğe DAHİL DEĞİL — güvenilmezler ve
-            # ilce='' vs ilce='ÇEKMEKÖY' farkı tek başına kopya üretiyordu.
-            station_id = existing_proximity.find(
-                item["marka"], coordinates[0], coordinates[1]
-            )
-        if station_id:
+        if existing is not None:
             # BOŞ DEĞER BİLİNENİ SİLMEZ. Envanter beslemesi il/ilçeyi her
             # istasyon için çözemiyor: Shell'in merkez ilçe adresleri yalnızca
             # il adını taşıyor ("..., 02000, ADIYAMAN, TR"). Bu satırları
             # koşulsuz yazmak, fiyat botunun doğru yazdığı ilçeyi siler ve
             # istasyon ilçe bazlı fiyat eşleşmesinden düşer (canlıda 4 kayıt,
             # 25.08.2026). Yazma yolu ekleme/güncelleme yapar, ALAN SİLMEZ.
-            mevcut_il, mevcut_ilce = existing_location.get(station_id, ("", ""))
-            if not clean_text(payload["il"]) and mevcut_il:
-                payload["il"] = mevcut_il
-            if not clean_text(payload["ilce"]) and mevcut_ilce:
-                payload["ilce"] = mevcut_ilce
+            for field in ("il", "ilce", "adres"):
+                payload[field] = clean_text(payload[field]) or existing.get(field)
 
             # `visibility_status` KASTEN yazılmıyor. Eskiden burada koşulsuz
             # "low_priority" vardı ve envanter botu her koştuğunda dokunduğu
             # her istasyonu — fiyatı taze olsa bile — `visible`'dan düşürüyordu
             # (canlıda 1.052 satır). Görünürlüğün tek sahibi artık fiyat
             # durumundan türeten pg_cron kuralı (JOB 5).
-            updates.append({"id": station_id, **payload, "aktif": True})
-        else:
+            updates_by_id[existing["id"]] = {"id": existing["id"], **payload}
+        elif not batch_proximity.find(item["marka"], item["enlem"], item["boylam"]):
+            batch_proximity.add(item["marka"], item["enlem"], item["boylam"], "yeni")
             inserts.append({
                 **payload,
-                "aktif": True,
                 # Yeni keşfedilen istasyonun HENÜZ fiyatı yok; "Yok" yazan bir
                 # pin göstermektense gizli başlar. İlk fiyat geldiğinde JOB 5
                 # onu bir saat içinde `visible`'a çıkarır.
@@ -275,64 +208,32 @@ def _bulk_write_station_inventory(items: list[dict[str, Any]]) -> int:
                 "olusturulma_tarihi": now,
             })
 
-    updates_by_id = {row["id"]: row for row in updates}
-
-    # Partinin KENDİ içindeki kopyalar. Burada da eskiden yuvarlanmış koordinat
-    # anahtarı kullanılıyordu; aynı kova hatası aynı koşuda iki satır olarak
-    # geri geliyordu. Artık aynı yakınlık kuralı uygulanıyor.
-    batch_proximity = StationProximityIndex()
-    deduped_inserts: list[dict[str, Any]] = []
-    inserts_without_coord: list[dict[str, Any]] = []
-    for row in inserts:
-        coordinates = station_coordinates(row)
-        if coordinates is None:
-            inserts_without_coord.append(row)
-            continue
-        if batch_proximity.find(row["marka"], coordinates[0], coordinates[1]):
-            continue
-        index_position = str(len(deduped_inserts))
-        batch_proximity.add(row["marka"], coordinates[0], coordinates[1], index_position)
-        deduped_inserts.append(row)
-
-    unique_updates = list(updates_by_id.values())
-    unique_inserts = deduped_inserts + inserts_without_coord
-
-    for batch in _chunks(unique_updates, 500):
+    for batch in _chunks(list(updates_by_id.values()), 500):
         supabase.table("istasyonlar").upsert(batch, on_conflict="id").execute()
-    for batch in _chunks(unique_inserts, 500):
+    for batch in _chunks(inserts, 500):
         supabase.table("istasyonlar").insert(batch).execute()
 
-    return len(unique_updates) + len(unique_inserts)
+    return len(updates_by_id) + len(inserts)
+
 
 def _load_brand_stations(brands: Iterable[str]) -> dict[tuple[str, str], list[dict[str, Any]]]:
     assert supabase is not None
     stations_by_brand_city: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for brand in sorted(set(brands)):
-        start = 0
-        while True:
-            rows = (
-                supabase.table("istasyonlar")
-                .select("id,marka,isim,il,ilce,enlem,boylam")
-                .eq("marka", brand)
-                .not_.ilike("isim", "%Fullet Verisi%")
-                .order("id")
-                .range(start, start + 999)
-                .execute()
-                .data
-                or []
-            )
-            for row in rows:
-                # DB'de "İLÇE/İL" birleşik yazılmış satırlar var; il tarafını
-                # ayıklamazsak bu istasyonlar hiçbir bölgesel eşleşmeye
-                # girmez (canlı: 20 satır, 0 taze fiyat).
-                normalized_city = normalize_province(row.get("il"))
-                normalized_district = normalize_city(row.get("ilce"))
-                if not normalized_district:
-                    _, normalized_district = split_province_district(row.get("il"))
-                row["_normalized_city"] = normalized_city
-                row["_normalized_district"] = normalized_district
-                stations_by_brand_city.setdefault((brand, normalized_city), []).append(row)
-            if len(rows) < 1000:
-                break
-            start += 1000
+        for row in tum_satirlar(
+            lambda: supabase.table("istasyonlar")
+            .select("id,marka,isim,il,ilce,enlem,boylam")
+            .eq("marka", brand)
+            .not_.ilike("isim", "%Fullet Verisi%")
+        ):
+            # DB'de "İLÇE/İL" birleşik yazılmış satırlar var; il tarafını
+            # ayıklamazsak bu istasyonlar hiçbir bölgesel eşleşmeye
+            # girmez (canlı: 20 satır, 0 taze fiyat).
+            normalized_city = normalize_province(row.get("il"))
+            normalized_district = normalize_city(row.get("ilce"))
+            if not normalized_district:
+                _, normalized_district = split_province_district(row.get("il"))
+            row["_normalized_city"] = normalized_city
+            row["_normalized_district"] = normalized_district
+            stations_by_brand_city.setdefault((brand, normalized_city), []).append(row)
     return stations_by_brand_city

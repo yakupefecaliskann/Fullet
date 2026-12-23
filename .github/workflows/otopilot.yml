@@ -246,6 +246,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FULLET_DRY_RUN: ${{ steps.mode.outputs.dry_run }}
         run: |
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
@@ -261,6 +263,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FULLET_DRY_RUN: ${{ steps.mode.outputs.dry_run }}
         run: |
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
@@ -276,6 +279,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FULLET_DRY_RUN: ${{ steps.mode.outputs.dry_run }}
         run: |
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
@@ -452,5 +456,6 @@ jobs:
             --karar "${{ needs.scrape.outputs.karar }}" \
             --pages "${{ needs.pages.result }}" \
             --yayin "${{ needs.pages.outputs.yayin }}" \
+            --il-sayfalari "${{ needs.pages.outputs.il_sayfalari }}" \
             --gonderim "${{ needs.pages.outputs.gonderim }}" \
             --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

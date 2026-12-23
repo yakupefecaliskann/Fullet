@@ -43,16 +43,8 @@ from datetime import datetime
 
 from http_utils import HTTP
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase, supabase
-from station_inventory_common import (
-    KARANTINA_ALT_KM,
-    KARANTINA_UST_KM,
-    en_yakin_metre,
-    gecerli_konum,
-    karantinada_mi,
-    rapor_yaz,
-    yakinlik_indeksleri,
-)
+from db_utils import finish_bot_run, save_station_inventory_to_supabase
+from station_inventory_common import suzgecten_gecir
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -78,32 +70,6 @@ def _fetch_stations():
     return rows
 
 
-def _load_live_points():
-    """Mevcut Opet kayitlarinin (enlem, boylam) listesi."""
-    if supabase is None:
-        return []
-    points, start = [], 0
-    while True:
-        page = (
-            supabase.table("istasyonlar")
-            .select("id,enlem,boylam")
-            .eq("marka", BRAND)
-            .eq("aktif", True)
-            .order("id")
-            .range(start, start + 999)
-            .execute()
-            .data
-            or []
-        )
-        for row in page:
-            if row.get("enlem") is not None and row.get("boylam") is not None:
-                points.append((float(row["enlem"]), float(row["boylam"])))
-        if len(page) < 1000:
-            break
-        start += 1000
-    return points
-
-
 def scrape_data():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Opet station bot started.")
     try:
@@ -112,60 +78,17 @@ def scrape_data():
         print(f"[WARN] Opet station scrape failed: {exc}")
         return [], 0
 
-    live_points = _load_live_points()
-    near_index, far_index = yakinlik_indeksleri(live_points, BRAND)
-
-    scraped, karantina, bozuk_il = [], [], []
-    # API kendi icinde de tam kopya barindiriyor: ayni (isim, il, ilce, adres)
-    # dortlusu 1.246 kayitta bir kez tekrar ediyor. Veritabanindaki
-    # `unique_isim_ilce_adres` kisiti bunu reddeder ve TUM parti yazilmaz
-    # (canlida bir kez oldu: 1.172 kaydin hicbiri yazilamadi). Botun kendisi
-    # temizler ki tek bozuk kayit butun akitmayi dusurmesin.
-    gorulen_kimlikler = set()
-    for row in rows:
-        latitude, longitude = row.get("latitude"), row.get("longitude")
-        if not latitude or not longitude:
-            continue
-        latitude, longitude = float(latitude), float(longitude)
-
-        kimlik = (
-            str(row.get("name") or "").strip().casefold(),
-            str(row.get("province") or "").strip().casefold(),
-            str(row.get("district") or "").strip().casefold(),
-            str(row.get("address") or "").strip().casefold(),
-        )
-        if kimlik in gorulen_kimlikler:
-            continue
-        gorulen_kimlikler.add(kimlik)
-
-        # Il ve (Istanbul ise) ilce dogrulamasi — gerekcesi
-        # station_inventory_common'da yazili.
-        if not gecerli_konum(row.get("province"), row.get("district")):
-            bozuk_il.append((row.get("province"), row.get("district"), row.get("name")))
-            continue
-
-        if karantinada_mi(near_index, far_index, BRAND, latitude, longitude):
-            karantina.append((
-                en_yakin_metre(live_points, latitude, longitude),
-                row.get("name", ""),
-                row.get("province", ""),
-            ))
-            continue
-
-        scraped.append({
-            "marka": BRAND,
-            "istasyon_adi": row.get("name"),
-            "resmi_unvan": row.get("name"),
-            "il": row.get("province"),
-            "ilce": row.get("district"),
-            "adres": row.get("address"),
-            "enlem": latitude,
-            "boylam": longitude,
-            "veri_kaynagi": SOURCE,
-        })
-
-    rapor_yaz(bozuk_il, karantina)
-    return scraped, len(karantina) + len(bozuk_il)
+    return suzgecten_gecir(({
+        "marka": BRAND,
+        "istasyon_adi": row.get("name"),
+        "resmi_unvan": row.get("name"),
+        "il": row.get("province"),
+        "ilce": row.get("district"),
+        "adres": row.get("address"),
+        "enlem": row.get("latitude"),
+        "boylam": row.get("longitude"),
+        "veri_kaynagi": SOURCE,
+    } for row in rows), BRAND)
 
 
 if __name__ == "__main__":

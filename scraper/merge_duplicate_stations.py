@@ -60,6 +60,7 @@ from config import BRAND_ALIASES, supabase
 from freshness import parse_timestamp
 from matching import STATION_MATCH_RADIUS_METERS, _haversine, station_coordinates
 from normalization import clean_text
+from sayfalama import tum_satirlar
 
 _STATUS_RANK = {"fresh": 3, "stale": 2, "unknown": 1}
 
@@ -77,26 +78,8 @@ GENERIC_NAME_MATCH_RADIUS_METERS = 150.0
 
 
 def _page_all(table: str, select: str) -> list[dict[str, Any]]:
-    """Tabloyu sayfalayarak okur.
-
-    `.order("id")` ŞART: `ORDER BY` olmadan sayfalama Postgres'te garantisizdir.
-    Botlar bu tablolara sürekli yazdığı için satırlar heap'te yer değiştirir ve
-    aynı satır iki sayfada birden gelebilir ya da hiç gelmeyebilir. Sessiz
-    veri kaybının klasik kaynağıdır; maliyeti sıfır olduğu için her yerde var.
-    """
     assert supabase is not None
-    rows: list[dict[str, Any]] = []
-    start = 0
-    while True:
-        page = (
-            supabase.table(table).select(select).order("id").range(start, start + 999)
-            .execute().data or []
-        )
-        rows.extend(page)
-        if len(page) < 1000:
-            break
-        start += 1000
-    return rows
+    return tum_satirlar(lambda: supabase.table(table).select(select))
 
 
 def _is_generic_name(station: dict[str, Any]) -> bool:

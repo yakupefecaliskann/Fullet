@@ -23,6 +23,16 @@ env/
 *.p12
 *.key
 *.mobileprovision
+
+# Kimlik ve imza dosyaları
+google-services.json
+*-firebase-adminsdk-*.json
+service-account.json
+client_secret*.json
+*.keystore
+*.pem
+# Play yükleme sertifikası: yalnızca açık anahtar
+!fullet_flutter/android/upload_certificate.pem
 *.orig.*
 
 # Environment Variables

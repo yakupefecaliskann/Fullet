@@ -65,6 +65,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from freshness import iso_utc, parse_timestamp
+from models import USER_VISIBLE_STATUSES, is_shown_price
 from zam_beklentisi import KUME_ARALIGI as BEKLENTI_KUME_ARALIGI
 from zam_beklentisi import ONERILEN_MIN_GUN, beklenti_akisi
 
@@ -109,11 +110,6 @@ SUPHELI_ORAN = 0.30
 # Ülke medyanında markalar arası olağan fark 0,13 TL'dir (19 Aralık ölçümü).
 DUZELTME_ESIGI_TL = 1.0
 
-# Uygulamanın fiyat olarak gösterdiği durumlar. ops_report.SHOWN_PRICE_STATUSES
-# ile aynı küme; oradaki boş durumu "fresh" sayma kuralı burada gerekmez, çünkü
-# price_status kolonu NOT NULL.
-GOSTERILEN_DURUMLAR = frozenset({"fresh", "stale"})
-
 SAYFA_BOYUTU = 1000
 
 
@@ -122,15 +118,15 @@ def _yuvarla(deger: float) -> float:
 
 
 def _gorunur(istasyon: Mapping[str, Any]) -> bool:
-    """Uygulamanın gösterdiği istasyon: aktif ve görünür."""
-    return bool(istasyon.get("aktif", True)) and istasyon.get("visibility_status", "visible") == "visible"
+    """Uygulamanın gösterdiği istasyon: aktif ve anon'a açık durumda."""
+    return (bool(istasyon.get("aktif", True))
+            and istasyon.get("visibility_status", "visible") in USER_VISIBLE_STATUSES)
 
 
 def _gosterilen_fiyat(satir: Mapping[str, Any], istasyonlar: Mapping[str, Mapping[str, Any]]) -> bool:
     """Uygulamanın bugün gösterdiği fiyat satırı: istasyonu görünür, durumu fresh ya da stale."""
     istasyon = istasyonlar.get(satir["istasyon_id"])
-    return (istasyon is not None and _gorunur(istasyon)
-            and satir.get("price_status") in GOSTERILEN_DURUMLAR)
+    return istasyon is not None and _gorunur(istasyon) and is_shown_price(satir)
 
 
 @dataclass(frozen=True)
@@ -518,7 +514,7 @@ def il_ozeti(
     ozet: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for il, yakit, marka in sorted(gruplar):
         tum = gruplar[(il, yakit, marka)]
-        taze = [s for s in tum if s["price_status"] == "fresh"]
+        taze = [s for s in tum if s["price_status"] != "stale"]  # boş durum da tazedir (is_shown_price)
         satirlar = taze or tum
         fiyatlar = [float(s["fiyat"]) for s in satirlar]
         dogrulamalar = [z for z in (parse_timestamp(s.get("son_dogrulama")) for s in satirlar) if z]

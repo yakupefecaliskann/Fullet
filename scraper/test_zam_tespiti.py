@@ -275,6 +275,13 @@ class IlOzetiTest(unittest.TestCase):
         fiyatlar = [_fiyat(i, "Motorin", 87.8) for i in ("o1", "o2", "pasif", "gizli")]
         self.assertEqual(populasyon_hesapla(fiyatlar, self.istasyonlar), {("Opet", "Motorin"): 2})
 
+    def test_uygulamanin_gosterdigi_her_satir_sayilir(self):
+        """`low_priority` istasyon ve durumu boş fiyat da uygulamada görünür."""
+        self.istasyonlar["o2"]["visibility_status"] = "low_priority"
+        fiyatlar = [_fiyat("o1", "Motorin", 87.8, durum=None), _fiyat("o2", "Motorin", 87.8)]
+        self.assertEqual(populasyon_hesapla(fiyatlar, self.istasyonlar), {("Opet", "Motorin"): 2})
+        self.assertEqual(il_ozeti(fiyatlar, self.istasyonlar, [])["ISTANBUL"]["Motorin"][0]["istasyon"], 2)
+
     def test_son_degisim_ilin_en_son_olayindan(self):
         olaylar = marka_olaylari(
             _kosu("Opet", "Motorin", -5.49)

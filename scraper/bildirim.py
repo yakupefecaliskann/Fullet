@@ -154,8 +154,8 @@ def il_mesajlari(olay: Mapping[str, Any], iller: Mapping[str, Mapping[str, list]
     """Olayın göründüğü iller ve o ilin yeni fiyat metni: [(il, metin)].
 
     Bir ilde olay, olayın markalarından birinin o ildeki son değişimi olayın
-    penceresinde ve aynı yöndeyse görünür. Fiyat aralığı o markaların ildeki
-    güncel fiyatıdır.
+    penceresinde ve aynı yöndeyse görünür. Fiyat aralığı o markaların ildeki en
+    düşük ve en yüksek güncel fiyatıdır (ilçe ilçe fiyat veren markalar var).
     """
     yakit = olay["yakit"]
     basla = parse_timestamp(olay["zaman"])
@@ -163,14 +163,14 @@ def il_mesajlari(olay: Mapping[str, Any], iller: Mapping[str, Mapping[str, list]
     isaret = 1 if olay["yon"] == "zam" else -1
     sonuc = []
     for il in sorted(iller):
-        fiyatlar = []
+        fiyatlar: list[float] = []
         for kayit in iller[il].get(yakit, []):
             degisim = kayit["son_degisim"]
             if kayit["marka"] not in olay["markalar"] or not degisim:
                 continue
             tarih = parse_timestamp(degisim["tarih"])
             if tarih is not None and basla <= tarih <= bitis and degisim["fark"] * isaret > 0:
-                fiyatlar.append(kayit["fiyat"])
+                fiyatlar += (kayit.get("en_dusuk", kayit["fiyat"]), kayit.get("en_yuksek", kayit["fiyat"]))
         if fiyatlar:
             alt, ust = min(fiyatlar), max(fiyatlar)
             aralik = _tl(alt) if alt == ust else f"{_tl(alt)}–{_tl(ust)}"
@@ -210,7 +210,7 @@ def _beklenen_kaydi(beklenti: Mapping[str, Any]) -> dict[str, Any]:
         "yon": yon,
         "tutar": round(abs(tutar), 2) if tutar is not None else None,
         "baslik": f"{YAKITLAR[yakit][2]}{miktar} {yon} bekleniyor",
-        "metin": f"{beklenti['kaynak_sayisi']} haber kaynağı yazıyor. Kesinleşmedi; uygulanırsa ayrıca bildiririz.",
+        "metin": f"{beklenti['kaynak_sayisi']} haber kaynağı yazıyor; kesinleşmedi.",
         "olay_zamani": beklenti["son_haber"],
         "konu_sayisi": 1,
     }

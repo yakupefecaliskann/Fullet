@@ -18,6 +18,16 @@ RSS_URL = (
 )
 
 
+# Canlıda haberler.baslik varchar(255), kaynak varchar(100) (23 Ara 2026; ilk
+# migration TEXT yazar): uzunu bütün satırı reddettirir.
+BASLIK_SINIRI = 255
+KAYNAK_SINIRI = 100
+
+
+def _kisalt(metin, sinir):
+    return metin if len(metin) <= sinir else metin[:sinir - 1].rstrip() + "…"
+
+
 def scrape_fuel_news():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] News bot started.")
     news_items = []
@@ -38,6 +48,8 @@ def scrape_fuel_news():
             if not title or not link:
                 continue
 
+            # İlk " - "den sonrası yayın adıdır. Sondan bölmek denendi (23 Ara 2026, 100
+            # başlık): hiçbirini düzeltmedi, dördünde sitenin tanıtım metnini bıraktı.
             clean_title = title.split(" - ")[0].strip()
             parsed_date = None
             if pub_date:
@@ -47,9 +59,9 @@ def scrape_fuel_news():
                     parsed_date = None
 
             news_items.append({
-                "baslik": clean_title,
+                "baslik": _kisalt(clean_title, BASLIK_SINIRI),
                 "link": link,
-                "kaynak": source,
+                "kaynak": _kisalt(source, KAYNAK_SINIRI),
                 "tarih": parsed_date,
             })
     except Exception as exc:
@@ -110,8 +122,8 @@ def save_news(news_items):
             write_errors += 1
             print(f"[WARN] News write skipped: {exc}")
 
-    if write_errors == len(news_items):
-        print("[FAIL] All news writes failed.")
+    if write_errors:
+        print(f"[FAIL] {write_errors}/{len(news_items)} news writes failed.")
         return -1
 
     return inserted

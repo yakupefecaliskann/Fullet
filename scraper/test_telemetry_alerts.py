@@ -7,8 +7,12 @@ kanal, gerçek bir arızanın görülemeyeceği bir gürültüye dönüşürdü.
 
 import contextlib
 import io
+import os
 import unittest
 import unittest.mock
+from datetime import datetime, timezone
+
+import requests
 
 import telemetry
 
@@ -85,6 +89,71 @@ class AlertNotificationTest(unittest.TestCase):
         send = self._create(None)
         send.assert_called_once()
 
+
+class WebhookTest(unittest.TestCase):
+    ADRES = "https://discord.test/api/webhooks/1/gizli-belirtec"
+
+    def _gonder(self, **post):
+        cikti = io.StringIO()
+        with unittest.mock.patch.object(telemetry, "get_env", return_value=self.ADRES), \
+             unittest.mock.patch.object(telemetry.requests, "post", **post), \
+             contextlib.redirect_stdout(cikti):
+            telemetry._send_discord_webhook("başlık", "mesaj", "error")
+        return cikti.getvalue()
+
+    def test_ag_hatasi_adresi_gunluge_yazmaz(self):
+        """requests hatası adresi belirteciyle taşır; Actions günlüğü herkese açıktır."""
+        cikti = self._gonder(side_effect=requests.ConnectionError(f"Max retries: {self.ADRES}"))
+        self.assertIn("ConnectionError", cikti)
+        self.assertNotIn("gizli-belirtec", cikti)
+
+    def test_reddedilen_bildirim_gunluge_duser(self):
+        cikti = self._gonder(return_value=unittest.mock.Mock(ok=False, status_code=404))
+        self.assertIn("HTTP 404", cikti)
+        self.assertEqual(self._gonder(return_value=unittest.mock.Mock(ok=True)), "")
+
+
+class DbHatasiGorunurTest(unittest.TestCase):
+    """Tablo adı geçen her hata "tablo yok" sayılıp yutuluyordu; RLS hatası da öyle."""
+
+    HATA = RuntimeError('permission denied for table "system_alerts"')
+
+    def test_alarm_ve_kapatma_hatasi_basilir(self):
+        cikti = io.StringIO()
+        with unittest.mock.patch.object(telemetry, "supabase", _FakeClient(error=self.HATA)), \
+             unittest.mock.patch.object(telemetry, "_send_discord_webhook") as send, \
+             contextlib.redirect_stdout(cikti):
+            telemetry.create_system_alert(severity="error", source="s", title="t", message="m")
+            telemetry.resolve_system_alerts(source="s")
+        send.assert_called_once()
+        self.assertEqual(cikti.getvalue().count("[WARN]"), 2)
+
+
+class KuruKosuTest(unittest.TestCase):
+    def test_kuru_kosu_alarm_acmaz_kapatmaz_kosu_yazmaz(self):
+        client = unittest.mock.MagicMock()
+        an = datetime.now(timezone.utc)
+        with unittest.mock.patch.object(telemetry, "supabase", client), \
+             unittest.mock.patch.dict(os.environ, {"FULLET_DRY_RUN": "1"}), \
+             unittest.mock.patch.object(telemetry, "_send_discord_webhook") as send, \
+             contextlib.redirect_stdout(io.StringIO()):
+            telemetry.create_system_alert(severity="error", source="s", title="t", message="m")
+            telemetry.resolve_system_alerts(source="s")
+            telemetry.record_bot_run(bot_name="x.py", mode="prices", status="success",
+                                     started_at=an, finished_at=an)
+        client.table.assert_not_called()
+        send.assert_not_called()
+
+
+class TopluKapatmaTest(unittest.TestCase):
+    def test_suren_basliklar_acik_kalir(self):
+        client = unittest.mock.MagicMock()
+        sorgu = client.table.return_value.update.return_value
+        for ad in ("eq", "neq", "in_"):
+            getattr(sorgu, ad).return_value = sorgu
+        with unittest.mock.patch.object(telemetry, "supabase", client):
+            telemetry.resolve_system_alerts(source="ops_report", except_titles=["Opet: fiyatlar bayat"])
+        sorgu.not_.in_.assert_called_once_with("title", ["Opet: fiyatlar bayat"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,6 +108,14 @@ class IlMesajlariTest(unittest.TestCase):
             ("ISTANBUL", "İstanbul: motorin artık 87,70–87,95 TL"),
         ])
 
+    def test_ilce_fiyati_farkli_markada_il_ici_aralik_yazilir(self):
+        """Total ve TP ilçe ilçe fiyat verir: marka başına tek fiyat ilin aralığını gizlerdi."""
+        opet = _kayit("Opet", 87.95, 2.1, 2)
+        total = {**_kayit("TotalEnergies", 88.0, 2.1, 2), "en_dusuk": 87.4, "en_yuksek": 89.1}
+        olay = _olay(saat=3, markalar=("Opet", "TotalEnergies"))
+        self.assertEqual(b.il_mesajlari(olay, {"VAN": {"Motorin": [opet, total]}}),
+                         [("VAN", "Van: motorin artık 87,40–89,10 TL")])
+
     def test_pencere_disi_ve_baska_marka_haric(self):
         # Olayda olmayan markanın (Shell) aynı penceredeki değişimi ile fiyatı sayılmaz.
         iller = {"X": {"Motorin": [_kayit("Opet", 90.0, 2.1, 3), _kayit("Shell", 91.0, 2.1, 3)]}}
@@ -200,7 +208,7 @@ class BeklenenKararTest(unittest.TestCase):
         akis, gonderilecek = _karar(beklentiler=[_beklenti()])
         [kayit] = akis["bildirimler"]
         self.assertEqual(kayit["baslik"], "Motorine 2,10 TL zam bekleniyor")
-        self.assertEqual(kayit["metin"], "4 haber kaynağı yazıyor. Kesinleşmedi; uygulanırsa ayrıca bildiririz.")
+        self.assertEqual(kayit["metin"], "4 haber kaynağı yazıyor; kesinleşmedi.")
         self.assertEqual((kayit["tur"], kayit["konu_sayisi"], kayit["olay_zamani"]), ("beklenen", 1, _saat_once(2)))
         self.assertEqual(kayit["kimlik"], f"beklenti:Motorin:zam:{_saat_once(22)}")
         self.assertEqual([(m["konu"], m["metin"]) for m in gonderilecek], [("beklenti_motorin", kayit["metin"])])

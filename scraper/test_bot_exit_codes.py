@@ -36,6 +36,22 @@ class FinishBotRunTest(unittest.TestCase):
             code = finish_bot_run("dummy_bot.py", scraped=81, summary=SaveSummary())
         self.assertEqual(code, 0)
 
+    def test_dusen_yazma_kosuyu_basarisiz_yapar(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = finish_bot_run("dummy_bot.py", scraped=81, summary=SaveSummary(80, 160, write_errors=1))
+        self.assertEqual(code, 1)
+        self.assertIn("[RECORDS] scraped=81 stations=80", buffer.getvalue())
+        self.assertIn("1 veritabanı yazması düştü", buffer.getvalue())
+
+    def test_denenmeyen_yazma_dusen_yazma_gibi_raporlanmaz(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = finish_bot_run("dummy_bot.py", scraped=81, summary=SaveSummary(not_written_reason="referans okunamadı"))
+        self.assertEqual(code, 1)
+        self.assertIn("yazma denenmedi, referans okunamadı", buffer.getvalue())
+        self.assertNotIn("yazması düştü", buffer.getvalue())
+
 
 class ParseScrapedRecordsTest(unittest.TestCase):
     """run_all_bots, bot stdout'undaki [RECORDS] satırını doğru parse etmeli."""
@@ -87,9 +103,10 @@ class TargetCoverageTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("[DEGRADED]", buffer.getvalue())
 
-    def test_epdk_icin_tek_eksik_bolge_degraded(self):
-        """EPDK'da her bölge bir ildir; tek eksik bölge o ilin Shell'inin fiyatsız kalmasıdır."""
-        for bot, beklenen in (("epdk_bot.py", True), ("shell_station_bot.py", False)):
+    def test_hedefi_il_olan_botta_tek_eksik_il_degraded(self):
+        """Tek eksik il, markanın o ildeki bütün istasyonlarının fiyatının tazelenmemesidir."""
+        for bot, beklenen in (("epdk_bot.py", True), ("total_bot.py", True), ("tp_bot.py", True),
+                              ("shell_station_bot.py", False)):
             buffer = io.StringIO()
             with self.subTest(bot=bot), contextlib.redirect_stdout(buffer):
                 code = finish_bot_run(bot, scraped=81, summary=SaveSummary(1, 1), targets_ok=81, targets_total=82)
@@ -110,7 +127,7 @@ class TargetCoverageTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_coverage_is_optional(self):
-        # Bölgesel botlar tek sayfa okur; kapsama alanları basılmamalı.
+        # Bütün ülkeyi tek istekle okuyan botta kapsama alanları basılmamalı.
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             finish_bot_run("opet_bot.py", scraped=81, summary=SaveSummary(1, 1))
@@ -186,7 +203,7 @@ class CoveragePersistedTest(unittest.TestCase):
         self.assertEqual(p.get("targets_total"), 150)
 
     def test_non_target_bot_omits_columns(self):
-        # opet/total/tp tek istekle tum ulkeyi ceker; 0 ile karistirilmamali.
+        # Opet, PO ve Aytemiz tek istekle butun ulkeyi ceker; 0 ile karistirilmamali.
         p = self._payload_for()
         self.assertNotIn("targets_ok", p)
         self.assertNotIn("targets_total", p)
@@ -310,17 +327,14 @@ class KapsamAlarmiTest(unittest.TestCase):
                 patch(run_all_bots, "create_system_alert", lambda **kw: alarmlar.append(kw["title"])), \
                 patch(run_all_bots, "resolve_system_alerts", lambda **kw: kapatilan.append(kw["title"])), \
                 contextlib.redirect_stdout(io.StringIO()):
-            run_all_bots._run_subprocess_once("epdk_bot.py", None, 600, "prices")
+            run_all_bots._run_subprocess_once("epdk_bot.py", 600, "prices")
         return alarmlar, kapatilan
 
     def test_epdk_tek_eksik_bolgede_uyari_alarmi_acar(self):
         self.assertEqual(self._kos(81), (["epdk_bot.py hedeflerin bir kısmını okuyamadı"], []))
 
-    def test_tam_kapsamda_yeni_ve_eski_baslikli_alarm_kapanir(self):
-        alarmlar, kapatilan = self._kos(82)
-        self.assertEqual(alarmlar, [])
-        self.assertEqual(kapatilan, ["epdk_bot.py hedeflerin bir kısmını okuyamadı",
-                                     "epdk_bot.py hedeflerin çoğunu okuyamadı"])
+    def test_tam_kapsamda_alarm_kapanir(self):
+        self.assertEqual(self._kos(82), ([], ["epdk_bot.py hedeflerin bir kısmını okuyamadı"]))
 
 
 if __name__ == "__main__":

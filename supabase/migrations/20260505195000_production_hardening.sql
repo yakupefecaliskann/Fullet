@@ -3,8 +3,8 @@
 -- ==============================================================================
 -- This migration predates the current visibility_status / price_status release
 -- flow. Keep it for migration history only. Do not paste this file manually into
--- the production Supabase SQL editor. Use database/add_status_columns.sql,
--- database/create_postgis_rpc.sql and database/rls_policies.sql instead.
+-- the production Supabase SQL editor: later migrations changed the RPCs, policies
+-- and trigger defined here.
 -- ==============================================================================
 
 -- Fullet production hardening migration.

@@ -62,17 +62,15 @@ BOT_TIMEOUTS_SECONDS = {
     # durup elindekini yazar; 800 sn o bütçenin üstüne asılı bir bölgeyi ve
     # yazmayı sığdırır (hesap epdk_bot.py'de).
     "epdk_bot.py": 800,
+    # Koşu olağan hâlde ~6 sn. En kötü durum: üst üste iki asılı il (2 × 129 sn,
+    # http_utils.scrape_targets) + ~114 sn yazma = 372 sn. Koşunun toplam süresini
+    # uzatmaz: aynı anda çalışan epdk_bot daha uzun sürebilir.
+    "total_bot.py": 420,
+    "tp_bot.py": 420,
     "news_bot.py": 90,
 }
 
 DEFAULT_BOT_TIMEOUT_SECONDS = 300
-# Shell, en büyük marka (ops_report.py'de eşik 500 istasyon) — kalıcı
-# kırılsa bile pipeline'ın kırmızıya dönmemesi kabul edilemez bir kör
-# noktaydı (bkz. FULLET_KOD_MIMARI_DENETIMI.md Y1). Artık tolere edilen
-# hiçbir bot yok; herhangi bir bot başarısız olursa normal "error"
-# alarmı açılır ve pipeline kırmızıya döner.
-TOLERATED_FAILURE_BOTS: set[str] = set()
-
 # Her bot bağımsız bir web sitesini kazıyor — aynı anda birden fazla botun
 # ayrı subprocess olarak çalışması, tek bir botun kendi içindeki sıralı
 # kazıma mantığını etkilemez.
@@ -95,14 +93,6 @@ def fail_on_bot_error():
     return os.environ.get("FULLET_FAIL_ON_BOT_ERROR", "1") == "1"
 
 
-def is_tolerated_failure(bot_name):
-    return bot_name in TOLERATED_FAILURE_BOTS
-
-
-def should_open_failure_alert(bot_name):
-    return fail_on_bot_error() and not is_tolerated_failure(bot_name)
-
-
 def _parse_scraped_records(stdout):
     """Bot stdout'undaki '[RECORDS] scraped=N ...' satırından kayıt sayısını
     çeker (bkz. db_utils.finish_bot_run). Satır yoksa None döner — eski
@@ -118,20 +108,11 @@ def _kapsam_alarm_basligi(script_name):
     return f"{script_name} hedeflerin bir kısmını okuyamadı"
 
 
-# 21 Aralık 2026'ya kadarki başlık; o başlıkla açık kalmış alarm da kapatılır.
-# Kaldırma ölçütü: system_alerts'te bu başlıkla çözülmemiş alarm kalmayınca
-# (B9'dan sonraki ilk tam kapsamlı fiyat koşusu kapatır) bu fonksiyon ve
-# aşağıdaki döngü silinir.
-def _eski_kapsam_alarm_basligi(script_name):
-    return f"{script_name} hedeflerin çoğunu okuyamadı"
-
-
 def _parse_target_coverage(stdout):
     """'[RECORDS] ... targets_ok=A targets_total=B' -> (A, B) ya da None.
 
-    Yalnızca hedef bazlı kazıma yapan botlar bu alanları basar (silinen Shell
-    fiyat botu basıyordu; 20 Ara 2026 itibarıyla rotasyonda böyle bot yok);
-    bölgesel botlarda tek sayfa okunduğu için kapsama kavramı yoktur."""
+    Yalnızca hedef hedef (il il, istasyon istasyon) okuyan botlar bu alanları
+    basar; bütün ülkeyi tek istekle okuyan botlarda kapsama kavramı yoktur."""
     if not stdout:
         return None
     match = re.search(
@@ -144,7 +125,7 @@ def _parse_target_coverage(stdout):
     return int(match.group(1)), int(match.group(2))
 
 
-def _run_subprocess_once(script_name, env_overrides, timeout, mode):
+def _run_subprocess_once(script_name, timeout, mode):
     """Tek bir deneme: subprocess'i çalıştırır, telemetriyi kaydeder, sonucu
     (OUTCOME_*) döner. Alarm kararı vermez — bu, retry sarmalayıcısının işi
     (aksi halde her ara deneme kendi başına gürültülü alarm açar/kapatırdı)."""
@@ -153,10 +134,6 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
     print("=====================================")
     start_time = time.time()
     started_at = datetime.now(timezone.utc)
-
-    env = os.environ.copy()
-    if env_overrides:
-        env.update(env_overrides)
 
     try:
         result = subprocess.run(
@@ -167,7 +144,6 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
-            env=env,
         )
     except subprocess.TimeoutExpired as exc:
         now = datetime.now(timezone.utc)
@@ -261,8 +237,9 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
                 },
             )
         else:
-            for baslik in (_kapsam_alarm_basligi(script_name), _eski_kapsam_alarm_basligi(script_name)):
-                resolve_system_alerts(source=f"bot:{script_name}", title=baslik)
+            resolve_system_alerts(
+                source=f"bot:{script_name}", title=_kapsam_alarm_basligi(script_name)
+            )
     record_bot_run(
         bot_name=script_name,
         mode=mode,
@@ -306,7 +283,7 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
     return OUTCOME_FAILED
 
 
-def run_bot_with_retries(script_name, env_overrides=None, timeout=180, mode=None):
+def run_bot_with_retries(script_name, timeout=180, mode=None):
     """Bot'u en fazla (1 + BOT_MAX_RETRIES) kez dener, aralarında backoff
     bekler. Sonuç kararı ve alarm burada, tek yerde verilir. OUTCOME_* döner."""
     outcome = OUTCOME_FAILED
@@ -317,7 +294,7 @@ def run_bot_with_retries(script_name, env_overrides=None, timeout=180, mode=None
                 f"{BOT_RETRY_BACKOFF_SECONDS}s bekleniyor"
             )
             time.sleep(BOT_RETRY_BACKOFF_SECONDS)
-        outcome = _run_subprocess_once(script_name, env_overrides, timeout, mode)
+        outcome = _run_subprocess_once(script_name, timeout, mode)
         # Kaynağın ölü olduğu doğrulandıysa yeniden denemek aynı 404'ü
         # tekrar sormaktır: tek kazandığı, günlüğü ikiye katlamak.
         if outcome in (OUTCOME_OK, OUTCOME_OUTAGE):
@@ -372,7 +349,6 @@ def run_bot_with_retries(script_name, env_overrides=None, timeout=180, mode=None
         # susturur — ops_report'ta tam bu hata vardı (yol haritası S3-1).
         for title in (
             f"{script_name} failed",
-            f"{script_name} failed (tolerated)",
             f"{script_name} timed out",
             # Kaynak geri döndü: ölüm ilanı da kapanmalı. known_outages.py
             # kaydının SİLİNMESİ ayrıca backend_health_check tarafından
@@ -382,7 +358,7 @@ def run_bot_with_retries(script_name, env_overrides=None, timeout=180, mode=None
             resolve_system_alerts(source=f"bot:{script_name}", title=title)
         return OUTCOME_OK
 
-    if should_open_failure_alert(script_name):
+    if fail_on_bot_error():
         create_system_alert(
             severity="error",
             source=f"bot:{script_name}",
@@ -390,26 +366,10 @@ def run_bot_with_retries(script_name, env_overrides=None, timeout=180, mode=None
             message=f"{script_name} {BOT_MAX_RETRIES + 1} denemeden sonra başarısız oldu.",
             metadata={"mode": mode, "attempts": BOT_MAX_RETRIES + 1},
         )
-    elif is_tolerated_failure(script_name):
-        # Tolere edilen botlar pipeline'ı bloklamaz ama artık tamamen
-        # sessiz de kalmaz — düşük öncelikli, görünür bir uyarı bırakılır.
-        # Bir sonraki başarılı çalıştırmada (resolve_system_alerts,
-        # yukarıdaki `if ok` dalı) otomatik kapanır.
-        create_system_alert(
-            severity="info",
-            source=f"bot:{script_name}",
-            title=f"{script_name} failed (tolerated)",
-            message=(
-                f"{script_name} {BOT_MAX_RETRIES + 1} denemeden sonra başarısız oldu. "
-                "Bu bot tolere edilen listede olduğu için pipeline durmadı, "
-                "ama veri tazeliği etkilenmiş olabilir."
-            ),
-            metadata={"mode": mode, "attempts": BOT_MAX_RETRIES + 1},
-        )
     return OUTCOME_FAILED
 
 
-def _run_bot_group(bots, *, failures, outages, bot_env, mode):
+def _run_bot_group(bots, *, failures, outages, mode):
     """Bağımsız botları paralel çalıştırır — her biri ayrı bir web sitesini
     kazıdığı için aralarında yarış durumu yok. Bir sonraki grup (örn. price
     bots), bu grubun tamamı bitmeden başlamaz (istasyon verisi fiyat
@@ -419,7 +379,6 @@ def _run_bot_group(bots, *, failures, outages, bot_env, mode):
             executor.submit(
                 run_bot_with_retries,
                 bot,
-                bot_env,
                 BOT_TIMEOUTS_SECONDS.get(bot, DEFAULT_BOT_TIMEOUT_SECONDS),
                 mode,
             ): bot
@@ -470,17 +429,11 @@ def main():
     failures = []
     outages = []
 
-    bot_env: dict[str, str] = {}
-
     if args.mode in ("stations", "all"):
-        _run_bot_group(
-            STATION_BOTS, failures=failures, outages=outages, bot_env=bot_env, mode=args.mode
-        )
+        _run_bot_group(STATION_BOTS, failures=failures, outages=outages, mode=args.mode)
 
     if args.mode in ("prices", "all"):
-        _run_bot_group(
-            PRICE_BOTS, failures=failures, outages=outages, bot_env=bot_env, mode=args.mode
-        )
+        _run_bot_group(PRICE_BOTS, failures=failures, outages=outages, mode=args.mode)
 
     if args.mode in ("news", "all"):
         _run_news_bot(failures=failures, outages=outages, mode=args.mode)
@@ -496,16 +449,9 @@ def main():
         print("\n=====================================")
         print("Running: quarantine_old_prices.py")
         print("=====================================")
-        # env=bot_env ortamı GENİŞLETMEZ, EZER: alt sürece yalnızca `bot_env`
-        # geçiyordu; SUPABASE_URL, servis anahtarı, FULLET_ALLOW_DB_WRITE ve
-        # hatta PATH yoktu. Script bunu görüp exit 1 ile çıkıyor, dönüş kodu
-        # da kontrol edilmiyordu.
-        quarantine_env = os.environ.copy()
-        quarantine_env.update(bot_env)
         result = subprocess.run(
             [sys.executable, str(SCRAPER_DIR / "quarantine_old_prices.py")],
             cwd=SCRAPER_DIR,
-            env=quarantine_env,
         )
         if result.returncode != 0:
             print(
@@ -536,8 +482,7 @@ def main():
 
     if failures:
         print(f"[WARN] Completed with failing/skipped bots: {', '.join(failures)}")
-        critical_failures = [bot for bot in failures if not is_tolerated_failure(bot)]
-        if fail_on_bot_error() and critical_failures:
+        if fail_on_bot_error():
             return 1
         print("[WARN] Bot failures were recorded as telemetry; health checks decide workflow status.")
         return 0

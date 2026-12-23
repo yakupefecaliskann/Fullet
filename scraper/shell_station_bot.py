@@ -40,15 +40,9 @@ from urllib.parse import urljoin
 
 import requests
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase, supabase
+from db_utils import finish_bot_run, save_station_inventory_to_supabase
 from normalization import PROVINCES, normalize_city
-from station_inventory_common import (
-    en_yakin_metre,
-    gecerli_konum,
-    karantinada_mi,
-    rapor_yaz,
-    yakinlik_indeksleri,
-)
+from station_inventory_common import suzgecten_gecir
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -253,31 +247,6 @@ def _parse_station_detail(station):
     }
 
 
-def _load_live_points():
-    if supabase is None:
-        return []
-    points, start = [], 0
-    while True:
-        page = (
-            supabase.table("istasyonlar")
-            .select("id,enlem,boylam")
-            .eq("marka", BRAND)
-            .eq("aktif", True)
-            .order("id")
-            .range(start, start + 999)
-            .execute()
-            .data
-            or []
-        )
-        for row in page:
-            if row.get("enlem") is not None and row.get("boylam") is not None:
-                points.append((float(row["enlem"]), float(row["boylam"])))
-        if len(page) < 1000:
-            break
-        start += 1000
-    return points
-
-
 def _ham_kayitlari_topla():
     """Kaynaktan ham istasyon sözlüklerini toplar. Süzgeç uygulanmaz."""
     location_pages = _locations_index()
@@ -337,46 +306,7 @@ def scrape_data():
               "olabilir. Hiçbir şey yazılmıyor.")
         return [], 0
 
-    live_points = _load_live_points()
-    near, far = yakinlik_indeksleri(live_points, BRAND)
-
-    scraped, karantina, bozuk_il = [], [], []
-    gorulen = set()
-
-    for row in ham:
-        latitude, longitude = row.get("enlem"), row.get("boylam")
-        if not latitude or not longitude:
-            continue
-        latitude, longitude = float(latitude), float(longitude)
-
-        if not gecerli_konum(row.get("il"), row.get("ilce")):
-            bozuk_il.append((row.get("il"), row.get("ilce"), row.get("istasyon_adi")))
-            continue
-
-        # `unique_isim_ilce_adres` kısıtı aynı dörtlüyü reddeder ve TÜM partiyi
-        # düşürür. Bot kendi içinde temizler (po_station_bot ile aynı kural).
-        kimlik = (
-            str(row.get("istasyon_adi") or "").strip().casefold(),
-            str(row.get("il") or "").strip().casefold(),
-            str(row.get("ilce") or "").strip().casefold(),
-            str(row.get("adres") or "").strip().casefold(),
-        )
-        if kimlik in gorulen:
-            continue
-        gorulen.add(kimlik)
-
-        if karantinada_mi(near, far, BRAND, latitude, longitude):
-            karantina.append((
-                en_yakin_metre(live_points, latitude, longitude),
-                row.get("istasyon_adi"),
-                row.get("il"),
-            ))
-            continue
-
-        scraped.append(row)
-
-    rapor_yaz(bozuk_il, karantina)
-    return scraped, len(karantina) + len(bozuk_il)
+    return suzgecten_gecir(ham, BRAND)
 
 
 if __name__ == "__main__":
