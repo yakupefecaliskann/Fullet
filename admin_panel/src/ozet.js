@@ -14,7 +14,9 @@ export const MARKALAR = ['Petrol Ofisi', 'Opet', 'Shell', 'TotalEnergies', 'Ayte
 
 // ops_report.LOCATION_ONLY_BRANDS: resmi fiyat kaynağı olmayan, yalnızca konum
 // olarak gösterilen markalar. Fiyat ve tazelik kuralları bunlara uygulanmaz.
-export const KONUM_MARKALARI = new Set(['Shell']);
+// Shell B9'a (Aralık 2026) kadar buradaydı; fiyatı artık EPDK'dan geliyor. Bir
+// markanın kaynağı kapanırsa yeniden eklenir.
+export const KONUM_MARKALARI = new Set([]);
 
 export const YAKITLAR = ['Kursunsuz 95', 'Motorin', 'LPG'];
 export const YAKIT_ADLARI = { 'Kursunsuz 95': 'Benzin', Motorin: 'Motorin', LPG: 'LPG' };
@@ -23,6 +25,8 @@ export const YAKIT_ADLARI = { 'Kursunsuz 95': 'Benzin', Motorin: 'Motorin', LPG:
 // yokluğu arıza değildir.
 export const BEKLENEN_YAKITLAR = {
   'Petrol Ofisi': ['Kursunsuz 95', 'Motorin', 'LPG'],
+  // EPDK'da Shell LPG'si var ama hangi istasyonun sattığı bilinmediği için yazılmıyor.
+  Shell: ['Kursunsuz 95', 'Motorin'],
   Opet: ['Kursunsuz 95', 'Motorin'],
   TotalEnergies: ['Kursunsuz 95', 'Motorin'],
   Aytemiz: ['Kursunsuz 95', 'Motorin'],
