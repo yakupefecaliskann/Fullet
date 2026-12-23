@@ -28,6 +28,7 @@ import database_writes
 import db_utils
 import matching
 import sanity_gate
+from normalization import _station_district_in_istanbul_region
 
 TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
 PO_SOURCE = "petrolofisi.com.tr/akaryakit-fiyatlari"
@@ -252,7 +253,7 @@ def _deactivations(client: _RecordingClient) -> list[list[tuple[str, tuple]]]:
 ISTANBUL_ITEMS = [
     {"marka": "Shell", "il": "ISTANBUL", "ilce": region,
      "fiyatlar": {"Kursunsuz 95": price, "Motorin": price + 11.0},
-     "veri_kaynagi": "epdk.gov.tr/bildirim/shell", "veri_kapsami": "regional_official"}
+     "veri_kaynagi": "epdk.gov.tr/bildirim/shell"}
     for region, price in (("ANADOLU", 74.8), ("AVRUPA", 75.0))
 ]
 
@@ -329,7 +330,7 @@ class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
 
         def targets(item):
             return [s for s in self.STATIONS
-                    if db_utils._station_district_in_istanbul_region(s["ilce"], item["ilce"])]
+                    if _station_district_in_istanbul_region(s["ilce"], item["ilce"])]
 
         self._run(
             lambda items: db_utils.save_to_supabase(items, default_brand="Shell"),
@@ -342,6 +343,48 @@ class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
 
         self.assertEqual(_deactivations(client), [])
 
+
+class YazmaHatasiTest(unittest.TestCase):
+    """Düşen yazma özetin `write_errors`'una sayılır; koşu "success" görünmez."""
+
+    ITEMS = [{"marka": "Petrol Ofisi", "il": il, "veri_kaynagi": PO_SOURCE,
+              "fiyatlar": {"Kursunsuz 95": 74.5, "Motorin": 75.9}} for il in ("ANKARA", "BOLU")]
+
+    def _kaydet(self, client, **yamalar):
+        patch = unittest.mock.patch.object
+        with contextlib.ExitStack() as stack:
+            for yama in _istemci_yamalari(client) + [
+                patch(db_utils, "is_dry_run", return_value=False),
+                patch(db_utils, "is_write_allowed", return_value=True),
+                patch(sanity_gate, "_reference_medians", return_value={}),
+                patch(sanity_gate, "create_system_alert"),
+                patch(sanity_gate, "resolve_system_alerts"),
+                contextlib.redirect_stdout(io.StringIO()),
+                *(patch(db_utils, ad, side_effect=islev) for ad, islev in yamalar.items()),
+            ]:
+                stack.enter_context(yama)
+            return db_utils.save_to_supabase(self.ITEMS, default_brand="Petrol Ofisi")
+
+    def test_dusen_il_sayilir_obur_il_yazilir(self):
+        ozet = self._kaydet(_RecordingClient(), _station_targets=[[{"id": "a"}], RuntimeError("57014")],
+                            _bulk_upsert_prices=[2])
+        self.assertEqual((ozet.stations_touched, ozet.prices_touched, ozet.write_errors), (1, 2, 1))
+
+    def test_dusen_supurge_sayilir(self):
+        client = unittest.mock.MagicMock()
+        client.table.side_effect = RuntimeError("bağlantı koptu")
+        ozet = self._kaydet(client, _station_targets=lambda item: [{"id": item["il"]}],
+                            _bulk_upsert_prices=len)
+        self.assertEqual(ozet.write_errors, 2)  # LPG ve Elektrik süpürgesi
+
+    def test_mevcut_fiyat_okunamazsa_hicbir_satir_yazilmaz(self):
+        """Okuma hatası "hepsi yeni" sayılsaydı değişmemiş fiyatlar değişmiş görünürdü."""
+        client = unittest.mock.MagicMock()
+        client.table.return_value.select.return_value.in_.return_value.execute.side_effect = RuntimeError("57014")
+        with unittest.mock.patch.object(database_writes, "supabase", client):
+            with self.assertRaises(RuntimeError):
+                database_writes._bulk_upsert_prices([{"istasyon_id": "a", "yakit_tipi": "LPG", "fiyat": 46.5}])
+        client.table.return_value.upsert.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

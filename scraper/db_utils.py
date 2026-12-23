@@ -13,7 +13,7 @@ from models import SaveSummary
 from known_outages import EXIT_SOURCE_GONE
 
 # Export config & utilities
-from config import supabase, is_dry_run, is_write_allowed, CANONICAL_FUELS, OFFICIAL_REGIONAL_SOURCES, allow_inferred_data, OFFICIAL_STATION_SOURCES
+from config import supabase, is_dry_run, is_write_allowed, CANONICAL_FUELS, OFFICIAL_REGIONAL_SOURCES, OFFICIAL_STATION_SOURCES
 from normalization import (
     clean_text,
     normalize_city,
@@ -24,10 +24,10 @@ from normalization import (
     parse_price,
     parse_coordinate,
     istanbul_region_from_city,
-    _station_district_in_istanbul_region,  # test `db_utils.` üzerinden çağırıyor
 )
 
 from matching import _station_targets
+from sanity_gate import ReferansOkunamadi, apply_sanity_gate
 from database_writes import (
     _bulk_upsert_prices,
     _bulk_write_station_inventory,
@@ -50,8 +50,6 @@ def _apply_sanity_gate_for_brands(
     fazladan muaf tutulan bir yakıt yalnızca "unknown'a düşürmeyi geciktirir",
     pg_cron zaten yaşa göre düşürür.
     """
-    from sanity_gate import apply_sanity_gate
-
     by_brand: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         by_brand.setdefault(item["marka"], []).append(item)
@@ -68,14 +66,12 @@ def _apply_sanity_gate_for_brands(
 # Hedef bazlı kazıma yapan botlarda bir koşunun "sağlıklı" sayılması için
 # okunması gereken hedef oranı. Altına düşen koşu başarısız DEĞİL 'degraded'
 # sayılır — gerekçe için bkz. finish_bot_run.
-# Mekanizma silinen Shell fiyat botu için kuruldu; 20 Ara 2026 itibarıyla
-# rotasyonda hedef bazlı bot yok, ama genel ve testli olduğu için duruyor.
 MIN_TARGET_COVERAGE = 0.70
-# Bot başına daha sıkı eşik. EPDK'da her bölge bir ildir ve her ilde Shell
-# bildirimi beklenir (20 Aralık 2026: 82/82); tek bir eksik bölge o ilin bütün
-# Shell istasyonlarının fiyatsız kalması demektir (ör. İstanbul Avrupa 111
-# istasyon). %70'lik genel eşik bunu 25 bölge düşene kadar göstermezdi.
-MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0}
+# Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 82/82 bölge,
+# Total ve TP 81/81 il); tek eksik il, markanın o ildeki bütün istasyonlarının
+# fiyatı tazelenmedi demektir (ör. İstanbul Avrupa'da 111 Shell istasyonu).
+# %70'lik genel eşik bunu 25 il düşene kadar göstermezdi.
+MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0}
 
 
 def min_target_coverage(bot_name: str) -> float:
@@ -99,6 +95,9 @@ def finish_bot_run(
     aylarca 'success' görünmesine yol açıyordu (yol haritası S0-1). Yazılan
     kayıt sayısına (prices/stations) göre başarısızlık kararı VERİLMEZ:
     zero-cost diff nedeniyle değişmemiş fiyatlar meşru olarak 0 yazım üretir.
+    Ama tek bir yazma bile DÜŞTÜYSE koşu başarısızdır ve yeniden denenir (yazma
+    yolu tekrara dayanıklı): Opet envanteri 20 hafta "success" görünürken hiç
+    yazılamamıştı.
 
     --- Hedef kapsaması: Faz 0'ın kapatmadığı boşluk ---------------------------
 
@@ -149,6 +148,13 @@ def finish_bot_run(
         )
         return 1
 
+    if summary and summary.write_errors:
+        print(
+            f"[FAIL] {bot_name}: {summary.write_errors} veritabanı yazması düştü — "
+            "veri eksik yazıldı."
+        )
+        return 1
+
     if targets_total:
         coverage = (targets_ok or 0) / targets_total
         threshold = min_target_coverage(bot_name)
@@ -186,36 +192,18 @@ def normalize_scraped_item(item: dict[str, Any], default_brand: str | None = Non
     if not brand or not city or not prices:
         return None
 
-    station_name = clean_text(item.get("istasyon_adi"))
-    latitude = parse_coordinate(item.get("enlem"), latitude=True)
-    longitude = parse_coordinate(item.get("boylam"), latitude=False)
-
-    source = clean_text(item.get("veri_kaynagi")) or brand
-    is_official_regional = source in OFFICIAL_REGIONAL_SOURCES
-
-    if "Fullet Verisi" in station_name:
+    # Bütün fiyat kaynakları il ya da ilçe düzeyindedir; istasyon bazlı satır
+    # yazılsaydı `_station_targets` onu bütün ile yayardı.
+    source = clean_text(item.get("veri_kaynagi"))
+    if source not in OFFICIAL_REGIONAL_SOURCES:
         return None
-
-    if not allow_inferred_data() and not is_official_regional:
-        if not station_name:
-            return None
-        if latitude is None or longitude is None:
-            return None
-
-    if not station_name:
-        station_name = ""
 
     return {
         "marka": brand,
-        "isim": station_name,
         "il": city,
         "ilce": district,
-        "adres": clean_text(item.get("adres")) or None,
-        "enlem": latitude,
-        "boylam": longitude,
         "fiyatlar": prices,
         "veri_kaynagi": source,
-        "veri_kapsami": "regional_official" if is_official_regional and not station_name else "station_official",
     }
 
 
@@ -386,53 +374,87 @@ def _apply_province_fallback_prices(
         )
 
 
+def _prepare_prices(
+    data: Iterable[dict[str, Any]],
+    default_brand: str | None,
+    dry_run: bool | None,
+) -> tuple[list[dict[str, Any]], set[str], SaveSummary]:
+    """Kazınan fiyatları doğrular ve çapraz doğrulama kapısından geçirir.
+
+    Döner: (yazılacak satırlar, kapının reddettiği yakıtlar, özet). Yazılacak satır
+    yoksa (dry-run, yazma izni yok, kapı her şeyi reddetti) özet koşunun sonucudur.
+    """
+    normalized, skipped = normalize_scraped_data(data, default_brand=default_brand)
+    dry = is_dry_run() if dry_run is None else dry_run
+    brands = tuple(sorted({item["marka"] for item in normalized}))
+    price_count = sum(len(item["fiyatlar"]) for item in normalized)
+    counts = f"{len(normalized)}, prices: {price_count}, skipped: {skipped}, brands: {', '.join(brands) or '-'}"
+
+    if dry:
+        print(f"[DRY] Valid items: {counts}")
+        return [], set(), SaveSummary(len(normalized), price_count, skipped, brands)
+
+    if not is_write_allowed():
+        print("[SAFE] DB write blocked. Set FULLET_ALLOW_DB_WRITE=1 to write live data.")
+        print(f"[SAFE] Pending items: {counts}")
+        return [], set(), SaveSummary(0, 0, skipped + len(normalized), brands)
+
+    if not supabase:
+        print("[WARN] Supabase env values are missing. Nothing was written.")
+        return [], set(), SaveSummary(skipped_items=skipped)
+
+    # Çapraz doğrulama kapısı (yol haritası S1-4) — bkz. sanity_gate.py
+    try:
+        kept, rejected_fuels = _apply_sanity_gate_for_brands(normalized)
+    except ReferansOkunamadi:
+        return [], set(), SaveSummary(skipped_items=skipped + len(normalized), write_errors=1)
+    skipped += len(normalized) - len(kept)
+    if not kept:
+        print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
+    return kept, rejected_fuels, SaveSummary(skipped_items=skipped)
+
+
+def _sweep_unreported_fuels(
+    station_fuels: dict[str, set[str]],
+    rejected_fuels: set[str],
+) -> tuple[int, int]:
+    """Bu koşuda fiyatı gelmeyen yakıtları unknown yapar; (değişen satır, düşen yazma) döner.
+
+    Kapının reddettiği yakıt "raporlanmadı" sayılmaz: reddetmek "bu değere
+    güvenmiyorum" demektir, "bu istasyonda bu yakıt yok" demek değildir. Muaf
+    tutulmazsa kapı, koruması gereken sağlam fiyatları unknown'a çevirirdi.
+    """
+    swept = write_errors = 0
+    for fuel in CANONICAL_FUELS:
+        if fuel in rejected_fuels:
+            continue
+        unreported = [station_id for station_id, fuels in station_fuels.items() if fuel not in fuels]
+        for batch in _chunks(unreported, 500):
+            try:
+                response = (
+                    supabase.table("fiyatlar")
+                    .update({"price_status": "unknown"})
+                    .in_("istasyon_id", batch)
+                    .eq("yakit_tipi", fuel)
+                    .neq("price_status", "unknown")
+                    .execute()
+                )
+                swept += len(response.data or [])
+            except Exception as exc:
+                write_errors += 1
+                print(f"[WARN] unknown price status update failed for {fuel}: {exc}")
+    return swept, write_errors
+
+
 def save_regional_prices_to_supabase(
     data: Iterable[dict[str, Any]],
     *,
     default_brand: str | None = None,
     dry_run: bool | None = None,
 ) -> SaveSummary:
-    normalized, skipped = normalize_scraped_data(data, default_brand=default_brand)
-    regional_items = [
-        item
-        for item in normalized
-        if item.get("veri_kapsami") == "regional_official"
-        and not item.get("isim")
-        and item.get("enlem") is None
-        and item.get("boylam") is None
-    ]
-    if len(regional_items) != len(normalized):
-        return save_to_supabase(
-            data,
-            default_brand=default_brand,
-            dry_run=dry_run,
-        )
-
-    dry = is_dry_run() if dry_run is None else dry_run
-    brands = sorted({item["marka"] for item in normalized})
-    price_count = sum(len(item["fiyatlar"]) for item in normalized)
-
-    if dry:
-        print(f"[DRY] Valid regional items: {len(normalized)}, prices: {price_count}, skipped: {skipped}, brands: {', '.join(brands) or '-'}")
-        return SaveSummary(len(normalized), price_count, skipped, tuple(brands))
-
-    if not is_write_allowed():
-        print("[SAFE] DB write blocked. Set FULLET_ALLOW_DB_WRITE=1 to write live data.")
-        print(f"[SAFE] Pending regional items: {len(normalized)}, prices: {price_count}, skipped: {skipped}, brands: {', '.join(brands) or '-'}")
-        return SaveSummary(0, 0, skipped + len(normalized), tuple(brands))
-
-    if not supabase:
-        print("[WARN] Supabase env values are missing. Nothing was written.")
-        return SaveSummary(0, 0, skipped, ())
-
-    # Çapraz doğrulama kapısı: bir yakıtın medyanı diğer markalardan %10'dan
-    # fazla sapıyorsa o yakıt yazılmaz (yol haritası S1-4).
-    before = len(normalized)
-    normalized, rejected_fuels = _apply_sanity_gate_for_brands(normalized)
-    skipped += before - len(normalized)
+    normalized, rejected_fuels, summary = _prepare_prices(data, default_brand, dry_run)
     if not normalized:
-        print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
-        return SaveSummary(0, 0, skipped, ())
+        return summary
 
     refreshed_at = datetime.now(timezone.utc).isoformat()
     stations_by_brand_city = _load_brand_stations(item["marka"] for item in normalized)
@@ -479,41 +501,17 @@ def save_regional_prices_to_supabase(
             }).in_("id", batch).execute()
 
     prices_touched = _bulk_upsert_prices(price_rows)
-    for fuel in CANONICAL_FUELS:
-        # Kapının reddettiği yakıtı "raporlanmadı" sayma: reddetmek
-        # "bu değere güvenmiyorum" demektir, "bu istasyonda bu yakıt yok"
-        # demek değildir. Muaf tutulmazsa kapı, mevcut sağlam fiyatları
-        # unknown'a çevirir — koruması gereken veriyi silerdi.
-        if fuel in rejected_fuels:
-            continue
-        stale_station_ids = [
-            station_id
-            for station_id, fuels in station_fuels.items()
-            if fuel not in fuels
-        ]
-        for batch in _chunks(stale_station_ids, 500):
-            try:
-                response = (
-                    supabase.table("fiyatlar")
-                    .update({"price_status": "unknown"})
-                    .in_("istasyon_id", batch)
-                    .eq("yakit_tipi", fuel)
-                    .neq("price_status", "unknown")
-                    .execute()
-                )
-                prices_touched += len(response.data or [])
-            except Exception as exc:
-                print(f"[WARN] unknown price status update failed for {fuel}: {exc}")
+    swept, write_errors = _sweep_unreported_fuels(station_fuels, rejected_fuels)
+    prices_touched += swept
 
     stations_touched = len(station_fuels)
-    print(f"[OK] {stations_touched} stations and {prices_touched} prices processed. Skipped: {skipped}.")
-
-
+    print(f"[OK] {stations_touched} stations and {prices_touched} prices processed. Skipped: {summary.skipped_items}.")
     return SaveSummary(
         stations_touched=stations_touched,
         prices_touched=prices_touched,
-        skipped_items=skipped,
+        skipped_items=summary.skipped_items,
         brands=tuple(sorted(brands_touched)),
+        write_errors=write_errors,
     )
 
 
@@ -523,34 +521,12 @@ def save_to_supabase(
     default_brand: str | None = None,
     dry_run: bool | None = None,
 ) -> SaveSummary:
-    normalized, skipped = normalize_scraped_data(data, default_brand=default_brand)
-    dry = is_dry_run() if dry_run is None else dry_run
-
-    if dry:
-        brands = sorted({item["marka"] for item in normalized})
-        price_count = sum(len(item["fiyatlar"]) for item in normalized)
-        print(f"[DRY] Valid items: {len(normalized)}, prices: {price_count}, skipped: {skipped}, brands: {', '.join(brands) or '-'}")
-        return SaveSummary(len(normalized), price_count, skipped, tuple(brands))
-
-    if not is_write_allowed():
-        brands = sorted({item["marka"] for item in normalized})
-        price_count = sum(len(item["fiyatlar"]) for item in normalized)
-        print("[SAFE] DB write blocked. Set FULLET_ALLOW_DB_WRITE=1 to write live data.")
-        print(f"[SAFE] Pending items: {len(normalized)}, prices: {price_count}, skipped: {skipped}, brands: {', '.join(brands) or '-'}")
-        return SaveSummary(0, 0, skipped + len(normalized), tuple(brands))
-
-    if not supabase:
-        print("[WARN] Supabase env values are missing. Nothing was written.")
-        return SaveSummary(0, 0, skipped, ())
-
-    # Çapraz doğrulama kapısı (yol haritası S1-4) — bkz. sanity_gate.py
-    before = len(normalized)
-    normalized, rejected_fuels = _apply_sanity_gate_for_brands(normalized)
-    skipped += before - len(normalized)
+    normalized, rejected_fuels, summary = _prepare_prices(data, default_brand, dry_run)
     if not normalized:
-        print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
-        return SaveSummary(0, 0, skipped, ())
+        return summary
 
+    skipped = summary.skipped_items
+    write_errors = 0
     stations_touched = 0
     prices_touched = 0
     brands_touched: set[str] = set()
@@ -561,11 +537,11 @@ def save_to_supabase(
             targets = _station_targets(item)
             station_ids = [target["id"] for target in targets]
             refreshed_at = datetime.now(timezone.utc).isoformat()
-            
+
             fuels = set(item["fiyatlar"])
             for station_id in station_ids:
                 station_fuels.setdefault(station_id, set()).update(fuels)
-                
+
             price_rows = [
                 {
                     "istasyon_id": station_id,
@@ -583,39 +559,19 @@ def save_to_supabase(
                 brands_touched.add(item["marka"])
         except Exception as exc:
             skipped += 1
-            print(f"[WARN] DB write skipped for {item.get('marka')} {item.get('il')} {item.get('ilce')}: {exc}")
+            write_errors += 1
+            print(f"[WARN] DB write skipped for {item['marka']} {item['il']} {item['ilce']}: {exc}")
 
-    for fuel in CANONICAL_FUELS:
-        # bkz. save_regional_prices_to_supabase'deki aynı muafiyet.
-        if fuel in rejected_fuels:
-            continue
-        stale_station_ids = [
-            station_id
-            for station_id, fuels in station_fuels.items()
-            if fuel not in fuels
-        ]
-        for batch in _chunks(stale_station_ids, 500):
-            try:
-                response = (
-                    supabase.table("fiyatlar")
-                    .update({"price_status": "unknown"})
-                    .in_("istasyon_id", batch)
-                    .eq("yakit_tipi", fuel)
-                    .neq("price_status", "unknown")
-                    .execute()
-                )
-                prices_touched += len(response.data or [])
-            except Exception as exc:
-                print(f"[WARN] unknown price status update failed for {fuel}: {exc}")
+    swept, sweep_errors = _sweep_unreported_fuels(station_fuels, rejected_fuels)
+    prices_touched += swept
 
     print(f"[OK] {stations_touched} stations and {prices_touched} prices processed. Skipped: {skipped}.")
-
-
     return SaveSummary(
         stations_touched=stations_touched,
         prices_touched=prices_touched,
         skipped_items=skipped,
         brands=tuple(sorted(brands_touched)),
+        write_errors=write_errors + sweep_errors,
     )
 
 
@@ -642,19 +598,11 @@ def save_station_inventory_to_supabase(
         print("[WARN] Supabase env values are missing. Nothing was written.")
         return SaveSummary(0, 0, skipped, ())
 
-    stations_touched = 0
-    brands_touched = set(brands)
     try:
         stations_touched = _bulk_write_station_inventory(normalized)
     except Exception as exc:
-        skipped += len(normalized)
-        brands_touched = set()
         print(f"[WARN] Station inventory bulk write failed: {exc}")
+        return SaveSummary(skipped_items=skipped + len(normalized), write_errors=1)
 
     print(f"[OK] {stations_touched} official station inventory rows processed. Skipped: {skipped}.")
-    return SaveSummary(
-        stations_touched=stations_touched,
-        prices_touched=0,
-        skipped_items=skipped,
-        brands=tuple(sorted(brands_touched)),
-    )
+    return SaveSummary(stations_touched, 0, skipped, tuple(brands))

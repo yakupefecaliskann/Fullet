@@ -38,6 +38,8 @@ def scrape_fuel_news():
             if not title or not link:
                 continue
 
+            # İlk " - "den sonrası yayın adıdır. Sondan bölmek denendi (23 Ara 2026, 100
+            # başlık): hiçbirini düzeltmedi, dördünde sitenin tanıtım metnini bıraktı.
             clean_title = title.split(" - ")[0].strip()
             parsed_date = None
             if pub_date:
@@ -110,8 +112,8 @@ def save_news(news_items):
             write_errors += 1
             print(f"[WARN] News write skipped: {exc}")
 
-    if write_errors == len(news_items):
-        print("[FAIL] All news writes failed.")
+    if write_errors:
+        print(f"[FAIL] {write_errors}/{len(news_items)} news writes failed.")
         return -1
 
     return inserted

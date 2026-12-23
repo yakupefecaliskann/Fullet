@@ -6,8 +6,9 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from column_mapping import prices_from_row, resolve_fuel_columns
-from http_utils import HTTP
-from db_utils import finish_bot_run, normalize_city, save_regional_prices_to_supabase
+from http_utils import HTTP, scrape_targets
+from db_utils import finish_bot_run, save_regional_prices_to_supabase
+from normalization import PROVINCES, normalize_city, normalize_province
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -29,10 +30,6 @@ def _price_page_urls():
     soup = BeautifulSoup(response.text, "html.parser")
     urls = []
     seen = set()
-    # "-akaryakit-fiyatlari" son ekiyle eşleşen ama il sayfası OLMAYAN
-    # bağlantılar (örn. /gecmis-akaryakit-fiyatlari) elenmeli; aksi halde
-    # "GECMIS" sahte bir il gibi kazınıp boşa istek üretiyor.
-    non_city_slugs = {"gecmis", "guncel", "tarihce"}
     for link in soup.select("a[href$='-akaryakit-fiyatlari']"):
         href = link.get("href")
         if not href:
@@ -40,7 +37,8 @@ def _price_page_urls():
         url = urljoin(BASE_URL, href)
         if url in seen or url == f"{BASE_URL}/akaryakit-fiyatlari":
             continue
-        if _city_from_url(url).strip().lower().replace(" ", "-") in non_city_slugs:
+        # Aynı son ekle il olmayan sayfalar da var (/gecmis-..., /yeni-sehir0-...).
+        if normalize_province(_city_from_url(url)) not in PROVINCES:
             continue
         seen.add(url)
         urls.append(url)
@@ -119,23 +117,24 @@ def _parse_city_page(url):
 
 
 def scrape_data():
+    """(satırlar, fiyat veren il sayfası, toplam il sayfası) döner."""
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Türkiye Petrolleri bot started.")
-    scraped_data = []
-
     try:
         urls = _price_page_urls()
-        print(f"[INFO] TP price pages: {len(urls)}")
-        for url in urls:
-            scraped_data.extend(_parse_city_page(url))
     except Exception as exc:
-        print(f"[WARN] Türkiye Petrolleri scrape failed: {exc}")
-
-    return scraped_data
+        print(f"[WARN] Türkiye Petrolleri il listesi okunamadı: {exc}")
+        return [], 0, 0
+    print(f"[INFO] TP price pages: {len(urls)}")
+    rows, targets_ok = scrape_targets("Türkiye Petrolleri", urls, _parse_city_page)
+    return rows, targets_ok, len(urls)
 
 
 if __name__ == "__main__":
     start_time = datetime.now()
-    data = scrape_data()
+    data, targets_ok, targets_total = scrape_data()
     summary = save_regional_prices_to_supabase(data, default_brand="Türkiye Petrolleri")
     print(f"[OK] Türkiye Petrolleri finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("tp_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(finish_bot_run(
+        "tp_bot.py", scraped=len(data), summary=summary,
+        targets_ok=targets_ok, targets_total=targets_total,
+    ))
