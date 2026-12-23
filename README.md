@@ -20,7 +20,7 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 | `database/` | Migration'a henüz alınmamış canlı yapıların kaynağı (pg_cron işleri, admin gözlem tabloları) ve canlı şemayı okuyan salt okur sorgu. `database/arsiv/` çalıştırılmaz. |
 | `admin_panel/` | Yönetim ve gözlem paneli (Vite + React), GitHub Pages'te yayında. |
 | `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB imza doğrulaması. |
-| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` Pages yayını (durum uygulaması ve /veri/v1). |
+| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` Pages yayını (durum uygulaması, /veri/v1 ve il fiyat sayfaları /fiyat). |
 | `docs/` | Belgeler (aşağıda). |
 
 ## Veri akışı
