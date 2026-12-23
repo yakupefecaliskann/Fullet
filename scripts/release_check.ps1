@@ -111,6 +111,10 @@ try {
         Invoke-Step "AAB imza dogrulamasi" {
             & (Join-Path $PSScriptRoot "verify_aab_signature.ps1")
         }
+
+        Invoke-Step "AAB islemci turleri" {
+            & (Join-Path $PSScriptRoot "verify_aab_abis.ps1")
+        }
     }
 
     Write-Host ""
