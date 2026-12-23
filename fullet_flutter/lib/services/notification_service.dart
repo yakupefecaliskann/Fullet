@@ -129,7 +129,13 @@ class NotificationService {
   static const ayarKanali = MethodChannel('fullet/bildirim_ayarlari');
 
   /// Telefonun Fullet bildirimleri sayfasını açar (MainActivity.kt).
-  static Future<void> ayarlariAc() => ayarKanali.invokeMethod<void>('ac');
+  static Future<void> ayarlariAc() async {
+    try {
+      await ayarKanali.invokeMethod<void>('ac');
+    } on PlatformException catch (hata) {
+      appLog('Bildirim ayarları açılamadı: $hata');
+    }
+  }
 
   static Future<bool> areNotificationsEnabled() async {
     final android = _plugin.resolvePlatformSpecificImplementation<

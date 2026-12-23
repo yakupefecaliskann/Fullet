@@ -28,16 +28,14 @@ if ($degerler["SUPABASE_URL"] -notlike "https://*") { $hata += "SUPABASE_URL bos
 if ($degerler["SUPABASE_PUBLISHABLE_KEY"] -notlike "sb_publishable_*") {
     $hata += "SUPABASE_PUBLISHABLE_KEY bos ya da baska turden"
 }
-# Yonetici anahtari uygulamaya girerse herkes veritabanina yazabilir. Eski
-# bicimdeki anahtarin rolu, JWT'nin ortadaki parcasinda yazar.
-foreach ($ad in $degerler.Keys) {
-    $deger = $degerler[$ad]
-    if ($deger -like "eyJ*") {
-        $orta = "$($deger.Split('.')[1])".Replace("-", "+").Replace("_", "/")
-        $orta = $orta.PadRight($orta.Length + (4 - $orta.Length % 4) % 4, "=")
-        try { $rol = ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($orta)) | ConvertFrom-Json).role } catch { $rol = "okunamadi" }
-        if ($rol -ne "anon") { $hata += "$ad uygulamaya konmamasi gereken bir anahtar (rol: $rol)" }
-    }
+# Yonetici anahtari uygulamaya girerse herkes veritabanina yazabilir. Dosya
+# pakete oldugu gibi konur, bu yuzden yorumlar dahil butun metne bakilir. Eski
+# bicimdeki anahtarin (JWT) rolu ortadaki parcasinda yazar.
+foreach ($jwt in [regex]::Matches(($satirlar -join "`n"), "eyJ[\w-]+\.([\w-]+)")) {
+    $orta = $jwt.Groups[1].Value.Replace("-", "+").Replace("_", "/")
+    $orta = $orta.PadRight($orta.Length + (4 - $orta.Length % 4) % 4, "=")
+    try { $rol = ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($orta)) | ConvertFrom-Json).role } catch { $rol = "okunamadi" }
+    if ($rol -ne "anon") { $hata += "uygulamaya konmamasi gereken bir anahtar var (rol: $rol)" }
 }
 if ($satirlar -match "SERVICE_ROLE|sb_secret_") { $hata += "yonetici anahtari var" }
 
