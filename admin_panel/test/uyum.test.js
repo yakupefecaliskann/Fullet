@@ -117,7 +117,7 @@ describe('uygulama verisi (B8) ile aynı sınırlar', () => {
   });
 });
 
-describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
+describe('run_all_bots ve zamanlayıcı ile aynı botlar ve saatler', () => {
   const BOTLAR = kok('scraper/run_all_bots.py');
   it('fiyat botları birebir aynı', () => {
     expect([...FIYAT_BOTLARI].sort()).toEqual(dolu(tirnakli(blok(BOTLAR, 'PRICE_BOTS'))).sort());
@@ -126,7 +126,9 @@ describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
     expect([...DIGER_BOTLAR].sort()).toEqual([...dolu(tirnakli(blok(BOTLAR, 'STATION_BOTS'))), 'news_bot.py'].sort());
   });
   it('fiyat koşusu saatleri', () => {
-    const cron = kok('.github/workflows/otopilot.yml').match(/cron: "(\d+) ([\d,]+) \* \* \*"/);
+    // Asıl saat pg_cron'da; otopilot.yml'deki cron'lar 40 dk sonraki yedek.
+    const cron = kok('supabase/migrations/20261223130000_otopilot_zamanlayici.sql')
+      .match(/'fullet-otopilot-fiyat', '(\d+) ([\d,]+) \* \* \*'/);
     expect(FIYAT_KOSU_DAKIKASI).toBe(Number(cron[1]));
     expect(FIYAT_KOSU_SAATLERI_UTC).toEqual(cron[2].split(',').map(Number));
   });

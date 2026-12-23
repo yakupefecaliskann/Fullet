@@ -55,7 +55,7 @@ export const MIN_YAKIT_KAPSAMI = 0.9;
 export const TAZE_SAAT = 18;
 export const BAYAT_SAAT = 48;
 
-// Fiyat koşusu UTC 03:20, 09:20, 15:20, 21:20 (otopilot.yml). GitHub zamanlaması
+// Fiyat koşusu UTC 03:20, 09:20, 15:20, 21:20 (pg_cron, B12). GitHub zamanlaması
 // saatlerce gecikebiliyor (20 Aralık 2026: 5 sa 23 dk) ve koşuların yaklaşık
 // yarısını hiç başlatmıyor (30 günde po_bot 60/120). Sarı sınır
 // backend_health_check.BOT_SILENCE_HOURS["price"] uyarısıyla aynı 12 saat: 8
