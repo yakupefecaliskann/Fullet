@@ -38,6 +38,7 @@ FiyatOnerisi? fiyatOnerisi(
 
 /// Fiyat son değişiminden beri aynıdır. Değişim bilinmiyorsa yalnızca yayının
 /// gününden beri geçerli sayılır: kaynağı kesilip dönen markada (Shell, Aralık
-/// 2026) aradaki zam geçmişe yazılmaz ve değişim boş gelir.
+/// 2026) aradaki zam geçmişe yazılmaz ve değişim boş gelir. Kesintiden önce
+/// kayıtlı bir değişim varsa o gelir; bu durum ayırt edilemez.
 bool _oGunGecerli(MarkaFiyati f, DateTime gun, DateTime olusturma) =>
     !turkiyeGunu(f.sonDegisim?.tarih ?? olusturma).isAfter(gun);
