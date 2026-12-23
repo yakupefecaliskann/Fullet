@@ -9,18 +9,7 @@ from freshness import (
     STALE_MAX_HOURS,
     needs_verification_write,
     now_utc,
-    status_for_age,
 )
-
-
-class StatusForAgeTest(unittest.TestCase):
-    def test_thresholds(self):
-        self.assertEqual(status_for_age(0), "fresh")
-        self.assertEqual(status_for_age(FRESH_MAX_HOURS), "fresh")
-        self.assertEqual(status_for_age(FRESH_MAX_HOURS + 0.1), "stale")
-        self.assertEqual(status_for_age(STALE_MAX_HOURS), "stale")
-        self.assertEqual(status_for_age(STALE_MAX_HOURS + 0.1), "unknown")
-        self.assertEqual(status_for_age(None), "unknown")
 
 
 class NeedsVerificationWriteTest(unittest.TestCase):

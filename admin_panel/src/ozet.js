@@ -85,7 +85,7 @@ export const KULLANIM_PENCERELERI = {
 // Ekranda gösterilen en çok sürüm sayısı (geri kalanı listede yok, sayıda var).
 export const GOSTERILEN_SURUM_SAYISI = 5;
 
-// run_all_bots.PRICE_BOTS (+ B9'un epdk_bot'u; main'e girene kadar kaydı yok, satırı görünmez).
+// run_all_bots.PRICE_BOTS.
 export const FIYAT_BOTLARI = ['po_bot.py', 'opet_bot.py', 'epdk_bot.py', 'total_bot.py', 'aytemiz_bot.py', 'tp_bot.py'];
 // run_all_bots.STATION_BOTS (pazar 01:40 UTC) ve haber botu (05:50, 17:50 UTC).
 export const DIGER_BOTLAR = [

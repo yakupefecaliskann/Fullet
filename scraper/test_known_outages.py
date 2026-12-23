@@ -4,7 +4,7 @@ Bu testlerin varlık sebebi, mekanizmanın KÖTÜYE gidebileceği üç yol:
   1. Parser kırıklığını da susturmaya başlaması,
   2. Süresi dolduğu hâlde susturmaya devam etmesi,
   3. Kaynak geri döndükten sonra kaydın sessizce yerinde kalması.
-Üçü de mekanizmayı `TOLERATED_FAILURE_BOTS`'un kaldırılma sebebine geri
+Üçü de mekanizmayı, kaldırılan "tolere edilen botlar" listesine geri
 çevirirdi. Aşağıdaki testler üçünü de kilitler.
 """
 
@@ -128,7 +128,7 @@ class OrchestratorOutcomeTest(unittest.TestCase):
              unittest.mock.patch.object(run_all_bots, "record_bot_run") as record, \
              contextlib.redirect_stdout(buffer):
             outcome = run_all_bots._run_subprocess_once(
-                "dummy_bot.py", None, 60, "prices"
+                "dummy_bot.py", 60, "prices"
             )
         return outcome, record, buffer.getvalue()
 
@@ -261,7 +261,9 @@ class HealthCheckSilenceTest(unittest.TestCase):
 
     def test_record_never_suppresses_an_unrelated_bot(self):
         """Kayıt bot adına bağlı; başka bir botun sessizliği etkilenmemeli."""
-        self.assertIsNone(active_outage_for_bot("opet_bot.py"))
+        with unittest.mock.patch.object(known_outages, "KNOWN_OUTAGES", (_outage(),)):
+            self.assertIsNotNone(active_outage_for_bot("dummy_bot.py"))
+            self.assertIsNone(active_outage_for_bot("opet_bot.py"))
 
 
 class RegistryIntegrityTest(unittest.TestCase):

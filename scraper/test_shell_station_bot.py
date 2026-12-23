@@ -16,8 +16,11 @@ Burada yalnizca Shell'e ozgu iki risk test edilir; ikisi de CANLIDA gerceklesti:
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import unittest
+import unittest.mock
 
 import shell_station_bot as bot
 
@@ -122,32 +125,23 @@ class AdrestenIlCikarimiTest(unittest.TestCase):
 class DetayIlceTamamlamaTest(unittest.TestCase):
     """Adres ilceyi vermezse bolge adindan tamamlanir — ama ayni ilse."""
 
-    def _detay(self, adres, grup_adi, monkey):
+    def _detay(self, adres, grup_adi):
         props = {"location": {
             "location_id": "1", "name": "X", "formatted_address": adres,
             "lat": 40.0, "lng": 30.0,
         }}
-        monkey(props)
-        return bot._parse_station_detail({
-            "url": "https://find.shell.com/tr/fuel/1-x/tr_TR",
-            "group_name": grup_adi,
-            "list_name": "X",
-            "list_address": adres,
-        })
-
-    def setUp(self):
-        self._gercek = bot._page_props
-
-    def tearDown(self):
-        bot._page_props = self._gercek
-
-    def _sabitle(self, props):
-        bot._get = lambda url: ""
-        bot._page_props = lambda text: props
+        with unittest.mock.patch.object(bot, "_get", return_value=""), \
+                unittest.mock.patch.object(bot, "_page_props", return_value=props):
+            return bot._parse_station_detail({
+                "url": "https://find.shell.com/tr/fuel/1-x/tr_TR",
+                "group_name": grup_adi,
+                "list_name": "X",
+                "list_address": adres,
+            })
 
     def test_bos_ilce_bolge_adindan_tamamlanir(self):
         kayit = self._detay("ATATURK BULVARI. 12, 02000, ADIYAMAN, TR",
-                            "MERKEZ ADIYAMAN", self._sabitle)
+                            "MERKEZ ADIYAMAN")
         self.assertEqual((kayit["il"], kayit["ilce"]), ("ADIYAMAN", "MERKEZ"))
 
     def test_farkli_ildeki_bolge_adi_ilceyi_TASIMAZ(self):
@@ -157,12 +151,12 @@ class DetayIlceTamamlamaTest(unittest.TestCase):
         var olmayan bir (il, ilce) ciftine sokup fiyatsiz birakirdi.
         """
         kayit = self._detay("ATATURK BULVARI. 12, 02000, ADIYAMAN, TR",
-                            "MERKEZ MALATYA", self._sabitle)
+                            "MERKEZ MALATYA")
         self.assertEqual((kayit["il"], kayit["ilce"]), ("ADIYAMAN", ""))
 
     def test_adres_ili_vermezse_bolge_adi_devralir(self):
         kayit = self._detay("SAIR NEDIM CAD., 34330, AKARETLER BESIKTAS, TR",
-                            "BESIKTAS ISTANBUL", self._sabitle)
+                            "BESIKTAS ISTANBUL")
         self.assertEqual((kayit["il"], kayit["ilce"]), ("ISTANBUL", "BESIKTAS"))
 
 
@@ -174,41 +168,32 @@ class DizinKapsamasiTest(unittest.TestCase):
     anlasilmaz. Bot bunun yerine basarisiz olur ve alarm acar.
     """
 
-    def setUp(self):
-        self._index = bot._locations_index
-        self._links = bot._station_links
+    def _topla(self, index, links):
+        with unittest.mock.patch.object(bot, "_locations_index", return_value=index), \
+                unittest.mock.patch.object(bot, "_station_links", links), \
+                unittest.mock.patch.object(bot, "_parse_station_detail",
+                                           return_value={"marka": "Shell", "il": "ANKARA"}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return bot._ham_kayitlari_topla()
 
-    def tearDown(self):
-        bot._locations_index = self._index
-        bot._station_links = self._links
+    @staticmethod
+    def _baglantilar(adet):
+        return [{"group_name": "A", "url": f"s{i}", "list_name": "X", "list_address": ""}
+                for i in range(adet)]
 
     def test_esigin_altinda_kalan_kosu_HATA_firlatir(self):
-        bot._locations_index = lambda: [
-            {"name": "A", "url": "u1", "count": 100},
-            {"name": "B", "url": "u2", "count": 100},
-        ]
-
         def kirik_links(page):
             if page["name"] == "A":
-                return [{"group_name": "A", "url": f"s{i}", "list_name": "X",
-                         "list_address": ""} for i in range(50)]
+                return self._baglantilar(50)
             raise RuntimeError("500 Server Error")
 
-        bot._station_links = kirik_links
         with self.assertRaises(bot.SayfaBicimiDegisti):
-            bot._ham_kayitlari_topla()
+            self._topla([{"name": "A", "url": "u1", "count": 100},
+                         {"name": "B", "url": "u2", "count": 100}], kirik_links)
 
     def test_esigin_ustunde_kalan_kosu_devam_eder(self):
-        bot._locations_index = lambda: [{"name": "A", "url": "u1", "count": 10}]
-        bot._station_links = lambda page: [
-            {"group_name": "A", "url": f"s{i}", "list_name": "X", "list_address": ""}
-            for i in range(9)
-        ]
-        bot._parse_station_detail = lambda station: {"marka": "Shell", "il": "ANKARA"}
-        try:
-            self.assertEqual(len(bot._ham_kayitlari_topla()), 9)
-        finally:
-            del bot._parse_station_detail
+        kayitlar = self._topla([{"name": "A", "url": "u1", "count": 10}], lambda page: self._baglantilar(9))
+        self.assertEqual(len(kayitlar), 9)
 
 
 if __name__ == "__main__":

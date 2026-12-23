@@ -2510,10 +2510,10 @@ istasyon fazla gösteriyordu. Workflow yeşil, rapor sakin, admin paneline
 | **F-K3** | Tutundurma çöküşü: D1 dönüş %23,9 → %7,9, D7 %16,1 → %4,8, ortalama açılış 4,6 → 2,1 | ASO'nun ~3× kurulum kazancı delik kovaya akıyor | 📊 ölçüldü, **nedensellik çözülemedi** |
 | **F-Y1** | `ops_report` kör noktası: yalnızca `aktif=true` okuyor, `visibility_status`'u hiç okumuyor | Bakılan tek özet sayı 33 gün boyunca yanlıştı | ✅ düzeltildi |
 | **F-Y2** | İnsan döngüsü kopuk: doğru `WARN`, yeşil workflow, 31 Tem'den beri girilmemiş admin panel | Teşhis 33 gün okunmadı | 📋 raporlandı |
-| **F-G1** | Yetim Edge Function: `fiyat-push` üretimde `ACTIVE` (v4), depoda karşılığı yok, düşürülmüş `push_tokens` tablosunu okuyor | Ölü üretim yüzeyi | ⏳ **silme kullanıcıda** (MCP'de delete yok, CLI token'ı yok) |
-| **F-G2** | `spatial_ref_sys` RLS kapalı (8500 satır, PostGIS sistem tablosu) | Advisor'da kalıcı ERROR gürültüsü; veri hassas değil | ⏳ **yalnızca Dashboard SQL Editor'dan** (owner kısıtı) |
+| **F-G1** | Yetim Edge Function: `fiyat-push` üretimde `ACTIVE` (v4), depoda karşılığı yok, düşürülmüş `push_tokens` tablosunu okuyor | Ölü üretim yüzeyi | ✅ 10 Kas 2026'da silindi |
+| **F-G2** | `spatial_ref_sys` RLS kapalı (8500 satır, PostGIS sistem tablosu) | Advisor'da kalıcı ERROR gürültüsü; veri hassas değil | ✅ 24 Kas 2026: PostGIS `extensions` şemasında, tablo Data API'de yok |
 | **F-G3** | `record_app_heartbeat` anon'a açık ve `install_id` serbest | Tek kullanım metriği dışarıdan şişirilebilir | 📋 raporlandı |
-| **F-O1** | Ölü şema: `user_profiles` / `user_favorites` (0 satır, Firebase öncesi `auth.uid()` politikaları) | Şema gürültüsü, yanlış yola sevk riski | ✅ migration yazıldı, ⏳ **DROP kullanıcıda** |
+| **F-O1** | Ölü şema: `user_profiles` / `user_favorites` (0 satır, Firebase öncesi `auth.uid()` politikaları) | Şema gürültüsü, yanlış yola sevk riski | ✅ 10 Kas 2026'da düşürüldü |
 | **F-O2** | Bağımlılıklar 2 major geride (`firebase_core` 2.32→4.15, `google_sign_in` 6→7, `flutter_local_notifications` 17→22) | `google_sign_in` 7 geçişi girişi kırabilir | 📋 raporlandı |
 | **F-O3** | BP'nin envanter botu yok (diğer 6 markada var); 37 istasyonda donmuş | Kapsam boşluğu | 📋 raporlandı |
 | **F-O4** | `shell_station_bot` hâlâ haftalık 1290 kayıt yazıyor — %100 görünmez envanter için | Beyhude Actions dakikası + DB yazması | 📋 raporlandı |
@@ -2865,8 +2865,8 @@ ne secret'larda ne `otopilot.yml` env'inde vardı. Alarm kanalı hiç bağlanmam
 | # | Bulgu | Etki | Durum |
 |---|---|---|---|
 | **G-K1** | BP kaynağı öldü: `/akaryakit-fiyatlari-bp` → `/istasyonlar/...` → 404. Marka PO'ya devroldu | 37 gizli istasyon; asıl zarar tüm fiyat koşularının kırmızı olması | ✅ kalıcı çıkarıldı |
-| **G-K2** | Alarm kanalı CI'a bağlı değildi | Kritik alarm 18 gün kimseye ulaşmadı | ✅ kod, ⏳ **secret kullanıcıda** |
-| **G-K3** | `spatial_ref_sys`: anon'da INSERT/UPDATE/DELETE/TRUNCATE, RLS kapalı, REST'ten 200 | Tablo bozulursa `get_nearby_stations*` büyük olasılıkla çalışmaz. F-G2 bunu "gürültü" saymıştı | ⏳ Dashboard'dan 42501 ile reddedildi, **Supabase Support talebi açıldı** |
+| **G-K2** | Alarm kanalı CI'a bağlı değildi | Kritik alarm 18 gün kimseye ulaşmadı | ✅ 20 Ara 2026: Discord kanalı kuruldu, gerçek alarmla doğrulandı |
+| **G-K3** | `spatial_ref_sys`: anon'da INSERT/UPDATE/DELETE/TRUNCATE, RLS kapalı, REST'ten 200 | Tablo bozulursa `get_nearby_stations*` büyük olasılıkla çalışmaz. F-G2 bunu "gürültü" saymıştı | ✅ 24 Kas 2026: PostGIS `extensions` şemasına taşındı, tablo Data API'de 404 |
 | **G-K4** | Shell için son karar bekliyordu; 1315 istasyon 61 gündür uygulamada yoktu | Envanterin %18,8'i görünmüyordu | ✅ fiyatsız, konum olarak açıldı (6992 görünür) |
 | **G-Y1** | Test tarih bombası: fikstür `review_by=2026-10-31` | 1 Kasım'dan beri kırık, CI yalnızca push'ta koştuğu için görünmedi | ✅ |
 | **G-Y2** | Discord kodu her `create_system_alert` çağrısında mesaj atıyordu | Bağlansaydı açık Shell uyarıları her koşuda tekrarlanırdı | ✅ yalnızca yeni alarm |
@@ -2880,9 +2880,9 @@ ne secret'larda ne `otopilot.yml` env'inde vardı. Alarm kanalı hiç bağlanmam
 | **G-O3** | Telemetride "Server disconnected" uyarısı | **Veri kaybı yok**: uyarı basılan koşuların satırları tabloda. Yanıt kayboluyor, yazma gerçekleşiyor | 📋 bilerek dokunulmadı |
 | **G-O4** | Flutter paketleri 3 major geride (`firebase_*`, `google_sign_in`) | Girişi kırabilecek geçişler | 📋 cihaz testi ister |
 | **G-D1** | Tutundurma hâlâ zayıf: son 4 haftada 40 kurulumun 4'ü ertesi gün döndü (%10); tek açılışta bırakan %52 → %38 | Küçük örneklem, nedensellik yine çözülemez | 📊 ölçüldü |
-| **G-P1** | Play: tacir durumu 1 Şubat 2027'ye kadar beyan edilmezse uygulama Google Play'den kaldırılır | Yayın kaybı | ⏳ **kullanıcıda** (yasal beyan) |
+| **G-P1** | Play: tacir durumu 1 Şubat 2027'ye kadar beyan edilmezse uygulama Google Play'den kaldırılır | Yayın kaybı | ✅ 10 Kas 2026: beyan onaylandı |
 | **G-P2** | Play Politika durumu "Android 16'yı hedeflemeli" diyor. Üretimdeki kod 8 `targetSdk 36`; eski Kapalı test (Alpha) kodu 5 hâlâ yayında, sebep o olabilir (doğrulanmadı) | Gelecek güncellemeler reddedilebilir; 1.0.5 14 Ekim'de kabul edildi | 📋 izleniyor |
-| **G-P3** | Mağaza açıklaması BP'yi listeliyor, Shell için güncel fiyat vaat ediyordu | Canlı açıklama yanlıştı | ⏳ düzeltildi, 10 Kasım'da Play incelemesine gönderildi |
+| **G-P3** | Mağaza açıklaması BP'yi listeliyor, Shell için güncel fiyat vaat ediyordu | Canlı açıklama yanlıştı | ✅ düzeltildi, yayında |
 
 ---
 

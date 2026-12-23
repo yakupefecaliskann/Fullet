@@ -80,15 +80,15 @@ ISTANBUL_REGION_DISTRICTS = {
     },
 }
 
-def _get_env(*names: str) -> str | None:
+def get_env(*names: str) -> str | None:
     for name in names:
         value = os.environ.get(name)
         if value:
             return value
     return None
 
-SUPABASE_URL = _get_env("SUPABASE_URL")
-SUPABASE_KEY = _get_env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
+SUPABASE_URL = get_env("SUPABASE_URL")
+SUPABASE_KEY = get_env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
 
 supabase: Client | None = None
 if SUPABASE_URL and SUPABASE_KEY:
@@ -102,6 +102,3 @@ def is_dry_run() -> bool:
 
 def is_write_allowed() -> bool:
     return os.environ.get("FULLET_ALLOW_DB_WRITE", "0") == "1"
-
-def allow_inferred_data() -> bool:
-    return os.environ.get("FULLET_ALLOW_INFERRED_DATA", "0") == "1"

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import os
-import sys
 import base64
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,6 +10,13 @@ from uuid import uuid4
 
 from dotenv import load_dotenv
 from supabase import create_client
+
+from config import get_env
+from freshness import age_hours, parse_timestamp
+from known_outages import outage_for_bot
+from run_all_bots import PRICE_BOTS, STATION_BOTS
+from sayfalama import tum_satirlar
+from telemetry import NON_FAILURE_STATUSES, create_system_alert, resolve_system_alerts
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -45,16 +51,12 @@ BOT_SILENCE_HOURS = {
     "station": (8 * 24, 10 * 24),  # kadans 7 gün
     "news": (NEWS_STALE_WARN_HOURS, NEWS_STALE_FAIL_HOURS),  # kadans 12 saat
 }
-load_dotenv(ROOT / "scraper" / ".env")
-load_dotenv(ROOT / "fullet_flutter" / ".env")
 
+# system_alerts'te alarmın kimliği: değişirse canlıdaki açık alarm hiç kapanmaz.
+ALARM_KAYNAGI = "backend_health"
+ALARM_ON_EKI = "Sağlık kontrolü: "
 
-def _env(*names: str) -> str | None:
-    for name in names:
-        value = os.environ.get(name)
-        if value:
-            return value
-    return None
+load_dotenv(ROOT / "fullet_flutter" / ".env")  # yerelde anon anahtar burada
 
 
 def _ok(label: str, detail: str = "") -> None:
@@ -117,8 +119,6 @@ def son_calisan_kosu(service, bot_name: str) -> datetime | None:
     epdk_bot'un tek bir eksik bölgesi (eşik %100) 24 saat sonra bu taramayı
     "bot sessiz" diye kırmızıya çevirirdi; bot oysa 81/82 bölgeyi yazıyor.
     """
-    from telemetry import NON_FAILURE_STATUSES  # main()'deki geç import'larla aynı: modül yüklenirken .env okunmasın
-
     rows = (
         service.table("bot_runs")
         .select("started_at,status")
@@ -130,14 +130,20 @@ def son_calisan_kosu(service, bot_name: str) -> datetime | None:
         .data
         or []
     )
-    return _parse_datetime(rows[0]["started_at"]) if rows else None
+    return parse_timestamp(rows[0]["started_at"]) if rows else None
 
 
 def _warn(label: str, detail: str = "") -> None:
     print(f"[WARN] {label}{': ' + detail if detail else ''}")
 
 
+# Düşen denetim → ayrıntı. Her denetimin kendi alarmı var: tek alarm olsaydı eski
+# haber alarmı açıkken RLS açığı Discord'a düşmezdi.
+_basarisiz: dict[str, str] = {}
+
+
 def _fail(label: str, detail: str = "") -> None:
+    _basarisiz[label] = detail
     print(f"[FAIL] {label}{': ' + detail if detail else ''}")
 
 
@@ -173,44 +179,50 @@ def _count(client, table: str) -> int:
     return int(response.count or 0)
 
 
-def _parse_datetime(value: str | None) -> datetime | None:
-    if not value:
-        return None
+def _anon_yazma_denetimi(anon, service) -> None:
+    """Anon anahtarla istasyon eklemeyi dener; RLS reddetmeli.
+
+    Yalnızca yetki hatası (42501) "engellendi" demektir. Ağ hatası ya da başka bir
+    kısıt da eklemeyi düşürür ama RLS'in çalıştığını kanıtlamaz.
+    """
+    etiket = "anon station write blocked"
+    isim = f"RLS_TEST_{uuid4()}"
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        anon.table("istasyonlar").insert(
+            {"marka": "RLS_TEST", "isim": isim, "il": "ISTANBUL", "ilce": "TEST"}
+        ).execute()
+    except Exception as exc:
+        if getattr(exc, "code", None) == "42501":
+            _ok(etiket)
+            return
+        _fail(etiket, f"denetlenemedi: {exc}")
+    else:
+        _fail(etiket, "anon insert unexpectedly succeeded")
+    # Yanıt yolda kaybolmuş olabilir; satır eklendiyse canlıda kalmasın.
+    try:
+        silinen = service.table("istasyonlar").delete().eq("isim", isim).execute().data
+        if silinen:
+            _warn("anon write cleanup", f"{len(silinen)} row(s) deleted")
+    except Exception as exc:
+        _fail("anon write cleanup", f"{isim}: {exc}")
 
 
-def _select_all(client, table: str, select: str, page_size: int = 1000):
-    rows = []
-    start = 0
-    while True:
-        end = start + page_size - 1
-        page = (
-            client.table(table).select(select).order("id").range(start, end).execute().data or []
-        )
-        rows.extend(page)
-        if len(page) < page_size:
-            break
-        start += page_size
-    return rows
+def _tablo(client, table: str, select: str) -> list[dict]:
+    return tum_satirlar(lambda: client.table(table).select(select))
 
 
-def main() -> int:
-    url = _env("SUPABASE_URL")
-    service_key = _env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
-    anon_key = _env("SUPABASE_ANON_KEY")
+def _denetle() -> bool:
+    """Denetimleri çalıştırır; hepsine sıra geldiyse True döner."""
+    url = get_env("SUPABASE_URL")
+    service_key = get_env("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_KEY")
+    anon_key = get_env("SUPABASE_ANON_KEY")
 
     if not url or not service_key:
         _fail("service env", "SUPABASE_URL or service key missing")
-        return 1
+        return False
     if not anon_key:
         _fail("anon env", "SUPABASE_ANON_KEY missing")
-        return 1
+        return False
 
     parsed = urlparse(url)
     _ok("supabase project", parsed.netloc or url)
@@ -219,25 +231,29 @@ def main() -> int:
     anon_role = _jwt_role(anon_key)
     if service_role != "service_role":
         _fail("service key role", f"expected service_role, got {service_role or 'unknown'}")
-        return 1
+        return False
     _ok("service key role", "service_role")
     if anon_role != "anon":
         _fail("anon key role", f"expected anon, got {anon_role or 'unknown'}")
-        return 1
+        return False
     _ok("anon key role", "anon")
 
     service = create_client(url, service_key)
     anon = create_client(url, anon_key)
 
-    failed = False
-
-    for table in ("istasyonlar", "fiyatlar", "fiyat_gecmisi", "haberler"):
+    okunamayan = {}
+    tablolar = ("istasyonlar", "fiyatlar", "fiyat_gecmisi", "haberler")
+    for table in tablolar:
         try:
-            count = _count(service, table)
-            _ok(f"{table} service read", f"{count} rows")
+            _ok(f"{table} service read", f"{_count(service, table)} rows")
         except Exception as exc:
-            _fail(f"{table} service read", str(exc))
-            failed = True
+            okunamayan[table] = str(exc)
+    if len(okunamayan) == len(tablolar):
+        # Kalan denetimlerin hepsi aynı nedenle düşer ve tek arıza ~20 alarm açardı.
+        _fail("database unreachable", okunamayan[tablolar[0]])
+        return False
+    for table, hata in okunamayan.items():
+        _fail(f"{table} service read", hata)
 
     try:
         latest_news = (
@@ -250,23 +266,19 @@ def main() -> int:
             or []
         )
         latest = latest_news[0] if latest_news else None
-        latest_at = _parse_datetime(latest.get("tarih") if latest else None)
-        if latest_at is None:
+        yas = age_hours(latest.get("tarih") if latest else None)
+        if yas is None:
             _fail("news freshness", "latest haberler.tarih is missing or invalid")
-            failed = True
         else:
-            age_hours = (datetime.now(timezone.utc) - latest_at).total_seconds() / 3600
-            detail = f"{age_hours:.1f}h old; {latest.get('kaynak')}: {latest.get('baslik')}"
-            if age_hours > NEWS_STALE_FAIL_HOURS:
+            detail = f"{yas:.1f}h old; {latest.get('kaynak')}: {latest.get('baslik')}"
+            if yas > NEWS_STALE_FAIL_HOURS:
                 _fail("news freshness", detail)
-                failed = True
-            elif age_hours > NEWS_STALE_WARN_HOURS:
+            elif yas > NEWS_STALE_WARN_HOURS:
                 _warn("news freshness", detail)
             else:
                 _ok("news freshness", detail)
     except Exception as exc:
         _fail("news freshness", str(exc))
-        failed = True
 
     schema_checks = {
         "istasyonlar": "id,aktif,veri_kaynagi,guncellenme_tarihi,visibility_status",
@@ -278,20 +290,9 @@ def main() -> int:
             _ok(f"{table} release columns", select)
         except Exception as exc:
             _fail(f"{table} release columns", f"{exc}; {_migration_hint()}")
-            failed = True
 
     try:
-        has_active_column = True
-        try:
-            stations = _select_all(service, "istasyonlar", "id,marka,isim,il,ilce,enlem,boylam,aktif,visibility_status")
-        except Exception as exc:
-            if "aktif" not in str(exc) and "visibility_status" not in str(exc):
-                raise
-            has_active_column = False
-            _fail("schema istasyonlar.aktif/visibility_status", f"missing; {_migration_hint()}")
-            stations = _select_all(service, "istasyonlar", "id,marka,isim,il,ilce,enlem,boylam")
-            failed = True
-
+        stations = _tablo(service, "istasyonlar", "id,marka,isim,enlem,boylam,aktif,visibility_status")
         invalid_coords = [
             row for row in stations
             if (row.get("enlem") is None) != (row.get("boylam") is None)
@@ -303,27 +304,23 @@ def main() -> int:
         empty_core = [row for row in stations if not row.get("marka") or not row.get("isim")]
         if invalid_coords:
             _fail("station coordinate quality", f"{len(invalid_coords)} invalid rows in sample")
-            failed = True
         else:
             _ok("station coordinate quality", "sample clean")
         if empty_core:
             _fail("station required fields", f"{len(empty_core)} empty brand/name rows in sample")
-            failed = True
         else:
             _ok("station required fields", "all checked rows clean")
-        if has_active_column:
-            inactive_visible_risk = [row for row in stations if row.get("aktif") is False]
-            if inactive_visible_risk:
-                _warn("inactive stations", f"{len(inactive_visible_risk)} inactive rows exist; RLS should hide them")
-            hidden_risk = [row for row in stations if row.get("visibility_status") == "hidden" and row.get("aktif") is True]
-            if hidden_risk:
-                _warn("hidden but active stations", f"{len(hidden_risk)} rows are active but visibility_status is hidden")
+        inactive_visible_risk = [row for row in stations if row.get("aktif") is False]
+        if inactive_visible_risk:
+            _warn("inactive stations", f"{len(inactive_visible_risk)} inactive rows exist; RLS should hide them")
+        hidden_risk = [row for row in stations if row.get("visibility_status") == "hidden" and row.get("aktif") is True]
+        if hidden_risk:
+            _warn("hidden but active stations", f"{len(hidden_risk)} rows are active but visibility_status is hidden")
     except Exception as exc:
         _fail("station quality check", str(exc))
-        failed = True
 
     try:
-        prices = _select_all(service, "fiyatlar", "id,istasyon_id,yakit_tipi,fiyat,son_guncelleme,price_status")
+        prices = _tablo(service, "fiyatlar", "id,istasyon_id,yakit_tipi,fiyat,price_status")
         invalid_prices = [
             row for row in prices
             if row.get("fiyat") is None
@@ -340,12 +337,10 @@ def main() -> int:
             seen_keys.add(key)
         if invalid_prices:
             _fail("fuel price quality", f"{len(invalid_prices)} invalid rows (fiyat<5 or >=200 or unknown fuel)")
-            failed = True
         else:
             _ok("fuel price quality", "all checked rows clean (5 <= fiyat < 200)")
         if duplicate_keys:
             _fail("fuel price duplicates", f"{len(duplicate_keys)} duplicate keys")
-            failed = True
         else:
             _ok("fuel price duplicates", "all checked rows clean")
 
@@ -362,7 +357,6 @@ def main() -> int:
             _ok("price freshness ratio", status_summary)
     except Exception as exc:
         _fail("price quality check", str(exc))
-        failed = True
 
     try:
         rpc = service.rpc("get_nearby_stations", {
@@ -373,18 +367,7 @@ def main() -> int:
         }).execute()
         _ok("RPC get_nearby_stations v1", f"{len(rpc.data or [])} rows")
     except Exception as exc:
-        _warn("RPC new signature", f"{exc}")
-        try:
-            rpc = service.rpc("get_nearby_stations", {
-                "lat": 41.0082,
-                "lng": 28.9784,
-                "max_dist_meters": 20000,
-            }).execute()
-            _warn("RPC legacy signature still active", f"{len(rpc.data or [])} rows; {_migration_hint()}")
-            failed = True
-        except Exception as legacy_exc:
-            _fail("RPC get_nearby_stations", str(legacy_exc))
-            failed = True
+        _fail("RPC get_nearby_stations", f"{exc}; {_migration_hint()}")
 
     # v2 RPC kontrolü (istasyon + fiyat birleşik sorgu)
     try:
@@ -407,7 +390,6 @@ def main() -> int:
         _ok("anon public reads", "istasyonlar/fiyatlar/haberler")
     except Exception as exc:
         _fail("anon public reads", str(exc))
-        failed = True
 
     try:
         inactive_rows = (
@@ -421,43 +403,18 @@ def main() -> int:
         )
         if inactive_rows:
             _fail("anon inactive station visibility", f"inactive rows are public; {_migration_hint()}")
-            failed = True
         else:
             _ok("anon inactive station visibility", "hidden by RLS")
     except Exception as exc:
         _fail("anon inactive station visibility", str(exc))
-        failed = True
 
-    test_name = f"RLS_TEST_{uuid4()}"
-    inserted_id = None
-    try:
-        response = anon.table("istasyonlar").insert({
-            "marka": "RLS_TEST",
-            "isim": test_name,
-            "il": "ISTANBUL",
-            "ilce": "TEST",
-        }).execute()
-        if response.data:
-            inserted_id = response.data[0].get("id")
-            _fail("anon station write blocked", "anon insert unexpectedly succeeded")
-            failed = True
-        else:
-            _ok("anon station write blocked")
-    except Exception:
-        _ok("anon station write blocked")
-    finally:
-        if inserted_id:
-            service.table("istasyonlar").delete().eq("id", inserted_id).execute()
-            _warn("anon write cleanup", inserted_id)
+    _anon_yazma_denetimi(anon, service)
 
     # --- Sessiz bot taraması --------------------------------------------
     # Bot listesi `run_all_bots`'tan gelir; tek doğruluk kaynağı odur.
     # Burada ikinci bir liste tutmak, yeni bir bot eklendiğinde onu sessizce
     # denetim dışı bırakırdı.
     try:
-        from run_all_bots import PRICE_BOTS, STATION_BOTS
-        from known_outages import outage_for_bot
-
         gruplar = [(bot, "price") for bot in PRICE_BOTS]
         gruplar += [(bot, "station") for bot in STATION_BOTS]
         gruplar += [("news_bot.py", "news")]
@@ -469,7 +426,6 @@ def main() -> int:
             outage = outage_for_bot(bot_name)
             if son_kosu is None:
                 _fail(f"bot silence {bot_name}", "veri yazan (success ya da degraded) koşu kaydı yok")
-                failed = True
                 continue
             yas = (now - son_kosu).total_seconds() / 3600
             for seviye, etiket, ayrinti in evaluate_bot_silence(
@@ -482,19 +438,33 @@ def main() -> int:
             ):
                 if seviye == "fail":
                     _fail(etiket, ayrinti)
-                    failed = True
                 elif seviye == "warn":
                     _warn(etiket, ayrinti)
                 else:
                     _ok(etiket, ayrinti)
     except Exception as exc:
         _fail("bot silence check", str(exc))
-        failed = True
+    return True
 
-    if failed:
-        _fail("backend health", "not perfect yet")
+
+def main() -> int:
+    _basarisiz.clear()
+    tamamlandi = False
+    try:
+        tamamlandi = _denetle()
+    except Exception as exc:
+        _fail("health check crashed", f"{type(exc).__name__}: {exc}")
+
+    alarmlar = {ALARM_ON_EKI + label: detail for label, detail in _basarisiz.items()}
+    # Yarıda kesilen koşu, sırası gelmeyen denetimlerin alarmını kapatamaz.
+    if tamamlandi:
+        resolve_system_alerts(source=ALARM_KAYNAGI, except_titles=alarmlar)
+    for title, detail in alarmlar.items():
+        create_system_alert(severity="error", source=ALARM_KAYNAGI, title=title, message=detail or title)
+
+    if _basarisiz:
+        print(f"[FAIL] backend health: {len(_basarisiz)} check(s) failed")
         return 1
-
     _ok("backend health", "all checked items passed")
     return 0
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from typing import NamedTuple
 
 from db_utils import (
     OFFICIAL_REGIONAL_SOURCES,
@@ -12,8 +12,10 @@ from db_utils import (
     resolve_system_alerts,
     supabase,
 )
-from freshness import STALE_MAX_HOURS
+from freshness import STALE_MAX_HOURS, age_hours
 from known_outages import active_outage_for_brand
+from models import USER_VISIBLE_STATUSES, is_shown_price
+from sayfalama import tum_satirlar
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -50,10 +52,6 @@ MIN_ACTIVE_STATIONS = {
     "Aytemiz": 780,
 }
 
-# Uygulamanın fiyat olarak gösterdiği durumlar. `unknown` gösterilmez; kullanıcı
-# "Fiyat teyit aşamasında" görür (fullet_flutter: FuelPrice.isUnknown).
-SHOWN_PRICE_STATUSES = frozenset({"fresh", "stale"})
-
 # Her markanın kaynağının gerçekten verdiği yakıtlar. Kapsam kontrolü yalnızca
 # bunlara bakar: TotalEnergies, Opet, TP ve Aytemiz kaynakları LPG vermiyor;
 # onların LPG'sizliği arıza değildir. Shell'in LPG'si EPDK'da var ama hangi
@@ -81,21 +79,19 @@ MIN_FUEL_COVERAGE = 0.90
 MAX_PRICE_AGE_HOURS = STALE_MAX_HOURS
 VERIFIED_SOURCES = OFFICIAL_REGIONAL_SOURCES | OFFICIAL_STATION_SOURCES
 
-# RLS'in anon rolüne açtığı görünürlük durumları — canlıdaki
-# "public read istasyonlar" politikasının allowlist'iyle BİREBİR aynı olmalı.
-#
-# 14 Ekim 2026 denetimi, §D-7: bu rapor yalnızca `aktif=true` sayıyordu ve
-# `visibility_status`'a hiç bakmıyordu. Shell kaynağı 9 Eylül'de ölünce
-# `fullet-resolve-station-visibility` cron'u 1309 istasyonu `hidden` yaptı —
-# ama rapor 33 gün boyunca "Total active stations: 6992" yazmaya devam etti.
-# Sahibin baktığı tek özet sayı, kullanıcı gerçeğini 1309 istasyon FAZLA
-# gösteriyordu; yani ürünün beşte biri karanlıktayken rapor sakin görünüyordu.
-#
-# Allowlist (RLS'i aynen yansıtmak) bilinçli olarak `!= 'hidden'` yerine
-# seçildi: yeni bir durum değeri eklenirse RLS onu anon'dan saklar, ve bu
-# listeyi güncellemeyi unutmak raporu yine yalancı yapardı. Aynı listeyi
-# kullanmak, sapmayı ilk koşuda görünür kılar.
-USER_VISIBLE_STATUSES = frozenset({"visible", "low_priority"})
+
+
+class ReportWarning(NamedTuple):
+    """Raporun bir uyarısı. Marka ve tür alarmın kimliğidir: aynı markanın ikinci,
+    daha ağır sorunu açık alarmın altında kalmaz, kendi alarmını açar."""
+
+    brand: str
+    kind: str
+    message: str
+
+    @property
+    def title(self) -> str:
+        return f"{self.brand}: {self.kind}"
 
 
 def _chunks(items, size=200):
@@ -105,27 +101,11 @@ def _chunks(items, size=200):
 
 def _select_brand_stations(brand):
     assert supabase is not None
-    rows = []
-    start = 0
-    while True:
-        page = (
-            supabase.table("istasyonlar")
-            .select(
-                "id,marka,il,aktif,veri_kaynagi,guncellenme_tarihi,"
-                "visibility_status"
-            )
-            .eq("marka", brand)
-            .order("id")
-            .range(start, start + 999)
-            .execute()
-            .data
-            or []
-        )
-        rows.extend(page)
-        if len(page) < 1000:
-            break
-        start += 1000
-    return rows
+    return tum_satirlar(
+        lambda: supabase.table("istasyonlar")
+        .select("id,marka,il,aktif,veri_kaynagi,visibility_status")
+        .eq("marka", brand)
+    )
 
 
 def _select_prices(station_ids):
@@ -146,54 +126,29 @@ def _select_prices(station_ids):
     return prices
 
 
-def _is_shown(price_row):
-    # Durumu boş satırı uygulama `fresh` sayar (FuelPrice.fromJson); rapor da
-    # kullanıcının gördüğünü söylemeli.
-    return (price_row.get("price_status") or "fresh") in SHOWN_PRICE_STATUSES
-
-
 def _fuel_coverage_warnings(brand, active, prices):
     """Beklenen yakıtı kullanıcıya gösterilen istasyon payı düşükse uyarır."""
     if not active:
         return []
     shown_stations = {}
     for row in prices:
-        if _is_shown(row):
+        if is_shown_price(row):
             shown_stations.setdefault(row.get("yakit_tipi"), set()).add(row.get("istasyon_id"))
     warnings = []
     for fuel in EXPECTED_FUELS.get(brand, ()):
         covered = len(shown_stations.get(fuel, ()))
         coverage = covered / len(active)
         if coverage < MIN_FUEL_COVERAGE:
-            warnings.append(
+            warnings.append(ReportWarning(
+                brand, f"{fuel} çoğu istasyonda gösterilmiyor",
                 f"{brand}: {fuel} price shown on too few stations "
-                f"({covered}/{len(active)}, {coverage:.1%} < {MIN_FUEL_COVERAGE:.0%})"
-            )
+                f"({covered}/{len(active)}, {coverage:.1%} < {MIN_FUEL_COVERAGE:.0%})",
+            ))
     return warnings
 
 
-def _parse_datetime(value):
-    if not value:
-        return None
-    text = str(value).replace("Z", "+00:00")
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _age_hours(value):
-    parsed = _parse_datetime(value)
-    if parsed is None:
-        return None
-    return (datetime.now(timezone.utc) - parsed).total_seconds() / 3600
-
-
 def _age_text(value):
-    hours = _age_hours(value)
+    hours = age_hours(value)
     if hours is None:
         return "-"
     whole_hours = int(hours)
@@ -233,10 +188,14 @@ def main() -> int:
             if (row.get("visibility_status") or "") in USER_VISIBLE_STATUSES
         ]
         prices = _select_prices([row["id"] for row in active])
+
+        def warn(kind, detail):
+            warnings.append(ReportWarning(brand, kind, f"{brand}: {detail}"))
+
         # "Prices" ve "Fuels" sütunları yalnızca GÖSTERİLEN satırları sayar.
         # Tüm satırları saydıklarında PO'nun tamamı `unknown` olan LPG'si
         # tabloda "LPG:2586" görünüyordu (Aralık 2026).
-        shown_prices = [row for row in prices if _is_shown(row)]
+        shown_prices = [row for row in prices if is_shown_price(row)]
         fuels = Counter(row.get("yakit_tipi") for row in shown_prices)
         # Tazelik `son_dogrulama`'ya bakar, `son_guncelleme`'ye DEĞİL:
         # birincisi her başarılı kazımada, ikincisi yalnızca fiyat
@@ -258,7 +217,7 @@ def main() -> int:
         total_prices += len(shown_prices)
 
         if not active:
-            warnings.append(f"{brand}: no active stations")
+            warn("aktif istasyon yok", "no active stations")
         # Tam karartma: marka veritabanında duruyor ama kullanıcı TEK BİR
         # istasyonunu bile göremiyor. Shell'in 9 Eylül'den beri içinde olduğu
         # durum tam olarak bu ve hiçbir sinyal bunu söylemiyordu.
@@ -268,25 +227,23 @@ def main() -> int:
         # basmak S0-4'teki sahte "stale" gürültüsünü yeniden kurardı. Kısmi
         # fark "Shown" sütununda ve alttaki toplamda zaten görünüyor.
         elif not visible:
-            warnings.append(
-                f"{brand}: no user-visible stations "
-                f"({len(active)} active, all hidden by visibility_status)"
+            warn(
+                "hiçbir istasyon görünmüyor",
+                f"no user-visible stations ({len(active)} active, all hidden by visibility_status)",
             )
         price_checked = brand not in LOCATION_ONLY_BRANDS
         if price_checked and latest is None:
-            warnings.append(f"{brand}: no price update timestamp")
+            warn("fiyat zamanı yok", "no price update timestamp")
         if len(active) < MIN_ACTIVE_STATIONS.get(brand, 1):
-            warnings.append(
-                f"{brand}: active station count too low "
-                f"({len(active)} < {MIN_ACTIVE_STATIONS[brand]})"
+            warn(
+                "istasyon sayısı düşük",
+                f"active station count too low ({len(active)} < {MIN_ACTIVE_STATIONS[brand]})",
             )
         if price_checked:
             warnings.extend(_fuel_coverage_warnings(brand, active, prices))
-        latest_age = _age_hours(latest)
+        latest_age = age_hours(latest)
         if price_checked and latest_age is not None and latest_age > MAX_PRICE_AGE_HOURS:
-            warnings.append(
-                f"{brand}: stale price data ({_age_text(latest)} > {MAX_PRICE_AGE_HOURS}h)"
-            )
+            warn("fiyatlar bayat", f"stale price data ({_age_text(latest)} > {MAX_PRICE_AGE_HOURS}h)")
         unverified_sources = sorted({
             row.get("veri_kaynagi") or ""
             for row in active
@@ -294,7 +251,7 @@ def main() -> int:
         })
         if unverified_sources:
             preview = ", ".join(source or "(empty)" for source in unverified_sources[:3])
-            warnings.append(f"{brand}: unverified active station source ({preview})")
+            warn("istasyon kaynağı tanınmıyor", f"unverified active station source ({preview})")
 
         fuel_text = ", ".join(
             f"{fuel}:{count}"
@@ -329,37 +286,33 @@ def main() -> int:
     acknowledged = []
     blocking = []
     for warning in warnings:
-        brand = warning.split(":", 1)[0]
-        outage = active_outage_for_brand(brand)
+        outage = active_outage_for_brand(warning.brand)
         (acknowledged if outage else blocking).append((warning, outage))
 
-    # Uyarısı OLMAYAN markaların eski alarmlarını kapat. Eskiden burada
-    # koşulsuz `resolve_system_alerts(source="ops_report")` vardı ve yalnızca
-    # HİÇ uyarı yokken çalışıyordu; tek bir kalıcı uyarı, düzelmiş bütün
-    # markaların alarmlarını sonsuza dek açık bırakıyordu.
-    warned_titles = {warning.split(":", 1)[0] for warning in warnings}
-    for brand in BRANDS:
-        if brand not in warned_titles:
-            resolve_system_alerts(source="ops_report", title=brand)
+    # Bu koşuda verilmeyen bütün uyarıların alarmı kapanır; süren sorunların alarmı
+    # açık kalır (kapanıp yeniden açılsaydı her koşuda Discord'a mesaj giderdi).
+    resolve_system_alerts(
+        source="ops_report", except_titles=[warning.title for warning in warnings]
+    )
 
     if warnings:
         print("\nWarnings")
         for warning, _ in blocking:
-            print(f"[WARN] {warning}")
+            print(f"[WARN] {warning.message}")
             create_system_alert(
                 severity="warning",
                 source="ops_report",
-                title=warning.split(":", 1)[0],
-                message=warning,
+                title=warning.title,
+                message=warning.message,
                 metadata={"report": "live_data"},
             )
         for warning, outage in acknowledged:
-            print(f"[BILINEN-ARIZA] {warning} — {outage.describe()}")
+            print(f"[BILINEN-ARIZA] {warning.message} — {outage.describe()}")
             create_system_alert(
                 severity="warning",
                 source="ops_report",
-                title=warning.split(":", 1)[0],
-                message=f"{warning} ({outage.describe()}; {outage.url})",
+                title=warning.title,
+                message=f"{warning.message} ({outage.describe()}; {outage.url})",
                 metadata={
                     "report": "live_data",
                     "known_outage": True,
@@ -374,7 +327,6 @@ def main() -> int:
         )
         return 0
 
-    resolve_system_alerts(source="ops_report")
     # NOT: bot:* kaynaklı alarmlar burada KAPATILMAZ. Rapor istasyon/fiyat
     # SAYILARINA bakar, botun son koşusunun gerçekten başarılı olup olmadığına
     # değil — o alarmları yalnızca botun kendi başarılı koşusu kapatır

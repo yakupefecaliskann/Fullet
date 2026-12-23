@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 import db_utils
+from normalization import _station_district_in_istanbul_region
 
 
 class BackendUtilsTest(unittest.TestCase):
@@ -21,17 +22,18 @@ class BackendUtilsTest(unittest.TestCase):
         data, skipped = db_utils.normalize_scraped_data([
             {
                 "marka": "Opet",
-                "istasyon_adi": "Opet Test Istasyonu",
                 "il": "Istanbul / Anadolu",
                 "ilce": "",
-                "enlem": "41.01",
-                "boylam": "29.01",
                 "fiyatlar": {"Benzin": "63,50", "Motorin": "70.10", "LPG": "-"},
+                "veri_kaynagi": "api.opet.com.tr/api/fuelprices/allprices",
             },
-            {"marka": "Opet", "il": "", "fiyatlar": {"Benzin": "63,50"}},
+            {"marka": "Opet", "il": "", "fiyatlar": {"Benzin": "63,50"},
+             "veri_kaynagi": "api.opet.com.tr/api/fuelprices/allprices"},
+            {"marka": "Opet", "il": "Bolu", "fiyatlar": {"Benzin": "63,50"},
+             "veri_kaynagi": "taninmayan.example"},
         ])
 
-        self.assertEqual(skipped, 1)
+        self.assertEqual(skipped, 2)
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["il"], "ISTANBUL")
         self.assertEqual(data[0]["fiyatlar"]["Kursunsuz 95"], 63.50)
@@ -50,8 +52,7 @@ class BackendUtilsTest(unittest.TestCase):
 
         self.assertEqual(skipped, 0)
         self.assertEqual(len(data), 1)
-        self.assertEqual(data[0]["isim"], "")
-        self.assertEqual(data[0]["veri_kapsami"], "regional_official")
+        self.assertEqual(data[0]["veri_kaynagi"], "api.opet.com.tr/api/fuelprices/allprices")
 
     def test_normalize_scraped_data_keeps_istanbul_region(self):
         data, skipped = db_utils.normalize_scraped_data([
@@ -74,8 +75,8 @@ class BackendUtilsTest(unittest.TestCase):
         self.assertEqual(data[0]["ilce"], "ANADOLU")
         self.assertEqual(data[1]["il"], "ISTANBUL")
         self.assertEqual(data[1]["ilce"], "AVRUPA")
-        self.assertTrue(db_utils._station_district_in_istanbul_region("Kadıköy", "ANADOLU"))
-        self.assertTrue(db_utils._station_district_in_istanbul_region("Beşiktaş", "AVRUPA"))
+        self.assertTrue(_station_district_in_istanbul_region("Kadıköy", "ANADOLU"))
+        self.assertTrue(_station_district_in_istanbul_region("Beşiktaş", "AVRUPA"))
 
     def test_normalize_scraped_data_accepts_total_and_tp_official_sources(self):
         data, skipped = db_utils.normalize_scraped_data([
@@ -100,21 +101,6 @@ class BackendUtilsTest(unittest.TestCase):
         self.assertEqual(data[0]["il"], "MERSIN")
         self.assertEqual(data[1]["marka"], "Türkiye Petrolleri")
         self.assertEqual(data[1]["il"], "KAHRAMANMARAS")
-
-    def test_normalize_scraped_data_rejects_generated_station_names(self):
-        data, skipped = db_utils.normalize_scraped_data([
-            {
-                "marka": "Shell",
-                "istasyon_adi": "Shell Kadikoy (Fullet Verisi)",
-                "il": "Istanbul",
-                "enlem": "41.01",
-                "boylam": "29.01",
-                "fiyatlar": {"Benzin": "63,50"},
-            },
-        ])
-
-        self.assertEqual(skipped, 1)
-        self.assertEqual(data, [])
 
     def test_station_inventory_accepts_official_rows_without_prices(self):
         data, skipped = db_utils.normalize_station_inventory_data([
@@ -183,11 +169,9 @@ class BackendUtilsTest(unittest.TestCase):
             summary = db_utils.save_to_supabase(
                 [{
                     "marka": "Opet",
-                    "istasyon_adi": "Opet Test Istasyonu",
                     "il": "Istanbul",
-                    "enlem": "41.01",
-                    "boylam": "29.01",
                     "fiyatlar": {"Benzin": "63,50"},
+                    "veri_kaynagi": "api.opet.com.tr/api/fuelprices/allprices",
                 }],
                 default_brand="Opet",
             )
@@ -204,17 +188,6 @@ class BackendUtilsTest(unittest.TestCase):
             else:
                 os.environ["FULLET_ALLOW_DB_WRITE"] = old_allow
 
-
-    def test_fuzzy_match_rural_station_sivas_kangal(self):
-        from matching import _fuzzy_match_name
-        self.assertTrue(_fuzzy_match_name("Kangal Petrol", "Kangal Akaryakit"))
-        self.assertTrue(_fuzzy_match_name("Kangal A.Ş.", "Kangal"))
-        self.assertTrue(_fuzzy_match_name("Ahmet Akaryakıt", "Ahmet Petrol"))
-
-    def test_fuzzy_match_low_confidence_should_fail(self):
-        from matching import _fuzzy_match_name
-        self.assertFalse(_fuzzy_match_name("Ahmet Petrol", "Mehmet Petrol"))
-        self.assertFalse(_fuzzy_match_name("Sivas Akaryakıt", "Kangal Akaryakıt"))
 
     def test_haversine_distance(self):
         from matching import _haversine
@@ -266,7 +239,8 @@ class BackendUtilsTest(unittest.TestCase):
         # Mock empty existing db
         mock_table = unittest.mock.MagicMock()
         mock_dbw.table.return_value = mock_table
-        mock_match.table.return_value.select.return_value.eq.return_value.range.return_value.execute.return_value.data = []
+        mock_match.table.return_value.select.return_value.eq.return_value \
+            .order.return_value.range.return_value.execute.return_value.data = []
 
         _bulk_write_station_inventory([{
             "marka": "Opet",
