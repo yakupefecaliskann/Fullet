@@ -124,8 +124,7 @@ Map<String, Object?> ornekAkis({String guncelleme = '2026-12-22T03:32:00Z'}) =>
           'yon': 'indirim',
           'tutar': null,
           'baslik': "LPG'ye indirim bekleniyor",
-          'metin':
-              '3 haber kaynağı yazıyor. Kesinleşmedi; uygulanırsa ayrıca bildiririz.',
+          'metin': '3 haber kaynağı yazıyor; kesinleşmedi.',
           'olay_zamani': '2026-12-21T12:00:00Z',
           'konu_sayisi': 1,
           'karar': '2026-12-21T15:30:00Z',
