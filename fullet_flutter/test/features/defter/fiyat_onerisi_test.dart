@@ -45,6 +45,9 @@ void main() {
         'Opet İstanbul fiyatı');
     expect(fiyatOnerisi(il, yakit: 'Motorin', marka: null, gun: gun)?.kaynak,
         'İstanbul orta fiyatı');
+    final tek = _il({'Opet': 63});
+    expect(fiyatOnerisi(tek, yakit: 'Motorin', marka: null, gun: gun)?.kaynak,
+        'Opet İstanbul fiyatı');
   });
 
   test('fiyat yoksa öneri yok', () {

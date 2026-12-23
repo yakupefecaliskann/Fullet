@@ -123,8 +123,9 @@ class _DolumFormuState extends State<DolumFormu> {
   }
 
   /// Biri kullanıcının yazdığı, öteki boş ya da daha önce bizim doldurduğumuz
-  /// alansa ötekini il fiyatından doldurur.
-  void _oner() {
+  /// alansa ötekini il fiyatından doldurur. [secimden]: tarih, yakıt ya da marka
+  /// değişti.
+  void _oner({bool secimden = false}) {
     if (!mounted) return;
     setState(() {
       final hedef = _onerilen ??
@@ -135,14 +136,9 @@ class _DolumFormuState extends State<DolumFormu> {
                   : null);
       if (hedef == null) return;
       // Alanı yeniden yazmak için silen kullanıcının altına değer konmaz.
-      if (hedef != _onerilen && hedef.odak.hasFocus) return;
+      if (!secimden && hedef != _onerilen && hedef.odak.hasFocus) return;
 
-      _oneri = fiyatOnerisi(
-        context.read<FiyatlarDenetleyicisi>().fiyatlar,
-        yakit: _yakit,
-        marka: _marka,
-        gun: _tarih,
-      );
+      _oneri = _bilinenFiyat;
       final fiyat = _oneri?.fiyat;
       final yazilan = hedef == _tutar ? _litreDegeri : _tutarDegeri;
       final deger = fiyat == null || yazilan == null
@@ -152,8 +148,16 @@ class _DolumFormuState extends State<DolumFormu> {
               : Dolum.gecerliLitre(yazilan / fiyat);
       hedef.metin = deger == null ? '' : tutarMetni(deger);
       _onerilen = deger == null ? null : hedef;
+      if (hedef.odak.hasFocus) hedef.hepsiniSec();
     });
   }
+
+  FiyatOnerisi? get _bilinenFiyat => fiyatOnerisi(
+        context.read<FiyatlarDenetleyicisi>().fiyatlar,
+        yakit: _yakit,
+        marka: _marka,
+        gun: _tarih,
+      );
 
   Future<void> _tarihSec() async {
     final bugun = turkiyeGunu(widget.saat());
@@ -170,7 +174,7 @@ class _DolumFormuState extends State<DolumFormu> {
     );
     if (secilen == null) return;
     _tarih = DateTime.utc(secilen.year, secilen.month, secilen.day);
-    _oner();
+    _oner(secimden: true);
   }
 
   bool get _tarihGelecekte => _tarih.isAfter(turkiyeGunu(widget.saat()));
@@ -278,7 +282,7 @@ class _DolumFormuState extends State<DolumFormu> {
                   secili: _yakit,
                   secildi: (yakit) {
                     _yakit = yakit;
-                    _oner();
+                    _oner(secimden: true);
                   },
                 ),
               ),
@@ -344,7 +348,7 @@ class _DolumFormuState extends State<DolumFormu> {
       ],
       onChanged: (secilen) {
         _marka = secilen;
-        _oner();
+        _oner(secimden: true);
       },
     );
   }
@@ -352,6 +356,8 @@ class _DolumFormuState extends State<DolumFormu> {
   Widget _sayiAlani(_Alan alan, String etiket, String birim,
       {required _Alan sonraki, required String? hata}) {
     final oneri = _onerilen == alan ? _oneri : null;
+    final oteki = alan == _litre ? _tutarDegeri : _litreDegeri;
+    final onerilemedi = alan.bos && oteki != null && _bilinenFiyat == null;
     return _Etiketli(
       etiket,
       TextField(
@@ -370,7 +376,11 @@ class _DolumFormuState extends State<DolumFormu> {
             renk: oneri == null ? context.pano.murekkep : context.pano.soluk),
         decoration: InputDecoration(
           suffixText: birim,
-          helperText: oneri == null ? null : _oneriMetni(oneri),
+          helperText: oneri != null
+              ? _oneriMetni(oneri)
+              : onerilemedi
+                  ? 'Bu seçim için fiyat bilmiyoruz; fişten yaz.'
+                  : null,
           helperMaxLines: 8,
           errorText: _hatalariGoster ? hata : null,
           errorMaxLines: 3,

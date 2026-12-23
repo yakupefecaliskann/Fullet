@@ -29,9 +29,9 @@ FiyatOnerisi? fiyatOnerisi(
   final secilen = adaylar[(adaylar.length - 1) ~/ 2];
   return (
     fiyat: secilen.fiyat,
-    kaynak: marka == null
+    kaynak: adaylar.length > 1
         ? '${ilFiyatlari.ad} orta fiyatı'
-        : '$marka ${ilFiyatlari.ad} fiyatı',
+        : '${marka ?? secilen.marka} ${ilFiyatlari.ad} fiyatı',
     dogrulama: secilen.sonDogrulama,
   );
 }

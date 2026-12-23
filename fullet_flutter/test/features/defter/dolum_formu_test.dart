@@ -40,6 +40,16 @@ Future<void> _markaSec(WidgetTester tester, String marka) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _gunSec(WidgetTester tester, String yazan, String gun) async {
+  await tester.ensureVisible(find.text(yazan));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(yazan));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(gun));
+  await tester.tap(find.text('Tamam'));
+  await tester.pumpAndSettle();
+}
+
 Future<DefterDenetleyicisi> _formuAc(
   WidgetTester tester, {
   List<Dolum> dolumlar = const [],
@@ -125,6 +135,31 @@ void main() {
     await _markaSec(tester, 'Opet');
     await _kaydet(tester);
     expect(defter.dolumlar.single.marka, 'Opet');
+  });
+
+  testWidgets('fiyatı bilinmeyen günde nedeni yazar, dönünce yeniden önerir',
+      (tester) async {
+    await _formuAc(tester);
+    expect(iceren('fiyat bilmiyoruz'), findsNothing);
+    await _yaz(tester, _litre, '40');
+    expect(_metin(tester, _tutar), '2.460,00');
+    await _gunSec(tester, '22 Aralık 2026', '1');
+    expect(_metin(tester, _tutar), '');
+    expect(
+        iceren('Bu seçim için fiyat bilmiyoruz; fişten yaz.'), findsOneWidget);
+    await _gunSec(tester, '1 Aralık 2026', '22');
+    expect(_metin(tester, _tutar), '2.460,00');
+    expect(iceren('fiyat bilmiyoruz'), findsNothing);
+  });
+
+  testWidgets('silinen alan yazılırken dolmaz, seçim değişince önerilir',
+      (tester) async {
+    await _formuAc(tester);
+    await _yaz(tester, _litre, '40');
+    await _yaz(tester, _tutar, '');
+    expect(_metin(tester, _tutar), '');
+    await _markaSec(tester, 'Opet');
+    expect(_metin(tester, _tutar), '2.475,60'); // 40 × 61,89
   });
 
   testWidgets('öneri kullanıcının yazdığını ezmez', (tester) async {

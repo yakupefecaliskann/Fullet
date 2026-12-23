@@ -234,7 +234,8 @@ class _BosDefter extends StatelessWidget {
             Text('Henüz dolum yok', style: yazilar.titleLarge),
             const SizedBox(height: PanoOlcu.bosluk),
             Text(
-              'Litreyi ya da tutarı gir; diğerini ilindeki fiyattan önerelim. '
+              'Litreyi ya da tutarı gir; biliyorsak diğerini ilindeki '
+              'fiyattan önerelim. '
               'Kayıtların telefonunda kalır, bize gönderilmez.',
               style: yazilar.bodyMedium?.copyWith(color: context.pano.soluk),
             ),
