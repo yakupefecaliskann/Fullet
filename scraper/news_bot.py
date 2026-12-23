@@ -18,6 +18,15 @@ RSS_URL = (
 )
 
 
+# haberler.baslik varchar(255), kaynak varchar(100): uzunu bütün satırı reddettirir.
+BASLIK_SINIRI = 255
+KAYNAK_SINIRI = 100
+
+
+def _kisalt(metin, sinir):
+    return metin if len(metin) <= sinir else metin[:sinir - 1].rstrip() + "…"
+
+
 def scrape_fuel_news():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] News bot started.")
     news_items = []
@@ -49,9 +58,9 @@ def scrape_fuel_news():
                     parsed_date = None
 
             news_items.append({
-                "baslik": clean_title,
+                "baslik": _kisalt(clean_title, BASLIK_SINIRI),
                 "link": link,
-                "kaynak": source,
+                "kaynak": _kisalt(source, KAYNAK_SINIRI),
                 "tarih": parsed_date,
             })
     except Exception as exc:
