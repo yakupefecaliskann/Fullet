@@ -507,6 +507,7 @@ koşusundan önceye değil. İlk koşudan sonra:
 | Shell'in yeni `fiyat_gecmisi` satırı | 0 (önceki fiyat `unknown`'dı) |
 | Alarmlar | `sanity_gate:Shell`, `bot:epdk_bot.py` ve ops_report Shell alarmı yok |
 | `backend_health_check` | `bot silence epdk_bot.py` OK |
+| Yayın (`/veri/v1`) | il dosyalarında Shell var, `son_degisim` boş; `zam_akisi`'nde Shell yok; Shell kaynaklı bildirim yok |
 
 **Geri alma.** Shell fiyatlarını durdurmak için PR'ın main'deki squash commit'i
 geri alınır (`git revert`); yazılmış fiyatlar tazelik kuralıyla 18 saatte `stale`,

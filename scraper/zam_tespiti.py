@@ -44,6 +44,9 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
 - Bir markanın kaynağı kesik (`unknown`) iken gelen zam, kaynak dönünce
   geçmişe yazılmaz; populasyon_hesapla o satırları paydada saydığı için o
   markanın olayı kapsam şartından düşebilir.
+- Geçmişi olmayan yeni fiyatlar (Shell, Aralık 2026) bugünkü değerleriyle geçmiş
+  anların piyasa seviyesine de girer; yalnızca tek markalı eski olayların
+  "duzeltme" işaretini etkileyebilir ve `--gun` penceresi dolunca biter.
 - Eşikler mutlak TL'dir; enflasyonla yeniden ölçülmelidir.
 - Elle çalışan araçlar fiyat_gecmisi'ni etkiler: merge_duplicate_stations bayat
   bir fiyatı toplu yazarsa sahte değişim kaydı düşer; satırı silip yeniden
