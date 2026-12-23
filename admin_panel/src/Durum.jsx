@@ -14,6 +14,7 @@ import {
   sayiMetni,
 } from './bilesenler.jsx';
 import {
+  AKIS_GUN,
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
   GOSTERILEN_SURUM_SAYISI,
@@ -41,7 +42,7 @@ function GenelKart({ genel }) {
           ))}
         </ul>
       ) : (
-        <p className="genel-alt">Alarmlar, fiyat koşuları, markalar, haber ve istasyon koşuları temiz.</p>
+        <p className="genel-alt">Alarmlar, fiyat koşuları, uygulama verisi, markalar, haber ve istasyon koşuları temiz.</p>
       )}
       {genel.hata ? <p className="genel-hata">İlk hata: {genel.hata}</p> : null}
     </section>
@@ -237,6 +238,37 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   );
 }
 
+function akisMetni(akis) {
+  if (!akis) return 'Bildirim akışı yok';
+  if (!akis.toplam) return `${AKIS_GUN} günde bildirim yok`;
+  let gonderim = `${sayiMetni(akis.gonderilen)} tanesi gönderime verildi`;
+  if (!akis.gonderilen) gonderim = 'hiçbiri gönderilmedi';
+  else if (akis.gonderilen === akis.toplam) gonderim = 'hepsi gönderime verildi';
+  return `${AKIS_GUN} günde ${sayiMetni(akis.toplam)} bildirim, ${gonderim}`;
+}
+
+function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
+  const zamani = yayin && !yayin.yok
+    ? (yayin.yas === null ? 'üretim zamanı yok' : `${onceMetni(yayin.olusturma, simdi)} üretildi`)
+    : null;
+  return (
+    <Bolum id="yayin" baslik="Uygulama verisi" ek={zamani}>
+      {okunamadi ? <OkunamadiNotu bolum="Uygulama verisi" eski={eski} simdi={simdi} /> : null}
+      {yayin ? (
+        <ul className="liste">
+          <li className="satir">
+            <div className="satir-ana">
+              <DurumIsareti ton={yayin.ton} />
+              <span className="satir-ad">{yayin.yok ? 'Yayında yok' : `${sayiMetni(yayin.ilSayisi)} il yayında`}</span>
+            </div>
+            {yayin.yok ? null : <div className="satir-alt"><span className="satir-not">{akisMetni(yayin.akis)}</span></div>}
+          </li>
+        </ul>
+      ) : null}
+    </Bolum>
+  );
+}
+
 function Diger({ diger, haber, okunamadi, eskiVeri, simdi }) {
   return (
     <Bolum id="diger" baslik="Haber ve istasyon koşuları">
@@ -275,9 +307,16 @@ export default function Durum({ yuk, simdi }) {
       <GenelKart genel={durum.genel} />
       <Alarmlar alarmlar={durum.alarmlar} {...bolumDurumu('alarmlar')} />
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
+      <UygulamaVerisi yayin={durum.yayin} {...bolumDurumu('yayin')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
-      <Diger diger={durum.diger} haber={durum.haber} okunamadi={okunamadi} eskiVeri={durum.eskiVeri} simdi={simdi} />
+      <Diger
+        diger={durum.diger}
+        haber={durum.haber}
+        okunamadi={okunamadi}
+        eskiVeri={durum.eskiVeri}
+        simdi={simdi}
+      />
     </>
   );
 }
