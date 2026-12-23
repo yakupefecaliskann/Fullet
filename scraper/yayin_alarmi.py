@@ -14,6 +14,8 @@ da kapatır:
   yayın başarılıysa sonraki koşu ilk kurulum gibi karar verir.
 - "Uygulama verisi yayınlanamadı" (hata): Pages iş akışının deploy işi düştü
   (yayın ya da önbellek kaydı).
+- "İl sayfaları üretilemedi" (uyarı): il_sayfalari.py düştü; site bir önceki
+  yayının il sayfalarıyla yayınlandı.
 - "Bildirim gönderimi başarısız" (hata): gonder işi düştü ya da süresi doldu.
 
 Sonucu "skipped" ya da boş olan adıma dokunulmaz: o koşu hakkında bir şey
@@ -26,7 +28,8 @@ hiç koşmaz.
 
 Kullanım (yalnızca otomasyonda; yerelde çalıştırmayın, canlıya alarm yazar):
   python yayin_alarmi.py --uretim success --yukleme success --karar success \\
-      --pages success --yayin success --gonderim skipped --kosu <koşu adresi>
+      --pages success --yayin success --il-sayfalari success --gonderim skipped \\
+      --kosu <koşu adresi>
 """
 from __future__ import annotations
 
@@ -41,6 +44,7 @@ KAYNAK = "yayin"
 URETIM_BASLIGI = "Yayın verisi üretilemedi"
 KARAR_BASLIGI = "Bildirim kararı verilemedi"
 YAYIN_BASLIGI = "Uygulama verisi yayınlanamadı"
+IL_SAYFALARI_BASLIGI = "İl sayfaları üretilemedi"
 GONDERIM_BASLIGI = "Bildirim gönderimi başarısız"
 
 SONUCLAR = ("success", "failure", "cancelled", "skipped")
@@ -55,7 +59,8 @@ class Kural:
     kapanir: bool
 
 
-def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, gonderim: str) -> list[Kural]:
+def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, il_sayfalari: str,
+             gonderim: str) -> list[Kural]:
     """Adım sonuçlarından her alarmın açılıp açılmayacağı ya da kapanıp kapanmayacağı."""
     # Pages iş akışı hiç başlayamadıysa (ör. geçersiz dosya) iş sonuçları boş
     # gelir; o zaman çağıran işin sonucu yayının sonucudur.
@@ -75,6 +80,10 @@ def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, gond
               "kayıt doğrulamasıysa site yeni veriyle yayında ama sonraki yayın eskisini geri "
               "koyabilir (runbook B8).",
               acilir=yayin == "failure", kapanir=yayin == "success"),
+        Kural(IL_SAYFALARI_BASLIGI, "warning",
+              "İl sayfaları (/fiyat) üretilemedi. Fiyat verisi ve bildirimler etkilenmedi; site bir "
+              "önceki yayının il sayfalarıyla kaldı ve fiyatları düzelene kadar eskir.",
+              acilir=il_sayfalari == "failure", kapanir=il_sayfalari == "success"),
         Kural(GONDERIM_BASLIGI, "error",
               "Bildirim gönderimi düştü ya da süresi doldu. Bildirimlerin bir kısmı gitmiş olabilir; "
               "kalanlar yeniden gönderilmez (runbook B8).",
@@ -110,6 +119,7 @@ def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = N
         ("pages", False, "pages işinin (çağrılan iş akışının tamamı) sonucu"),
         # pages atlandıysa çıktıları boştur.
         ("yayin", True, "Pages iş akışının deploy işinin sonucu"),
+        ("il-sayfalari", True, "Pages iş akışının Build province pages adımının sonucu"),
         ("gonderim", True, "Pages iş akışının gonder işinin sonucu"),
     ):
         # Adım sonucu boş gelemez (atlanan adım "skipped" döner); boşsa adım id'si
@@ -128,7 +138,8 @@ def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = N
         print("::warning::Pages iş akışı düştü ama işlerinin sonucu gelmedi; yalnızca yayın alarmı açılır. "
               "Düşen iş gonder ise bildirim gönderimi başarısızdır (runbook B8).")
     secilen = kurallar(uretim=args.uretim, yukleme=args.yukleme, karar=args.karar,
-                       pages=args.pages, yayin=args.yayin, gonderim=args.gonderim)
+                       pages=args.pages, yayin=args.yayin, il_sayfalari=args.il_sayfalari,
+                       gonderim=args.gonderim)
     for satir in denetle(secilen, args.kosu, alarm_ac, alarm_kapat):
         print(f"[OK] {satir}")
     return 0
