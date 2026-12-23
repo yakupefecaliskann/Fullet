@@ -44,7 +44,7 @@ class _Duzenek {
       ilMerkezi: il ?? () async => null,
       izinEngeli: ({bool iste = true}) async {
         if (iste) izinIstegi++;
-        return engel;
+        return bozuk ? throw Exception('etkinlik yok') : engel;
       },
       yaklasikMi: () async => yaklasik,
       kesinIste: () async => yaklasik = !kesinVerir,
@@ -55,6 +55,7 @@ class _Duzenek {
   }
 
   KonumDurumu? engel;
+  bool bozuk = false;
   int izinIstegi = 0;
   bool yaklasik = false;
 
@@ -260,6 +261,13 @@ void main() {
       await d.konum.engeliYenidenOku();
       expect(d.konum.durum, KonumDurumu.precise);
     });
+  });
+
+  test('izin okunamazsa istasyonlar yine istenir', () async {
+    final d = _Duzenek()..bozuk = true;
+    var istendi = false;
+    await d.konum.konumaGit(bilinenYerde: () => istendi = true);
+    expect((istendi, d.konum.durum), (true, KonumDurumu.bulunamadi));
   });
 
   test('ekran kapandıktan sonra gelen konum yok sayılır', () async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../utils/app_log.dart';
 import 'harita_konumu.dart';
 
 /// Bir konum araması başladığında sayaçların değeri; sonuç gelince o zamandan
@@ -92,7 +93,15 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   /// Konum servisini ve iznini denetler, gerekirse izin ister. Engel varsa
   /// [durum] onu gösterir ve sonuç `false`'tur.
   Future<bool> izniSagla() async {
-    final engel = await _izinEngeli();
+    final KonumDurumu? engel;
+    try {
+      engel = await _izinEngeli();
+    } on Exception catch (hata) {
+      // Eklenti hata atsa da harita istasyonlarını getirsin.
+      appLog('Konum izni okunamadı: $hata');
+      _guncelle(_yer, KonumDurumu.bulunamadi);
+      return false;
+    }
     if (engel != null) {
       _guncelle(_yer, engel);
       return false;

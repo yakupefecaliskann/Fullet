@@ -33,12 +33,17 @@ $BuildNumber = $VersionParts[1]
 function Invoke-Step {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
-        [Parameter(Mandatory=$true)][scriptblock]$Command
+        [Parameter(Mandatory=$true)][scriptblock]$Command,
+        # Canliya baglanan adimlar: bu bilgisayarin ag hatasi canlida alarm
+        # acmasin. Birim testleri bu ayarla kosulmaz, davranisi degistirir.
+        [switch]$DryRun
     )
 
     Write-Host ""
     Write-Host "==> $Name" -ForegroundColor Cyan
-    & $Command
+    $Onceki = $env:FULLET_DRY_RUN
+    if ($DryRun) { $env:FULLET_DRY_RUN = "1" }
+    try { & $Command } finally { $env:FULLET_DRY_RUN = $Onceki }
     if ($LASTEXITCODE -ne 0) {
         throw "$Name failed with exit code $LASTEXITCODE"
     }
@@ -46,16 +51,12 @@ function Invoke-Step {
 
 Push-Location $Root
 try {
-    # Bu bilgisayarin ag hatasi canlida alarm acmasin: kuru modda alarm yazilmaz.
-    $OncekiKuru = $env:FULLET_DRY_RUN
-    $env:FULLET_DRY_RUN = "1"
-
-    Invoke-Step "Backend health check" {
+    Invoke-Step "Backend health check" -DryRun {
         Push-Location $ScraperDir
         try { & $Python backend_health_check.py } finally { Pop-Location }
     }
 
-    Invoke-Step "Backend operations report" {
+    Invoke-Step "Backend operations report" -DryRun {
         Push-Location $ScraperDir
         try { & $Python ops_report.py } finally { Pop-Location }
     }
@@ -68,7 +69,7 @@ try {
     }
 
     if ($RunBotsDryRun) {
-        Invoke-Step "Bot dry run" {
+        Invoke-Step "Bot dry run" -DryRun {
             Push-Location $ScraperDir
             try {
                 $env:FULLET_ALLOW_DB_WRITE = "0"
@@ -132,6 +133,5 @@ try {
     Write-Host "[OK] Fullet release check passed." -ForegroundColor Green
 }
 finally {
-    $env:FULLET_DRY_RUN = $OncekiKuru
     Pop-Location
 }
