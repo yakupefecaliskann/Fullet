@@ -375,6 +375,14 @@ npm run dev
 Bot çalışmaları `bot_runs`, açık sorunlar `system_alerts`, anonim cihaz
 heartbeat kayıtları `app_heartbeats` tablosundan takip edilir.
 
+Kullanım sayacı (`record_app_heartbeat`) herkese açıktır ve taklit edilebilir. Yeni
+cihaz kaydı saatte 60 ile sınırlı (migration `20261223120000`);
+`kullanim_denetimi.py` son 24 saatte 100 yeni cihazı aşınca "Olağandışı yeni cihaz
+artışı" alarmını açar, altına inince kapatır. Alarmda önce Play Console'daki
+kurulumlara bakın: orada da artış varsa gerçek büyümedir, iki sınırı da yükseltin.
+Reklam kampanyasından önce de yükseltin; saatlik sınıra takılan gerçek cihaz ancak
+uygulama açıkken 15 dakika sonraki çağrıda kaydolur.
+
 ## 9. `public.spatial_ref_sys` güvenlik uyarısı — ✅ 24 Kasım 2026'da kapandı
 
 PostGIS `extensions` şemasına taşındı

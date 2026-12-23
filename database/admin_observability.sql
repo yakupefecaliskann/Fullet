@@ -59,44 +59,7 @@ FOR SELECT
 TO authenticated
 USING (public.is_fullet_admin());
 
-CREATE OR REPLACE FUNCTION public.record_app_heartbeat(
-  p_install_id UUID,
-  p_app_version TEXT DEFAULT NULL,
-  p_platform TEXT DEFAULT NULL
-)
-RETURNS VOID
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-  INSERT INTO public.app_heartbeats (
-    install_id,
-    first_seen,
-    last_seen,
-    app_version,
-    platform,
-    heartbeat_count
-  )
-  VALUES (
-    p_install_id,
-    NOW(),
-    NOW(),
-    NULLIF(LEFT(COALESCE(p_app_version, ''), 64), ''),
-    NULLIF(LEFT(COALESCE(p_platform, ''), 32), ''),
-    1
-  )
-  ON CONFLICT (install_id)
-  DO UPDATE SET
-    last_seen = NOW(),
-    app_version = COALESCE(EXCLUDED.app_version, public.app_heartbeats.app_version),
-    platform = COALESCE(EXCLUDED.platform, public.app_heartbeats.platform),
-    heartbeat_count = public.app_heartbeats.heartbeat_count + 1;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.record_app_heartbeat(UUID, TEXT, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.record_app_heartbeat(UUID, TEXT, TEXT) TO anon, authenticated;
+-- record_app_heartbeat: supabase/migrations/20261223120000_kullanim_sayaci_sertlestirme.sql
 
 CREATE TABLE IF NOT EXISTS public.bot_runs (
   id BIGSERIAL PRIMARY KEY,
