@@ -24,7 +24,7 @@ bunları bir "taban" migration'ına almak ve bu klasörü boşaltmak (plan: B5).
 | `admin_observability.sql` + `admin_observability_grants.sql` | `admin_emails`, `app_heartbeats`, `bot_runs`, `system_alerts`, `is_fullet_admin()` | Tanımları migration'da yok. `record_app_heartbeat()` migration `20261223120000`'de; sıfırdan kurulumda sıra: `admin_observability.sql`, migration, `admin_observability_grants.sql`. |
 | `add_bot_runs_records_written.sql`, `add_bot_runs_degraded_status.sql`, `add_bot_runs_target_coverage.sql` | `bot_runs` kolonları ve durumları | Canlıya uygulandı (20 Ara 2026 OpenAPI okumasında kolonlar var). |
 | `add_status_columns.sql` | `istasyonlar.visibility_status`, `fiyatlar.price_status` ve `chk_visibility_status`/`chk_price_status` CHECK kısıtları | Tanımları migration'da yok (arşivdeki `production_hardening.sql` dışında). Taban migration'ı yazılmadan arşivlenmez. |
-| `sprint4_users_favorites.sql` | `fullet_users`, `fullet_favorites` (Firebase kimlikli) | Tablo tanımı migration'da yok; RLS'i `20260708120000`'da. |
+| `sprint4_users_favorites.sql` | `fullet_users`, `fullet_favorites` (Firebase kimlikli) | İçeriği `supabase/migrations/20260708120000` ile birebir aynı; bu dosya yalnızca kayıt. Tablolar canlıda daha önce kurulduğu için kolonlar farklı (23 Ara 2026 okuması): `fullet_favorites`'te fazladan `id` var, `fullet_users`'ta `updated_at` yok. |
 
 ## ⚠️ Açık soru: taze → bayat eşiği canlıda 12 mi, 18 saat mi?
 
