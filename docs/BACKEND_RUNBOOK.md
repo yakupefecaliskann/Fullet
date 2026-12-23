@@ -13,7 +13,7 @@ tek bir JSON hücresi döndürür. Dosyalar canlının kanıtı değildir; şema
 bir iddiada bulunmadan önce canlıyı okuyun.
 
 Migration'a henüz alınmamış canlı yapılar (pg_cron işleri, admin gözlem
-tabloları, `fullet_users`/`fullet_favorites`) `database/` altındadır. Liste ve
+tabloları) `database/` altındadır. Liste ve
 açık sorular (ör. tazelik eşiği canlıda 12 mi 18 saat mi) `database/README.md`'de.
 
 **`database/arsiv/` altındaki hiçbir betiği çalıştırmayın.** Bu bölüm eskiden
@@ -75,10 +75,11 @@ Bir markanın `Shown` değeri **0** olup `Active` değeri pozitifse uyarı açı
 **Kısmi** fark uyarı üretmez (olağan dalgalanma; her koşuda basmak sahte alarm
 gürültüsü olurdu) — bu durumda sayıya `Shown` sütunundan bakın.
 
-> `USER_VISIBLE_STATUSES` (ops_report.py) `rls_policies.sql`'deki
-> "public read istasyonlar" allowlist'iyle **birebir aynı** olmak zorundadır.
-> RLS'e yeni bir durum değeri eklenirse buraya da eklenmeli; `test_ops_report.py`
-> sapmayı yakalar.
+> `USER_VISIBLE_STATUSES` (`scraper/models.py`) harita RPC'lerinin ve canlıdaki
+> "public read istasyonlar" politikasının durum listesiyle **birebir aynı** olmak
+> zorundadır. `test_ops_report.py` RPC'leri tanımlayan migration'larla
+> karşılaştırır. Politikanın durum listesi yalnızca canlıda ve `database/arsiv`'de
+> var; migration'daki politika `aktif = TRUE` ile yetinir.
 
 ## 4. Botları Test Et
 
@@ -198,8 +199,9 @@ koşusu kırmızıya döner ve site bir önceki veriyle kalır. Anon anahtar yet
 service anahtarıyla otopilot işinde üretilir.
 
 Aynı yayında `scraper/il_sayfalari.py` bu veriden arama motorları için 81 ilin
-sayfasını (`/fiyat/<il>/`) ve `sitemap.xml`'i üretir. Adım düşerse iş yeşil kalır
-ama sayfalar o yayında siteden kalkar: "Build province pages" adımına bakın.
+sayfasını (`/fiyat/<il>/`) ve `sitemap.xml`'i üretir. Adım düşerse iş yeşil kalır,
+önbellekteki önceki sayfalar yayınlanır ve "İl sayfaları üretilemedi" alarmı açılır:
+"Build province pages" adımına bakın.
 
 Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
 (kurallar, konu adları ve dosya biçimleri modülün başında):
@@ -244,7 +246,7 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   dosyayı değiştiren her birleştirmeden sonra sonraki otopilot koşusunu izleyin.
 
 Alarmlar (`scraper/yayin_alarmi.py`, otopilot'un `yayin_alarmi` işi): yayın
-verisinin üretilmeye çalışıldığı her koşudan sonra dört adımın sonucuna bakar.
+verisinin üretilmeye çalışıldığı her koşudan sonra beş adımın sonucuna bakar.
 `system_alerts`'e (kaynak `yayin`) yazar; Fullet Durum'da görünür, Discord'a
 yalnızca alarm yeni açıldığında düşer. Her adımın kendi alarmı var ve o adım
 düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
@@ -263,11 +265,11 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
     yapmayın.
 - "Bildirim gönderimi başarısız" (hata): `gonder` işi düştü ya da süresi doldu.
   Bildirimlerin bir kısmı gitmiş olabilir; kalanlar yeniden gönderilmez.
+- "İl sayfaları üretilemedi" (uyarı): `/fiyat/<il>/` sayfaları önceki yayındaki
+  hâliyle kaldı; uygulama verisi etkilenmez.
 
 Bilinen sınırlar:
 
-- Bildirimdeki fiyat aralığı olayın markalarının ildeki güncel fiyatıdır; il
-  içindeki ilçe farkı (5 ilde, en çok 0,20 TL) görünmez.
 - LPG tek kaynaktan (Petrol Ofisi) gelir: o kaynağın tek koşuluk bir hatası
   81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
   büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
@@ -275,7 +277,8 @@ Bilinen sınırlar:
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
 - Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
-  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir (B12 zamanlayıcı planı).
+  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir. Koşuyu Supabase pg_cron
+  başlatır, otopilot.yml'deki cron'lar 40 dakika sonraki yedektir.
 - `deploy` işinin zaman aşımı GitHub'da "cancelled" görünürse sırada
   değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
 
@@ -316,9 +319,9 @@ python scraper\purge_inactive_stations.py   # 30+ gündür dokunulmamış pasif 
 python scraper\merge_duplicate_stations.py  # aynı istasyonun yinelenen kayıtlarını birleştirir
 ```
 
-`purge_inactive_stations.py` neden gerekli: envanter botu doğrulayamadığı
-istasyonu `aktif=False` ile yazar; kayıt bir daha hiç doğrulanmazsa sonsuza
-kadar birikir. 30 gün eşiği, haftalık envanter koşusunun dört turudur.
+`purge_inactive_stations.py` neden gerekli: elle pasife alınan (`aktif=False`)
+istasyon kaynakta yeniden görünmezse sonsuza kadar birikir. Botlar istasyonu
+pasife çekmez. 30 gün eşiği, haftalık envanter koşusunun dört turudur.
 
 ## 7. Kaynak Kuralı
 
@@ -451,8 +454,8 @@ yazarken `search_path`'e `extensions` eklenmeli.
 
 ## 10. Açık Elle İşler — 14 Ekim ve 10 Kasım 2026 Denetimleri
 
-**10 Kasım 2026 durumu: 10.1, 10.2, 10.3 ve 10.5 kapandı; 10.4 Supabase Support'ta; 10.6 ve
-10.7 açık.** Aşağıdaki 14 Ekim notu tarihsel kayıttır. İlk ikisi kod tarafında kapatıldı ama
+**23 Aralık 2026 durumu: 10.1–10.6 kapandı. 10.7'de tek iş kaldı: eski anahtarları
+panodan kapatmak.** Aşağıdaki 14 Ekim notu tarihsel kayıttır. İlk ikisi kod tarafında kapatıldı ama
 üretimde elle uygulanması gerekiyor: Claude Code'un auto-mode classifier'ı
 üretimde yıkıcı DDL'i (DROP) engelliyor, Supabase MCP'sinde de
 `delete_edge_function` yok. Yani bunlar bilinçli olarak insan onayına bırakılmış
@@ -460,10 +463,6 @@ eylemler, eksik kalmış işler değil. Ayrıntılar: `docs/KOD_DENETIM_ARSIVI.m
 
 İkisi de **acil değil**: ne kullanıcıyı ne de veri akışını etkiliyorlar.
 Birikmiş teknik borcun kapanışı.
-
-> §10.3 (Shell kaynak kararı) **14 Ekim'de ele alındı ve son tarih 15 Aralık'a
-> çekildi** — artık 31 Ekim'de kendiliğinden kırmızıya düşme riski YOK.
-> Yine de bir ürün kararı bekliyor; aşağıya bakın.
 
 ### 10.1 Ölü şemayı düşür (`user_profiles` / `user_favorites`) — ✅ 10 Kasım 2026'da düşürüldü
 
@@ -611,7 +610,8 @@ Yıl sonu tatillerinden önceye denk gelsin diye 15 Aralık.
 > verilmediğini söyler. O noktada doğru hamle tarihi tekrar ötelemek değil,
 > aşağıdaki seçeneklerden birini kalıcı olarak seçmektir.
 
-Hâlâ bekleyen ürün kararı ve bedelleri:
+14 Ekim'de değerlendirilen seçenekler (karar 10 Kasım'da (c) oldu, 23 Aralık'ta
+EPDK fiyatı canlıya girdi):
 
 | Seçenek | Bedel |
 |---|---|
@@ -619,15 +619,6 @@ Hâlâ bekleyen ürün kararı ve bedelleri:
 | **(b)** Shell'i marka listesinden ve envanterden çıkar | 1309 istasyon kalıcı kaybı |
 | **(c)** İstasyonları fiyatsız/konum amaçlı göster | Fiyat vaadi zayıflar, konum değeri kalır |
 | **(d)** ~~Arıza kaydını bilinçli uzat~~ | ✅ 14 Eki 2026'da bir kez kullanıldı |
-
-Hangisi seçilirse seçilsin, kararın gerekçesi `known_outages.py`'deki `reason`
-alanına yazılmalı — altı hafta sonra o satırı okuyan kişi aynı araştırmayı
-baştan yapmasın.
-
-> **Not:** Shell'e yeni bir kaynak tanımlandığı an uygulama tarafında hiçbir
-> şey yapmak gerekmiyor. İstasyonlar `visible`'a döner, `marka_kullanilabilirlik`
-> view'i onları saymaya başlar ve marka filtresindeki çip kendiliğinden
-> etkinleşir. Hiçbir yerde "Shell" sabit kodlu istisna bırakılmadı.
 
 ### 10.4 `spatial_ref_sys` yazma yetkisi — ✅ 24 Kasım 2026'da KAPANDI (PostGIS `extensions` şemasında)
 
@@ -644,25 +635,31 @@ Destek talebi ve önceki denemelerin geçmişi git geçmişinde.
 Plan artık indeksi kullanıyor: 1000 istasyonluk sorgu 5,3 sn'den 3,2 sn'ye indi.
 Tam ülke listesi anon zaman aşımına (3 sn) hâlâ yakın, gözlemlemeye devam edin.
 
-### 10.6 Alarm kanalı
+### 10.6 Alarm kanalı — ✅ 20 Aralık 2026'da kuruldu
 
-> 23 Kasım 2026: secret hâlâ yok. GitHub başarısız koşuları zaten e-postayla
-> bildiriyor; Discord ek bir kanal.
+GitHub secret'ı `DISCORD_WEBHOOK_URL`. Mesaj yalnızca alarm yeni açıldığında
+gider; alarm açık kaldıkça tekrarlanmaz, düzelince kendiliğinden kapanır.
+Discord mesajı reddederse koşu günlüğünde "Discord bildirimi reddedildi" yazar.
+Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 
-GitHub → Settings → Secrets and variables → Actions → `DISCORD_WEBHOOK_URL`.
-Workflow okumaya hazır; secret yokken bildirim sessizce atlanır. Bildirim yalnızca
-yeni açılan alarmda gider.
+| Kaynak | Başlık | Bakılacak yer |
+|---|---|---|
+| `bot:<bot>` | `<bot> failed` | Koşunun günlüğü. Tek bir satır bile yazılamadıysa bot artık başarısız sayılır; kapsama eksiğinde durum `degraded` olur. |
+| `sanity_gate:<marka>` | Aykırı fiyat | Çapraz doğrulama kapısı o markanın fiyatını yazmadı. |
+| `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı. Sonraki başarılı koşuda kapanır. |
+| `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
+| `backend_health` | `Sağlık kontrolü başarısız` | Mesajda düşen denetimlerin listesi var. |
+| `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 
 ### 10.7 Eski Supabase anahtarlarından geçiş
 
 > **24 Kasım 2026:** Supabase panosu "Legacy API keys will be retired in early 2027"
 > diyor. Publishable anahtar (`sb_publishable_…`) zaten vardı; `fullet_flutter/.env`'ye
 > `SUPABASE_PUBLISHABLE_KEY` olarak eklendi ve 1.0.6 onu okuyor (RPC, view ve RLS
-> yazma reddi bu anahtarla doğrulandı). Sıradaki: 1.0.6 yayılınca GitHub secret'ları
-> (`SUPABASE_ANON_KEY` → publishable, `SUPABASE_SERVICE_ROLE_KEY` → `sb_secret_`) ve
-> admin panel; en son panodan eskileri kapat.
+> yazma reddi bu anahtarla doğrulandı). GitHub secret'ları ve admin panel de aynı gün
+> yeni anahtarlara geçti.
 
 Tarihi Dashboard → Settings → API Keys ekranından takip et. `otopilot.yml` ve
 `backend_health_check.py` yeni `sb_secret_` / `sb_publishable_` biçimini tanıyor.
-Sıra: uygulamayı yeni publishable anahtarla yayınla, eski sürümlerin erimesini
-bekle, GitHub secret'larını ve panel anahtarını değiştir, en son eskileri kapat.
+Kalan tek iş: 1.0.5 ve öncesi kurulumlar eriyince eski anahtarları panodan kapat
+(2027 başından önce).
