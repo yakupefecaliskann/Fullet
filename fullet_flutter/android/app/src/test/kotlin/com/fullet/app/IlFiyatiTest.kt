@@ -30,7 +30,7 @@ class IlFiyatiTest {
     }
 
     @Test
-    fun `en yeni doğrulama ve son günün alt medyan farkı`() {
+    fun `en eski doğrulama ve son günün alt medyan farkı`() {
         val ozet = IlFiyati.coz(
             dosya(
                 marka(61.5),
@@ -41,7 +41,7 @@ class IlFiyatiTest {
             "Motorin",
         )!!
         assertEquals(61.5..61.89, ozet.fiyat)
-        assertEquals(Instant.parse("2026-12-22T03:24:41Z"), ozet.dogrulama)
+        assertEquals(Instant.parse("2026-12-22T01:00:00Z"), ozet.dogrulama)
         // 20 Aralık 21.00Z Türkiye'de 21 Aralık'tır: iki değişim aynı gün.
         assertEquals(IlFiyati.Degisim(1.19, Instant.parse("2026-12-21T09:00:00Z")), ozet.degisim)
     }

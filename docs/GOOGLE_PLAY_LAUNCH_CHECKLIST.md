@@ -243,7 +243,8 @@ Kalan alt maddeler:
 > 1.1.0 gönderilirken:
 >
 > - **Device or other IDs:** Firebase Cloud Messaging bildirim kimliği eklenir
->   (App functionality, isteğe bağlı; bildirim açılmadan üretilmez).
+>   (App functionality; bildirim açılmadan üretilmez). Tür "zorunlu" kalır:
+>   kurulum kimliği otomatik gönderilir.
 > - **Location:** aynı; ayrıca ili önermek için kullanılır (isteğe bağlı).
 >
 > 1.1.0 %100 olunca:

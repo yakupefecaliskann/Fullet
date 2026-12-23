@@ -18,7 +18,7 @@ data class IlFiyati(
     val olusturma: Instant,
     /** Markalar arasındaki en düşük ve en yüksek fiyat; yakıt yoksa boş. */
     val fiyat: ClosedFloatingPointRange<Double>?,
-    /** Markaların en yeni doğrulaması; bilinmiyorsa boş. */
+    /** Markaların en eski doğrulaması: aralıktaki her fiyat en az bu kadar yeni. Bilinmiyorsa boş. */
     val dogrulama: Instant?,
     val degisim: Degisim?,
 ) {
@@ -54,7 +54,7 @@ data class IlFiyati(
                 fiyat = if (fiyatlar.isEmpty()) null else fiyatlar.min()..fiyatlar.max(),
                 dogrulama = markalar
                     .filterNot { it.isNull("son_dogrulama") }
-                    .maxOfOrNull { Instant.parse(it.getString("son_dogrulama")) },
+                    .minOfOrNull { Instant.parse(it.getString("son_dogrulama")) },
                 degisim = sonDegisim(markalar),
             )
         }
