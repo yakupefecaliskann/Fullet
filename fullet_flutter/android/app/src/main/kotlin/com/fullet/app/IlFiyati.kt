@@ -18,7 +18,7 @@ data class IlFiyati(
     val olusturma: Instant,
     /** Markalar arasındaki en düşük ve en yüksek fiyat; yakıt yoksa boş. */
     val fiyat: ClosedFloatingPointRange<Double>?,
-    /** Markaların en eski doğrulaması: aralıktaki her fiyat en az bu kadar yeni. Bilinmiyorsa boş. */
+    /** Doğrulaması bilinen markaların en eskisi; hiçbiri bilinmiyorsa boş. */
     val dogrulama: Instant?,
     val degisim: Degisim?,
 ) {
