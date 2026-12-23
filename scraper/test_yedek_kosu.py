@@ -124,8 +124,9 @@ class SozlesmeTest(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch' && 'evet' || needs.yedek.outputs.baslatildi", blok)
 
     def test_supabase_kirk_dakika_once_baslatir(self):
-        yol = next(Path(__file__).parents[1].glob("supabase/migrations/*_otopilot_zamanlayici.sql"))
-        isler = dict((mod, saat) for saat, mod in re.findall(
+        # Ada göre sıralı: aynı işi sonradan değiştiren migration geçerlidir.
+        yollar = sorted(Path(__file__).parents[1].glob("supabase/migrations/*.sql"))
+        isler = dict((mod, saat) for yol in yollar for saat, mod in re.findall(
             r"cron\.schedule\('[^']+', '([^']+)', \$\$SELECT private\.otopilot_tetikle\('(\w+)'\)",
             yol.read_text(encoding="utf-8")))
 
