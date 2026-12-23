@@ -31,8 +31,10 @@ BRANDS = [
 
 # Resmi fiyat kaynağı olmayan, yalnızca konum olarak gösterilen markalar. Fiyat
 # satırı ve tazelik kontrolleri bunlara uygulanmaz; istasyon sayısı ve görünürlük
-# kontrolleri AYNEN uygulanır (bkz. denetim §G-K4).
-LOCATION_ONLY_BRANDS = {"Shell"}
+# kontrolleri AYNEN uygulanır (bkz. denetim §G-K4). Shell 10 Kasım 2026'dan B9'a
+# (Aralık 2026) kadar buradaydı; fiyatı artık EPDK'dan geliyor (epdk_bot.py). Bir markanın
+# kaynağı kapanırsa yeniden buraya eklenir.
+LOCATION_ONLY_BRANDS: set[str] = set()
 
 # Aktif istasyon tabanları, canlı sayıların yaklaşık %85'i (20 Aralık 2026
 # ölçümü: Shell 1326, TotalEnergies 829, TP 212, Opet 1286, PO 2589, Aytemiz
@@ -54,8 +56,10 @@ SHOWN_PRICE_STATUSES = frozenset({"fresh", "stale"})
 
 # Her markanın kaynağının gerçekten verdiği yakıtlar. Kapsam kontrolü yalnızca
 # bunlara bakar: TotalEnergies, Opet, TP ve Aytemiz kaynakları LPG vermiyor;
-# onların LPG'sizliği arıza değildir.
+# onların LPG'sizliği arıza değildir. Shell'in LPG'si EPDK'da var ama hangi
+# istasyonun LPG sattığı bilinmediği için yazılmıyor (bkz. epdk_bot.py).
 EXPECTED_FUELS = {
+    "Shell": ("Kursunsuz 95", "Motorin"),
     "TotalEnergies": ("Kursunsuz 95", "Motorin"),
     normalize_brand("TP"): ("Kursunsuz 95", "Motorin"),
     "Opet": ("Kursunsuz 95", "Motorin"),

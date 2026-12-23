@@ -86,19 +86,19 @@ jobs:
       uretim: ${{ steps.yayin.outcome }}
       yukleme: ${{ steps.yukle.outcome }}
       karar: ${{ steps.karar.outcome }}
-    # shell_bot tek başına 2100 sn'ye (35 dk) kadar sürebilir (280 hedef,
-    # bkz. shell_bot.DEFAULT_MAX_TARGETS_PER_RUN). Diğer fiyat botları API
-    # tabanlı ve toplamda birkaç dakika. 45 dk bu senaryoda çok dardı —
-    # job timeout'u bota çarparsa telemetri hiç yazılamaz.
+    # Timeout, retry'lı en kötü hâli kapsamalı: job timeout'u ORKESTRATÖRÜ
+    # öldürürse son denemenin bot_runs kaydı hiç yazılmaz, koşu "cancelled"
+    # görünür ve başarısızlığın sebebi telemetride kaybolur (canlı örnek: run
+    # 32838169049). Yani en çok bilgiye ihtiyaç duyulan anda susar.
     #
-    # 25 Ağu 2026 — 55'ten 75'e çıkarıldı. 55 dk, shell_bot BAŞARISIZ olup
-    # yeniden denendiğinde yetmiyordu: run_all_bots BOT_MAX_RETRIES=1 ile
-    # ikinci bir tam kazıma başlatıyor, 2 x 1700 sn bütçe + backoff toplamı
-    # 55 dk'yı aşıyor ve job timeout'u ORKESTRATÖRÜ ÖLDÜRÜYOR. Sonuç en kötü
-    # senaryo: ikinci denemenin bot_runs kaydı hiç yazılmıyor, koşu
-    # "cancelled" görünüyor ve başarısızlığın sebebi telemetride kayboluyor
-    # (canlı örnek: run 32838169049). Timeout, retry'lı en kötü hâli
-    # kapsamalı - yoksa yalnızca en çok bilgiye ihtiyaç duyulan anda susar.
+    # En kötü hâl (run_all_bots: bir gruptaki botlar paralel, gruplar sıralı,
+    # her bot 1 + BOT_MAX_RETRIES deneme, arada 20 sn): istasyon grubu
+    # shell_station_bot 2 x 900 + 20 ≈ 30 dk; fiyat grubu epdk_bot 2 x 800 + 20
+    # ≈ 27 dk; haber 2 x 90 + 20 sn ≈ 3 dk. "all" modunda ~61 dk + kurulum.
+    # 75 dk yeter.
+    #
+    # Geçmiş: tarayıcılı shell_bot (20 Ara 2026'da silindi) tek başına 2100 sn
+    # sürebiliyordu; 25 Ağu 2026'da timeout bu yüzden 55'ten 75'e çıkarıldı.
     timeout-minutes: 75
     steps:
       - name: Checkout
@@ -117,10 +117,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip check
-          # Chromium KURULMUYOR: tarayıcı isteyen tek bot shell_bot.py ve
-          # 10 Kasım 2026'dan beri rotasyonda değil (run_all_bots.PRICE_BOTS).
-          # Shell'e resmi kaynak dönerse shell_bot ile birlikte
-          # `playwright install chromium` adımı da geri eklenmeli.
+          # Chromium KURULMUYOR: tarayıcı isteyen tek bot eski shell_bot.py'ydi
+          # ve 20 Ara 2026'da silindi. Shell fiyatı artık EPDK'nın SOAP
+          # servisinden düz HTTP ile geliyor (epdk_bot.py).
 
       - name: Resolve bot mode
         id: mode

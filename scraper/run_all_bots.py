@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from db_utils import (
-    MIN_TARGET_COVERAGE,
+    min_target_coverage,
     create_system_alert,
     record_bot_run,
     resolve_system_alerts,
@@ -44,11 +44,11 @@ PRICE_BOTS = [
     "aytemiz_bot.py",
     "total_bot.py",
     "tp_bot.py",
+    "epdk_bot.py",
 ]
-# Shell fiyat botu 10 Kas 2026'da rotasyondan çıktı (resmi kaynak kapalı, Shell
-# istasyonları fiyatsız gösteriliyor, bkz. ops_report.LOCATION_ONLY_BRANDS) ve
-# 20 Ara 2026'da depodan silindi; son hâli git geçmişinde. Kapanan site için
-# yazılmıştı, Shell'e yeni bir resmi kaynak açılırsa yeni bot yazılır.
+# Shell'in kendi fiyat sitesi 9 Eyl 2026'da kapandı; eski shell_bot.py 20 Ara
+# 2026'da silindi (son hâli git geçmişinde). Shell fiyatı artık EPDK'nın açık
+# web servisinden geliyor: epdk_bot.py.
 
 BOT_TIMEOUTS_SECONDS = {
     # 25 Ağu 2026 — 600'den 900'e. Bot 09.08-25.08 arasında KIRIKTI ve saniyeler
@@ -57,6 +57,11 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
+    # 82 bölge yerelde 273 sn, GitHub sunucusundan 300 sn sürdü (20-21 Ara
+    # 2026); varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540)
+    # durup elindekini yazar; 800 sn o bütçenin üstüne asılı bir bölgeyi ve
+    # yazmayı sığdırır (hesap epdk_bot.py'de).
+    "epdk_bot.py": 800,
     "news_bot.py": 90,
 }
 
@@ -107,6 +112,18 @@ def _parse_scraped_records(stdout):
         return None
     match = re.search(r"^\[RECORDS\] scraped=(\d+)", stdout, re.MULTILINE)
     return int(match.group(1)) if match else None
+
+
+def _kapsam_alarm_basligi(script_name):
+    return f"{script_name} hedeflerin bir kısmını okuyamadı"
+
+
+# 21 Aralık 2026'ya kadarki başlık; o başlıkla açık kalmış alarm da kapatılır.
+# Kaldırma ölçütü: system_alerts'te bu başlıkla çözülmemiş alarm kalmayınca
+# (B9'dan sonraki ilk tam kapsamlı fiyat koşusu kapatır) bu fonksiyon ve
+# aşağıdaki döngü silinir.
+def _eski_kapsam_alarm_basligi(script_name):
+    return f"{script_name} hedeflerin çoğunu okuyamadı"
 
 
 def _parse_target_coverage(stdout):
@@ -224,15 +241,16 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
     if status == "success" and coverage:
         targets_ok, targets_total = coverage
         ratio = targets_ok / targets_total if targets_total else 1.0
-        if ratio < MIN_TARGET_COVERAGE:
+        threshold = min_target_coverage(script_name)
+        if ratio < threshold:
             status = "degraded"
             create_system_alert(
                 severity="warning",
                 source=f"bot:{script_name}",
-                title=f"{script_name} hedeflerin çoğunu okuyamadı",
+                title=_kapsam_alarm_basligi(script_name),
                 message=(
                     f"{script_name} {targets_total} hedeften yalnızca {targets_ok}'sini "
-                    f"okuyabildi (%{ratio * 100:.0f} < %{MIN_TARGET_COVERAGE * 100:.0f}). "
+                    f"okuyabildi (%{ratio * 100:.0f} < %{threshold * 100:.0f}). "
                     "Yazılan veri doğru ama eksik; kapsanmayan istasyonların "
                     "fiyatları bayatlayacak."
                 ),
@@ -243,10 +261,8 @@ def _run_subprocess_once(script_name, env_overrides, timeout, mode):
                 },
             )
         else:
-            resolve_system_alerts(
-                source=f"bot:{script_name}",
-                title=f"{script_name} hedeflerin çoğunu okuyamadı",
-            )
+            for baslik in (_kapsam_alarm_basligi(script_name), _eski_kapsam_alarm_basligi(script_name)):
+                resolve_system_alerts(source=f"bot:{script_name}", title=baslik)
     record_bot_run(
         bot_name=script_name,
         mode=mode,

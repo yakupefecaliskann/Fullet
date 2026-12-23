@@ -17,7 +17,8 @@ Pasif olmak "silinmeli" demek DEĞİLDİR: envanter botu haftada bir koşar ve
 bir istasyonu geçici olarak pasife düşürebilir. 30 gün, haftalık koşunun dört
 turudur — bu kadar süre boyunca hiçbir botun dokunmadığı kayıt gerçekten ölüdür.
 Ölçüm bunu destekliyor: 544 pasif kaydın 542'si 30+ gündür dokunulmamıştı,
-kalan 2'si İstanbul'un split-region reset döngüsündeydi.
+kalan 2'si İstanbul'un split-region reset döngüsündeydi (o döngü 21 Ara 2026'da
+kaldırıldı).
 
 --- Ne SİLİNMEZ? -------------------------------------------------------------
 
