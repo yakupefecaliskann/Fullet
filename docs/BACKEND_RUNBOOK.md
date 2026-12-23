@@ -348,6 +348,7 @@ Admin panel için önce Supabase SQL Editor içinde çalıştır:
 
 ```text
 database/admin_observability.sql
+supabase/migrations/20261223120000_kullanim_sayaci_sertlestirme.sql
 ```
 
 Ardından kendi giriş e-postanı admin listesine ekle:
@@ -374,6 +375,23 @@ npm run dev
 
 Bot çalışmaları `bot_runs`, açık sorunlar `system_alerts`, anonim cihaz
 heartbeat kayıtları `app_heartbeats` tablosundan takip edilir.
+
+Kullanım sayacı (`record_app_heartbeat`) herkese açıktır ve taklit edilebilir. İki
+sınır var:
+
+- Saatte yaklaşık 60 yeni cihaz (migration `20261223120000`; değiştirmek yeni bir
+  migration ister). Sınıra takılan gerçek cihaz sonraki çağrısında (15 dakika sonra
+  ya da yeniden açılışta) kaydolur.
+- Son 24 saatte 30 yeni cihaz (`kullanim_denetimi.GUNLUK_YENI_CIHAZ_ESIGI`): aşılınca
+  "Olağandışı yeni cihaz artışı" alarmı açılır, altına inince kapanır.
+
+Alarmda önce Play Console'daki kurulumlara bakın. Orada da artış varsa gerçek
+büyümedir, iki sınırı da yükseltin; reklam kampanyasından önce de yükseltin. Artış
+yoksa sayaç şişiriliyordur: sınırı yükseltmeyin, o günlerin kullanım sayısına
+güvenmeyin.
+
+Migration'dan sonra bakılacaklar: "Usage counter check" adımı yeşil, kayıtlı
+cihazların `last_seen`'i ilerliyor.
 
 ## 9. `public.spatial_ref_sys` güvenlik uyarısı — ✅ 24 Kasım 2026'da kapandı
 
