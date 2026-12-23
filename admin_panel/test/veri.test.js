@@ -1,15 +1,37 @@
 import {
-  afterEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
 import {
   BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, MARKALAR,
 } from '../src/ozet.js';
 import {
-  CEVRIMDISI, SATIR_TAVANI, adminMi, birlestir, durumuYukle, okumaHatasiMetni, yetkiBosluguYakala,
+  CEVRIMDISI, SATIR_TAVANI, adminMi, birlestir, durumuYukle, okumaHatasiMetni, yayinOku, yetkiBosluguYakala,
 } from '../src/veri.js';
 
 const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
+
+// Pages'teki yayın dosyalarının sahtesi (/veri/v1). Değer sayıysa o HTTP
+// durumu döner; listede olmayan dosya 404'tür. Hiçbir test gerçek ağa gitmez.
+function sahteGetir(dosyalar) {
+  return vi.fn(async (url) => {
+    const ad = String(url).split('/veri/v1/')[1];
+    const icerik = dosyalar[ad];
+    if (icerik === undefined) return { ok: false, status: 404 };
+    if (typeof icerik === 'number') return { ok: false, status: icerik };
+    return { ok: true, status: 200, json: async () => icerik };
+  });
+}
+const OLUSTURMA = new Date(SIMDI - 2 * 36e5).toISOString();
+const YAYIN = {
+  'ozet.json': { surum: 1, olusturma: OLUSTURMA, iller: { ANKARA: {}, IZMIR: {} } },
+  'bildirimler.json': { surum: 1, guncelleme: OLUSTURMA, bildirimler: [
+    { kimlik: 'a', gonderim: 'planlandi' }, { kimlik: 'd', gonderim: 'planlandi' }, { kimlik: 'b', gonderim: 'kuru' }, { kimlik: 'c', gonderim: 'ilk_kurulum' },
+  ] },
+};
+
+beforeEach(() => vi.stubGlobal('fetch', sahteGetir(YAYIN)));
+afterEach(() => vi.unstubAllGlobals());
 
 // supabase-js'in zincirleme sorgu kurucusunun sahtesi. Her sorgu `await`
 // edildiğinde `yanit(tablo, cagrilar)` çağrılır ve { data, error, count } döner.
@@ -73,6 +95,8 @@ describe('durumuYukle', () => {
     expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
+    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
+    expect(globalThis.fetch.mock.calls.every(([, secenek]) => secenek.signal instanceof AbortSignal)).toBe(true);
     expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
     // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
     const limitler = Object.fromEntries(istemci.cagrilar.filter((c) => c.tablo === 'bot_runs')
@@ -125,14 +149,55 @@ describe('durumuYukle', () => {
   });
 });
 
-describe('çevrimdışı', () => {
-  afterEach(() => vi.unstubAllGlobals());
+describe('yayinOku (uygulama verisi)', () => {
+  const KOK = new URL('https://ornek.test/Fullet/');
 
+  it('sitenin kökünden okur, tarayıcı önbelleğini atlar, zaman aşımına bağlı', async () => {
+    const getir = sahteGetir(YAYIN);
+    const sinyal = AbortSignal.timeout(1000);
+    expect(await yayinOku(getir, KOK, sinyal))
+      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
+    expect(getir.mock.calls.map(([url]) => String(url)).sort()).toEqual([
+      'https://ornek.test/Fullet/veri/v1/bildirimler.json',
+      'https://ornek.test/Fullet/veri/v1/ozet.json',
+    ]);
+    expect(getir.mock.calls.every(([, secenek]) => secenek.signal === sinyal && secenek.cache === 'no-store')).toBe(true);
+  });
+
+  it('özet yoksa yayında yok; akış yoksa akış null', async () => {
+    expect(await yayinOku(sahteGetir({}), KOK)).toEqual({ yok: true });
+    expect(await yayinOku(sahteGetir({ 'ozet.json': YAYIN['ozet.json'] }), KOK))
+      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: null });
+  });
+
+  it('404 dışındaki her yanıt okuma hatasıdır', async () => {
+    await expect(yayinOku(sahteGetir({ ...YAYIN, 'ozet.json': 503 }), KOK)).rejects.toThrow('ozet.json: HTTP 503');
+    await expect(yayinOku(sahteGetir({ ...YAYIN, 'bildirimler.json': 500 }), KOK)).rejects.toThrow('bildirimler.json: HTTP 500');
+  });
+
+  it('JSON olmayan yanıt anlaşılır hata, başka hata olduğu gibi', async () => {
+    const yanitla = (json) => vi.fn(async () => ({ ok: true, status: 200, json }));
+    const html = yanitla(async () => JSON.parse('<!doctype html>'));
+    await expect(yayinOku(html, KOK)).rejects.toThrow('ozet.json: yanıt JSON değil');
+    const kesildi = yanitla(async () => { throw new DOMException('signal timed out', 'TimeoutError'); });
+    await expect(yayinOku(kesildi, KOK)).rejects.toThrow('signal timed out');
+  });
+
+  it('okunamazsa yalnızca uygulama verisi bölümü okunamadı olur', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const sonuc = await durumuYukle(sahteIstemci(saglikliYanit), SIMDI);
+    expect(sonuc.hatalar).toEqual([{ bolum: 'yayin', mesaj: 'Bağlantı kurulamadı.' }]);
+    expect(sonuc.veri.kosular.length).toBeGreaterThan(0);
+  });
+});
+
+describe('çevrimdışı', () => {
   it('cihaz çevrimdışıysa hiç istek atılmaz, her bölüm okunamadı', async () => {
     vi.stubGlobal('navigator', { onLine: false });
     const istemci = sahteIstemci(saglikliYanit);
     const sonuc = await durumuYukle(istemci, SIMDI);
     expect(istemci.cagrilar).toEqual([]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(sonuc).toEqual({ veri: {}, hatalar: BOLUMLER.map((bolum) => ({ bolum, mesaj: CEVRIMDISI })), okunma: SIMDI });
   });
 

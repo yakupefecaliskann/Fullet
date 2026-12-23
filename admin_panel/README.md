@@ -3,7 +3,8 @@
 Telefondan takip edilen durum uygulaması (eski admin paneli). Tek ekranda:
 genel karar ("Her şey yolunda" / "Bakılacak şey var" / "Müdahale gerekiyor"),
 fiyat koşusu (bot başına son 8 koşu), açık alarmlar, marka kapsamı, kullanım
-(tekil cihaz) ve haber/istasyon koşuları. Ana ekrana eklenebilir (PWA).
+(tekil cihaz), haber/istasyon koşuları ve uygulamanın okuduğu yayın verisinin
+(`/veri/v1`) tazeliği. Ana ekrana eklenebilir (PWA).
 
 Canlı: https://yakupefecaliskann.github.io/Fullet/
 Gizlilik politikası (Play Console'daki adres, yeri değişmemeli):
@@ -39,6 +40,12 @@ bölüm okunamazsa (ör. bağlantı yok) ekran sistemin değil bağlantının so
 söyler. Yalnızca yöneticiye açık tablolardan hiç kayıt dönmezse bu yetki kaybı
 sayılır, "0 alarm" değil.
 
+Uygulama verisi (`/veri/v1/ozet.json` ve `bildirimler.json`) Supabase'den değil
+aynı Pages sitesinden okunur. Fiyat koşusunun eşikleriyle eskir (12 sa uyarı,
+18 sa müdahale). Bildirim akışı yoksa o koşuda bildirim kararı düşmüştür. Özet
+404 ise veri yayında değildir. `npm run dev` bu dosyaları sunmaz; bölüm orada
+"okunamadı" görünür. CDN 10 dakikaya kadar eski kopya verebilir.
+
 ## Geliştirme
 
 ```powershell
@@ -51,7 +58,7 @@ Oturum açmadan örnek veriyle görmek için (yalnızca `npm run dev`, üretim
 derlemesine girmez):
 
 - `http://localhost:5173/?ornek`: sağlıklı gün
-- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu
+- `http://localhost:5173/?ornek=sorun`: başarısız bot, eksik kapsam, eski haber, duran istasyon botu, eski uygulama verisi
 - `http://localhost:5173/?ornek=okunamadi`: bir bölüm okunamadı
 - `http://localhost:5173/?ornek=baglanti`: hiçbir bölüm okunamadı (çevrimdışı)
 
@@ -76,8 +83,11 @@ zeminde siyah).
 
 ## Yayın
 
-`main`'e `admin_panel/**` değişikliği gelince `.github/workflows/admin-panel-pages.yml`
-testleri koşar, derler ve Pages'e yayınlar.
+`.github/workflows/admin-panel-pages.yml` iki yoldan yayınlar: `main`'e
+`admin_panel/**` değişikliği gelince (testler, derleme, yayın) ve otopilot'un
+her fiyat ve haber koşusunun sonunda (uygulamanın okuduğu `/veri/v1` ile
+birlikte). Push yayını veriyi son yayından taşır; ayrıntı
+`docs/BACKEND_RUNBOOK.md` B8 bölümünde.
 
 ## Güvenlik
 

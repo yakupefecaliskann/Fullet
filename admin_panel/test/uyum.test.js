@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AKIS_GUN,
   BAYAT_SAAT,
   BEKLENEN_YAKITLAR,
   DIGER_BOTLAR,
@@ -20,6 +21,7 @@ import {
   MIN_AKTIF_ISTASYON,
   MIN_YAKIT_KAPSAMI,
   TAZE_SAAT,
+  YAYIN_MIN_IL,
   kosuTonu,
 } from '../src/ozet.js';
 import { GORUNUR_DURUMLAR, GOSTERILEN_FIYAT_DURUMLARI } from '../src/veri.js';
@@ -105,6 +107,13 @@ describe('scraper/freshness.py ile aynı tazelik', () => {
   it('FRESH_MAX_HOURS ve STALE_MAX_HOURS', () => {
     expect(TAZE_SAAT).toBe(Number(blok(TAZELIK, 'FRESH_MAX_HOURS').split('=')[1]));
     expect(BAYAT_SAAT).toBe(Number(blok(TAZELIK, 'STALE_MAX_HOURS').split('=')[1]));
+  });
+});
+
+describe('uygulama verisi (B8) ile aynı sınırlar', () => {
+  it('yayin_verisi.MIN_IL ve bildirim.AKIS_SURESI', () => {
+    expect(YAYIN_MIN_IL).toBe(Number(blok(kok('scraper/yayin_verisi.py'), 'MIN_IL').split('=')[1]));
+    expect(AKIS_GUN).toBe(Number(/days=(\d+)/.exec(blok(kok('scraper/bildirim.py'), 'AKIS_SURESI'))[1]));
   });
 });
 
