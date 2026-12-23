@@ -1,0 +1,327 @@
+"""Shell il fiyatları, EPDK'nın açık web servisinden (B9).
+
+Shell'in kendi fiyat sayfası (turkiyeshell.com/pompatest) 9 Eylül 2026'da
+kapandı. EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka
+marka, makinece okunur bir SOAP servisiyle yayımlıyor ("İllere Göre Akaryakıt
+Bayi Fiyatlarına İlişkin XML Web Servisi", sorgu 72). Bir il sorulunca o ildeki
+her markanın her yakıt için son bildirimi döner.
+
+Neden güvenilir (20 Aralık 2026 ölçümü): aynı servisin PO, TotalEnergies,
+Opet ve Aytemiz değerleri, bu markaların kendi sitelerinden çektiğimiz canlı
+fiyatlarla 8 ilde ve iki yakıtta 0–4 kuruş içinde aynı. Servis, markanın
+kendi beyanıdır.
+
+Sınırlar:
+- Fiyat il düzeyindedir; İstanbul iki yakadır (341 Anadolu, 342 Avrupa).
+- Artık fiyat bildirmeyen markaların eski satırları da döner (BP'nin son
+  bildirimi 26 Şubat 2025). Bu yüzden MAX_BILDIRIM_YASI'ndan eski satır alınmaz.
+- LPG bu serviste yok (ayrı servis: sorgu 54, dağıtıcı unvanıyla). Hangi Shell
+  istasyonunun LPG sattığı envanterde bilinmediği için LPG henüz yazılmaz; il
+  fiyatı bütün istasyonlara yayılırsa LPG satmayan istasyon LPG'li görünür.
+"""
+from __future__ import annotations
+
+import statistics
+import sys
+import time
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable, Iterable
+from xml.etree import ElementTree
+
+from http_utils import HTTP
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except AttributeError:
+    pass
+
+UC_NOKTA = (
+    "https://lisansws.epdk.gov.tr/services/bildirimPetrolAkaryakitFiyatlari"
+    ".bildirimPetrolAkaryakitFiyatlariHttpSoap11Endpoint"
+)
+SORGU_NO = 72
+
+# config.OFFICIAL_REGIONAL_SOURCES içinde olmalı. Yayındaki uygulama (1.0.7)
+# kaynak etiketini bu metinden çıkarır: "shell" geçtiği için "Shell resmi fiyat
+# listesi" yazar; bu, Shell'in EPDK'ya bildirdiği resmî fiyattır.
+KAYNAK = "epdk.gov.tr/bildirim/shell"
+
+# EPDK'daki marka adı → Fullet marka adı.
+MARKALAR = {"SHELL": "Shell"}
+
+# EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
+# pompadaki standart ürün değildir, alınmaz.
+YAKITLAR = {
+    "Kurşunsuz Benzin 95 Oktan": "Kursunsuz 95",
+    "Motorin": "Motorin",
+}
+
+# Plaka kodları; İstanbul'un yerine iki yakası (EPDK belgesi: 341 Anadolu,
+# 342 Avrupa). Toplam 82 bölge. İstanbul önce sorulur: Shell'in en büyük bölgesi
+# (1.326 istasyonun 190'ı, Aralık 2026); süre bütçesi dolarsa kesilen, sondaki
+# küçük iller olur.
+BOLGE_KODLARI = tuple(
+    ["341", "342"] + [f"{kod:02d}" for kod in range(1, 82) if kod != 34]
+)
+
+# Bir dağıtıcı fiyatı her değiştiğinde bildirir. Aralık 2026'da Shell İstanbul
+# Avrupa için 20 günde 9 bildirim yaptı, en uzun ara 5 gündü. Üç haftadır
+# bildirim yoksa fiyat güncel sayılmaz (marka bırakmış ya da servis bozulmuş
+# olabilir). Yakıtlardan biri bile eskiyse o il bu koşuda hiç yazılmaz
+# (tam_kayitlar). Aralık 2026'da bir markanın bütün yakıtları hep aynı tarihle
+# geliyordu.
+MAX_BILDIRIM_YASI = timedelta(days=21)
+
+# Servis yanıtı bir il için ~3 sn sürüyor. Aradaki kısa bekleme, 82 isteği
+# kamu servisine art arda yığmamak için.
+ISTEK_ARASI_SN = 0.5
+ZAMAN_ASIMI = (5, 30)
+
+# Bildirim tarihleri Türkiye günüdür; fiyatlar gece yarısı (TSİ) değişir ve
+# 21:20 UTC koşusu TSİ'de ertesi gündür. Türkiye 2016'dan beri sürekli UTC+3.
+TSI = timezone(timedelta(hours=3))
+
+# Bir ilin fiyatı markanın iller arası medyanından bu orandan fazla saparsa o il
+# bu koşuda yazılmaz: veri giriş hatasıdır (ondalık kayması: 7,68 ya da 768).
+# Yazma yolunun 0 < fiyat < 300 kontrolü bunu yakalamaz. 20 Aralık 2026'da iller
+# arası en büyük sapma benzinde %2,6, motorinde %2,3'tü.
+AYKIRI_ORAN = 0.10
+
+# Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
+# sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
+# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 800 sn'lik
+# zaman aşımına kadar bekler, ikinci denemeyle koşuya ~20 dk eklerdi ve hiçbir şey
+# yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
+ARDISIK_HATA_SINIRI = 5
+
+# Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 800 sn'de
+# öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
+# bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
+# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma ~110 sn (PO ve Aytemiz'in
+# tam koşuları en çok 114 sn). 540 + 129 + 114 = 783 sn. 82 bölge yerelde 273 sn
+# (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
+# olağan sürenin ~1,8 katı.
+SURE_BUTCESI_SN = 540
+
+
+@dataclass(frozen=True)
+class Bildirim:
+    il: str
+    marka: str
+    yakit: str
+    fiyat: float
+    tarih: date
+
+
+def istek_govdesi(bolge_kodu: str) -> str:
+    return (
+        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
+        'xmlns:gen="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
+        "<soapenv:Header/><soapenv:Body><gen:genelSorgu>"
+        f"<sorguNo>{SORGU_NO}</sorguNo><parametreler>{bolge_kodu}</parametreler>"
+        "</gen:genelSorgu></soapenv:Body></soapenv:Envelope>"
+    )
+
+
+def yaniti_coz(soap_metni: str) -> list[Bildirim]:
+    """SOAP yanıtındaki bildirimlerden tanınan marka ve yakıtları döndürür.
+
+    Sonuç XML'i `<return>` öğesinin içinde metin olarak gelir (kaçışlı ya da
+    CDATA); XML ayrıştırıcısı ikisini de aynı metne çevirir. Fiyatı ya da
+    tarihi okunamayan satır atlanır.
+    """
+    zarf = ElementTree.fromstring(soap_metni)
+    donus = next((e for e in zarf.iter() if e.tag.rsplit("}", 1)[-1] == "return"), None)
+    if donus is None or not (donus.text or "").strip():
+        return []
+    bildirimler = []
+    for satir in ElementTree.fromstring(donus.text.strip()):
+        alan = {c.tag: (c.text or "").strip() for c in satir}
+        marka = MARKALAR.get(alan.get("FirmaMarkasi", ""))
+        yakit = YAKITLAR.get(alan.get("YakitTipi", ""))
+        if marka is None or yakit is None:
+            continue
+        try:
+            fiyat = float(alan["Fiyat"])
+            tarih = date.fromisoformat(alan["Tarih"][:10])
+        except (KeyError, ValueError):
+            continue
+        if fiyat > 0:
+            bildirimler.append(Bildirim(alan.get("Il", ""), marka, yakit, fiyat, tarih))
+    return bildirimler
+
+
+def il_kayitlari(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str, Any]]:
+    """Bildirimleri marka × il başına tek bir fiyat kaydına çevirir.
+
+    Aynı marka, il ve yakıt için birden çok bildirim varsa en yenisi alınır.
+    Tarih yalnızca gündür: aynı gün iki farklı fiyat bildirilmişse hangisinin
+    sonra geldiği bilinmez. O durumda yüksek olan alınır (marka yanlışlıkla en
+    ucuz görünmesin) ve uyarı basılır. MAX_BILDIRIM_YASI'ndan eski ve `bugun`den
+    (Türkiye günü) yeni bildirim atlanır: ileri tarihli fiyat henüz pompada değildir.
+    """
+    en_yeni: dict[tuple[str, str, str], Bildirim] = {}
+    cakisan: set[tuple[str, str, str]] = set()
+    for b in bildirimler:
+        if b.tarih > bugun or bugun - b.tarih > MAX_BILDIRIM_YASI:
+            continue
+        anahtar = (b.marka, b.il, b.yakit)
+        onceki = en_yeni.get(anahtar)
+        if onceki is None or b.tarih > onceki.tarih:
+            en_yeni[anahtar] = b
+            cakisan.discard(anahtar)
+        elif b.tarih == onceki.tarih and b.fiyat != onceki.fiyat:
+            cakisan.add(anahtar)
+            if b.fiyat > onceki.fiyat:
+                en_yeni[anahtar] = b
+    for marka, il, yakit in sorted(cakisan):
+        b = en_yeni[(marka, il, yakit)]
+        print(f"[WARN] EPDK {marka} {il} {yakit}: {b.tarih} için birden çok fiyat; "
+              f"yüksek olan ({b.fiyat}) alındı.")
+    kayitlar: dict[tuple[str, str], dict[str, Any]] = {}
+    for (marka, il, yakit), b in sorted(en_yeni.items()):
+        kayit = kayitlar.setdefault((marka, il), {
+            "marka": marka,
+            "il": il,
+            "ilce": "",
+            "fiyatlar": {},
+            "veri_kaynagi": KAYNAK,
+        })
+        kayit["fiyatlar"][yakit] = b.fiyat
+    return list(kayitlar.values())
+
+
+def aykirilari_ayikla(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Markanın iller arası medyanından AYKIRI_ORAN'dan fazla sapan fiyatı atar.
+
+    Atılan fiyat uyarıyla basılır; fiyatı kalmayan il kaydı düşer ve kapsamda
+    eksik görünür.
+    """
+    degerler: dict[tuple[str, str], list[float]] = {}
+    for kayit in kayitlar:
+        for yakit, fiyat in kayit["fiyatlar"].items():
+            degerler.setdefault((kayit["marka"], yakit), []).append(fiyat)
+    medyan = {anahtar: statistics.median(liste) for anahtar, liste in degerler.items()}
+    temiz = []
+    for kayit in kayitlar:
+        fiyatlar = {}
+        for yakit, fiyat in kayit["fiyatlar"].items():
+            orta = medyan[(kayit["marka"], yakit)]
+            if abs(fiyat - orta) > AYKIRI_ORAN * orta:
+                print(f"[WARN] EPDK {kayit['marka']} {kayit['il']} {yakit}: {fiyat} TL, iller "
+                      f"medyanı {orta:.2f} TL; aykırı, yazılmadı.")
+            else:
+                fiyatlar[yakit] = fiyat
+        if fiyatlar:
+            temiz.append({**kayit, "fiyatlar": fiyatlar})
+    return temiz
+
+
+def tam_kayitlar(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Yakıtlarından biri eksik il kaydını bu koşuda bütünüyle atar.
+
+    Yakıt eski bildirim ya da aykırı fiyat yüzünden düşmüş olabilir. Kalan yakıt
+    yazılsaydı yazma yolu eksik yakıtı o ilin bütün Shell istasyonlarında hemen
+    unknown'a çekerdi (İstanbul Avrupa'da 111 istasyon): önceki doğru fiyat
+    gizlenir, kapsam ise tam görünürdü. Atılan il kapsamda eksik görünür ve uyarı
+    alarmı açar; önceki fiyatları tazelik kuralıyla bayatlar.
+    """
+    beklenen = set(YAKITLAR.values())
+    tam = []
+    for kayit in kayitlar:
+        eksik = sorted(beklenen - set(kayit["fiyatlar"]))
+        if eksik:
+            print(f"[WARN] EPDK {kayit['marka']} {kayit['il']}: güncel {', '.join(eksik)} yok; "
+                  "il bu koşuda yazılmadı.")
+        else:
+            tam.append(kayit)
+    return tam
+
+
+def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
+    yanit = oturum.post(
+        UC_NOKTA,
+        data=istek_govdesi(bolge_kodu).encode("utf-8"),
+        headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"},
+        timeout=ZAMAN_ASIMI,
+    )
+    yanit.raise_for_status()
+    return yaniti_coz(yanit.text)
+
+
+def kazi(
+    bolgeler: Iterable[str] = BOLGE_KODLARI,
+    sor: Callable[[str], list[Bildirim]] = bolgeyi_sor,
+    bekle: Callable[[float], None] = time.sleep,
+    bugun: date | None = None,
+    saat: Callable[[], float] = time.monotonic,
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
+
+    Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
+    Güncel fiyatı çıkmayan bölgeler uyarıyla listelenir ve kapsamda eksik
+    görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
+    SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
+    """
+    bolgeler = list(bolgeler)
+    bugun = bugun or datetime.now(TSI).date()
+    baslangic = saat()
+    bildirimler: list[Bildirim] = []
+    bolge_illeri: dict[str, set[str]] = {}
+    basarili = 0
+    ardisik_hata = 0
+    for sira, kod in enumerate(bolgeler):
+        if sira:
+            if saat() - baslangic > SURE_BUTCESI_SN:
+                print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan "
+                      f"{len(bolgeler) - sira} bölge sorulmadı.")
+                break
+            bekle(ISTEK_ARASI_SN)
+        try:
+            yanit = sor(kod)
+            bildirimler.extend(yanit)
+            bolge_illeri[kod] = {b.il for b in yanit}
+            basarili += 1
+            ardisik_hata = 0
+        except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
+            print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
+            ardisik_hata += 1
+            if ardisik_hata >= ARDISIK_HATA_SINIRI:
+                print(
+                    f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
+                    f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
+                )
+                break
+    kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
+    fiyatli_iller = {kayit["il"] for kayit in kayitlar}
+    eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
+    if eksik:
+        print(f"[WARN] EPDK: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
+    return kayitlar, basarili, len(bolgeler)
+
+
+def main() -> int:
+    from db_utils import finish_bot_run, save_to_supabase
+
+    baslangic = datetime.now()
+    print(f"[{baslangic:%H:%M:%S}] EPDK bot started ({len(BOLGE_KODLARI)} bölge).")
+    kayitlar, yanit_veren, toplam = kazi()
+    # Kapsam, yanıt veren bölgeyi değil güncel fiyat veren bölgeyi sayar: bir
+    # ilde Shell'in bildirimi kesilir ya da eskirse servis yine yanıt verir, ama
+    # o il yazılmaz. Bu bot için tek bir eksik bölge bile DEGRADED ve uyarı
+    # alarmıdır (db_utils.MIN_TARGET_COVERAGE_BY_BOT).
+    fiyatli = len({kayit["il"] for kayit in kayitlar})
+    print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
+          f"{fiyatli} bölgede güncel fiyat var.")
+    ozet = save_to_supabase(kayitlar, default_brand="Shell")
+    print(f"[OK] EPDK finished in {(datetime.now() - baslangic).total_seconds():.1f}s.")
+    return finish_bot_run(
+        "epdk_bot.py", scraped=len(kayitlar), summary=ozet,
+        targets_ok=fiyatli, targets_total=toplam,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -227,7 +227,7 @@ class HealthCheckSilenceTest(unittest.TestCase):
 
         params = dict(
             yas=200.0,
-            son_basari=datetime(2026, 9, 9, tzinfo=timezone.utc),
+            son_kosu=datetime(2026, 9, 9, tzinfo=timezone.utc),
             warn_hours=12,
             fail_hours=24,
             outage=None,
@@ -306,15 +306,17 @@ class RetiredBrandTest(unittest.TestCase):
                 self.assertTrue((run_all_bots.SCRAPER_DIR / bot).is_file())
 
 
-class ShellLocationOnlyTest(unittest.TestCase):
-    """Shell fiyatsız gösterilir: envanter sürer, fiyat botu rotasyonda yok."""
+class ShellRotationTest(unittest.TestCase):
+    """Shell fiyatı EPDK'dan gelir: envanter de fiyat da rotasyonda, sağlık raporu fiyatı denetler."""
 
     def test_shell_rotation_matches_the_product_decision(self):
         import ops_report
 
         self.assertNotIn("shell_bot.py", run_all_bots.PRICE_BOTS)
+        self.assertIn("epdk_bot.py", run_all_bots.PRICE_BOTS)
         self.assertIn("shell_station_bot.py", run_all_bots.STATION_BOTS)
-        self.assertIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
+        self.assertNotIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
+        self.assertEqual(ops_report.EXPECTED_FUELS["Shell"], ("Kursunsuz 95", "Motorin"))
         self.assertIn("Shell", ops_report.BRANDS)
 
 
@@ -333,6 +335,51 @@ class SupabaseKeyRoleTest(unittest.TestCase):
         self.assertIsNone(_jwt_role("rastgele-metin"))
         self.assertIsNone(_jwt_role(None))
 
+
+class SonCalisanKosuTest(unittest.TestCase):
+    """Sessizlik taraması 'degraded' koşuyu da botun çalıştığı sayar."""
+
+    def test_degraded_da_sayilir_basarisiz_sayilmaz(self):
+        import backend_health_check
+
+        satirlar = [  # en yeni başta
+            {"started_at": "2026-12-21T16:46:19+00:00", "status": "failed"},
+            {"started_at": "2026-12-21T10:46:19+00:00", "status": "degraded"},
+            {"started_at": "2026-12-21T04:46:19+00:00", "status": "success"},
+        ]
+
+        class Sorgu:
+            """Yalnızca durum süzgecini uygulayan sahte PostgREST sorgusu."""
+
+            def __init__(self):
+                self.kalan = list(satirlar)
+
+            def in_(self, alan, degerler):
+                self.kalan = [r for r in self.kalan if r[alan] in degerler]
+                return self
+
+            def eq(self, alan, deger):
+                if alan != "bot_name":
+                    self.kalan = [r for r in self.kalan if r[alan] == deger]
+                return self
+
+            def select(self, *_):
+                return self
+
+            def order(self, *_, **__):
+                return self
+
+            def limit(self, n):
+                self.kalan = self.kalan[:n]
+                return self
+
+            def execute(self):
+                return unittest.mock.Mock(data=self.kalan)
+
+        servis = unittest.mock.Mock()
+        servis.table.side_effect = lambda _: Sorgu()
+        son = backend_health_check.son_calisan_kosu(servis, "epdk_bot.py")
+        self.assertEqual(son, datetime(2026, 12, 21, 10, 46, 19, tzinfo=timezone.utc))
 
 if __name__ == "__main__":
     unittest.main()

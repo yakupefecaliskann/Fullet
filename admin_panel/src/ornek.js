@@ -63,7 +63,7 @@ function markalar(simdi, sorun) {
   return {
     'Petrol Ofisi': { istasyon: 2589, sonDogrulama: dogrulama, yakitlar: { 'Kursunsuz 95': 2589, Motorin: 2589, LPG: 2589 } },
     Opet: { istasyon: 1286, sonDogrulama: dogrulama, yakitlar: { 'Kursunsuz 95': sorun ? 1104 : 1280, Motorin: sorun ? 1102 : 1281, LPG: 0 } },
-    Shell: { istasyon: 1326, sonDogrulama: null, yakitlar: { 'Kursunsuz 95': 0, Motorin: 0, LPG: 0 } },
+    Shell: { istasyon: 1326, sonDogrulama: dogrulama, yakitlar: { 'Kursunsuz 95': 1322, Motorin: 1322, LPG: 0 } },
     TotalEnergies: { istasyon: 829, sonDogrulama: dogrulama, yakitlar: { 'Kursunsuz 95': 829, Motorin: 829, LPG: 0 } },
     Aytemiz: { istasyon: 926, sonDogrulama: dogrulama, yakitlar: { 'Kursunsuz 95': 921, Motorin: 921, LPG: 0 } },
     'Türkiye Petrolleri': {

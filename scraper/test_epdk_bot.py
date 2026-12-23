@@ -1,0 +1,363 @@
+import unittest
+import unittest.mock
+from datetime import date, datetime, timedelta, timezone
+from xml.sax.saxutils import escape
+
+import config
+import epdk_bot as e
+from db_utils import normalize_scraped_item
+
+BUGUN = date(2026, 12, 20)
+
+
+def _satir(marka, yakit, fiyat, tarih="2026-12-18", il="ANKARA"):
+    return (
+        "<PetrolPiyasasiIllereGoreAkaryakitFiyatlari>"
+        f"<Tarih>{tarih} 00:00:00.0</Tarih><YakitTipi>{yakit}</YakitTipi>"
+        f"<Il>{il}</Il><FirmaMarkasi>{marka}</FirmaMarkasi><Fiyat>{fiyat}</Fiyat>"
+        "</PetrolPiyasasiIllereGoreAkaryakitFiyatlari>"
+    )
+
+
+def _yanit(*satirlar, cdata=False):
+    """Servisin yanıtı: sonuç XML'i <return> içinde kaçışlı metin (gerçek yanıt) ya da CDATA (EPDK belgesi)."""
+    ic = "<PetrolPiyasasiIllereGoreAkaryakitFiyatlariResult>" + "".join(satirlar) + \
+         "</PetrolPiyasasiIllereGoreAkaryakitFiyatlariResult>"
+    govde = f"<![CDATA[{ic}]]>" if cdata else escape(ic)
+    return (
+        "<?xml version='1.0' encoding='UTF-8'?>"
+        '<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>'
+        '<ns2:genelSorguResponse xmlns:ns2="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
+        f"<return>{govde}</return></ns2:genelSorguResponse></S:Body></S:Envelope>"
+    )
+
+
+ANKARA = _yanit(
+    _satir("SHELL", "Kurşunsuz Benzin 95 Oktan", "76.0"),
+    _satir("SHELL", "Motorin", "87.1"),
+    _satir("SHELL", "Kurşunsuz Benzin 95 Oktan (E10)", "75.5"),
+    _satir("SHELL", "Gazyağı", "90.0"),
+    _satir("PO", "Kurşunsuz Benzin 95 Oktan", "76.0"),
+    _satir("BP", "Motorin", "47.29", tarih="2025-02-26"),
+)
+
+
+class YanitCozmeTest(unittest.TestCase):
+    def test_yalnizca_shell_benzin_ve_motorin_alinir(self):
+        bildirimler = e.yaniti_coz(ANKARA)
+        self.assertEqual(
+            sorted((b.marka, b.yakit, b.fiyat, b.il) for b in bildirimler),
+            [("Shell", "Kursunsuz 95", 76.0, "ANKARA"), ("Shell", "Motorin", 87.1, "ANKARA")],
+        )
+        self.assertEqual({b.tarih for b in bildirimler}, {date(2026, 12, 18)})
+
+    def test_cdata_bicimi_de_okunur(self):
+        cdata = _yanit(_satir("SHELL", "Motorin", "87.1"), cdata=True)
+        self.assertEqual([(b.yakit, b.fiyat) for b in e.yaniti_coz(cdata)], [("Motorin", 87.1)])
+
+    def test_bos_ya_da_bozuk_satir_atlanir(self):
+        self.assertEqual(e.yaniti_coz(_yanit()), [])
+        bozuk = _yanit(_satir("SHELL", "Motorin", "yok"), _satir("SHELL", "Motorin", "0"),
+                       _satir("SHELL", "Kurşunsuz Benzin 95 Oktan", "76.0", tarih="?"))
+        self.assertEqual(e.yaniti_coz(bozuk), [])
+
+    def test_return_ogesi_yoksa_bos(self):
+        zarf = '<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body/></S:Envelope>'
+        self.assertEqual(e.yaniti_coz(zarf), [])
+
+
+def _b(yakit, fiyat, tarih, il="ANKARA"):
+    return e.Bildirim(il, "Shell", yakit, fiyat, tarih)
+
+
+def _iki(motorin, tarih, il="ANKARA"):
+    """Bir ilin iki yakıtı: kazi yalnızca iki yakıtı da güncel olan ili yazar."""
+    return [_b("Kursunsuz 95", 76.0, tarih, il=il), _b("Motorin", motorin, tarih, il=il)]
+
+
+class IlKayitlariTest(unittest.TestCase):
+    def test_il_basina_tek_kayit_ve_resmi_bolgesel_kaynak(self):
+        kayitlar = e.il_kayitlari([_b("Kursunsuz 95", 76.0, date(2026, 12, 18)),
+                                   _b("Motorin", 87.1, date(2026, 12, 18))], BUGUN)
+        self.assertEqual(kayitlar, [{"marka": "Shell", "il": "ANKARA", "ilce": "",
+                                     "fiyatlar": {"Kursunsuz 95": 76.0, "Motorin": 87.1},
+                                     "veri_kaynagi": e.KAYNAK}])
+
+    def test_ayni_yakitta_en_yeni_bildirim_alinir_sira_fark_etmez(self):
+        yeni, eski = _b("Motorin", 87.1, date(2026, 12, 18)), _b("Motorin", 85.0, date(2026, 12, 10))
+        for sira in ([yeni, eski], [eski, yeni]):
+            self.assertEqual(e.il_kayitlari(sira, BUGUN)[0]["fiyatlar"], {"Motorin": 87.1})
+
+    def test_ayni_gun_iki_fiyatta_yuksek_olan_alinir_ve_uyarilir(self):
+        dusuk, yuksek = _b("Motorin", 86.9, date(2026, 12, 18)), _b("Motorin", 87.1, date(2026, 12, 18))
+        for sira in ([dusuk, yuksek], [yuksek, dusuk]):
+            with unittest.mock.patch("builtins.print") as yazdir:
+                self.assertEqual(e.il_kayitlari(sira, BUGUN)[0]["fiyatlar"], {"Motorin": 87.1})
+            self.assertIn("[WARN]", yazdir.call_args.args[0])
+        with unittest.mock.patch("builtins.print") as yazdir:
+            e.il_kayitlari([yuksek, _b("Motorin", 87.1, date(2026, 12, 18))], BUGUN)
+        yazdir.assert_not_called()
+
+    def test_ayni_gun_cakismasindan_sonra_yeni_bildirim_gelirse_uyari_yok(self):
+        cakisan = [_b("Motorin", 86.9, date(2026, 12, 17)), _b("Motorin", 87.1, date(2026, 12, 17))]
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar = e.il_kayitlari(cakisan + [_b("Motorin", 85.0, date(2026, 12, 18))], BUGUN)
+        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 85.0})
+        yazdir.assert_not_called()
+
+    def test_ileri_tarihli_bildirim_atlanir(self):
+        """Yarın geçerli olacak fiyat bugün pompada değildir."""
+        kayitlar = e.il_kayitlari([_b("Motorin", 87.1, BUGUN), _b("Motorin", 89.0, BUGUN + timedelta(days=1))],
+                                  BUGUN)
+        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 87.1})
+
+    def test_bugun_turkiye_gunudur(self):
+        """21:20 UTC koşusu TSİ'de ertesi gündür; o günün bildirimi ileri tarihli sayılmaz."""
+        self.assertEqual(datetime(2026, 12, 20, 21, 20, tzinfo=timezone.utc).astimezone(e.TSI).date(),
+                         date(2026, 12, 21))
+        sorulan_gun = []
+
+        def il_kayitlari(bildirimler, bugun):
+            sorulan_gun.append(bugun)
+            return []
+
+        with unittest.mock.patch.object(e, "il_kayitlari", il_kayitlari), \
+             unittest.mock.patch.object(e, "datetime", wraps=datetime) as saat, \
+             unittest.mock.patch("builtins.print"):
+            saat.now.side_effect = lambda tz=None: datetime(2026, 12, 20, 21, 20, tzinfo=timezone.utc).astimezone(tz)
+            e.kazi(["06"], sor=lambda kod: [], bekle=lambda _: None)
+        self.assertEqual(sorulan_gun, [date(2026, 12, 21)])
+
+    def test_eski_bildirim_atlanir_sinir_dahil(self):
+        sinirda = BUGUN - e.MAX_BILDIRIM_YASI
+        kayitlar = e.il_kayitlari([_b("Motorin", 87.1, sinirda),
+                                   _b("Kursunsuz 95", 76.0, sinirda - timedelta(days=1))], BUGUN)
+        self.assertEqual(kayitlar[0]["fiyatlar"], {"Motorin": 87.1})
+        self.assertEqual(e.il_kayitlari([_b("Motorin", 47.29, date(2025, 2, 26))], BUGUN), [])
+
+    def test_istanbulun_iki_yakasi_ayri_kayit(self):
+        kayitlar = e.il_kayitlari([_b("Motorin", 86.0, BUGUN, il="İSTANBUL (AVRUPA)"),
+                                   _b("Motorin", 85.9, BUGUN, il="İSTANBUL (ANADOLU)")], BUGUN)
+        self.assertEqual(sorted(k["il"] for k in kayitlar), ["İSTANBUL (ANADOLU)", "İSTANBUL (AVRUPA)"])
+
+
+class AykiriTest(unittest.TestCase):
+    def _kayit(self, il, benzin, motorin=87.8):
+        return {"marka": "Shell", "il": il, "ilce": "", "fiyatlar": {"Kursunsuz 95": benzin, "Motorin": motorin},
+                "veri_kaynagi": e.KAYNAK}
+
+    def test_illerin_medyanindan_cok_sapan_fiyat_yazilmaz(self):
+        kayitlar = [self._kayit("ADANA", 76.8), self._kayit("ANKARA", 76.6), self._kayit("IZMIR", 77.0),
+                    self._kayit("MUS", 7.68)]  # ondalık kayması
+        with unittest.mock.patch("builtins.print") as yazdir:
+            temiz = e.aykirilari_ayikla(kayitlar)
+        self.assertEqual({k["il"]: k["fiyatlar"] for k in temiz}["MUS"], {"Motorin": 87.8})
+        self.assertEqual(len(temiz), 4)
+        self.assertIn("MUS", yazdir.call_args.args[0])
+        self.assertEqual(kayitlar[3]["fiyatlar"]["Kursunsuz 95"], 7.68)  # girdi değişmez
+
+    def test_bir_ilin_butun_fiyatlari_aykiriysa_il_duser(self):
+        kayitlar = [self._kayit("ADANA", 76.8), self._kayit("ANKARA", 76.6), self._kayit("MUS", 768.0, 878.0)]
+        with unittest.mock.patch("builtins.print"):
+            self.assertEqual([k["il"] for k in e.aykirilari_ayikla(kayitlar)], ["ADANA", "ANKARA"])
+
+    def test_esik_sinirda_yazilir_ustunde_yazilmaz(self):
+        medyan = 80.0
+        sinirda = medyan * (1 + e.AYKIRI_ORAN)
+        for fiyat, yazilir in ((sinirda, True), (sinirda + 0.1, False)):
+            kayitlar = [self._kayit("A", medyan), self._kayit("B", medyan), self._kayit("C", fiyat)]
+            with self.subTest(fiyat=fiyat), unittest.mock.patch("builtins.print"):
+                temiz = {k["il"]: k["fiyatlar"] for k in e.aykirilari_ayikla(kayitlar)}
+                self.assertEqual("Kursunsuz 95" in temiz["C"], yazilir)
+
+
+class SabitTest(unittest.TestCase):
+    """Davranış testleri sabiti modülden okur; değerin kendisi burada kilitlenir."""
+
+    def test_kural_sabitleri(self):
+        self.assertEqual(e.MAX_BILDIRIM_YASI, timedelta(days=21))
+        self.assertEqual(e.AYKIRI_ORAN, 0.10)
+        self.assertEqual(e.ARDISIK_HATA_SINIRI, 5)
+
+
+class TamKayitTest(unittest.TestCase):
+    def test_yakiti_eksik_il_yazilmaz(self):
+        tam = {"marka": "Shell", "il": "ANKARA", "ilce": "", "fiyatlar": {"Kursunsuz 95": 76.0, "Motorin": 87.1},
+               "veri_kaynagi": e.KAYNAK}
+        eksik = {**tam, "il": "MUS", "fiyatlar": {"Motorin": 87.8}}
+        with unittest.mock.patch("builtins.print") as yazdir:
+            self.assertEqual(e.tam_kayitlar([tam, eksik]), [tam])
+        self.assertIn("MUS: güncel Kursunsuz 95 yok", yazdir.call_args.args[0])
+
+
+class KaziTest(unittest.TestCase):
+    def test_tek_yakiti_aykiri_ya_da_eski_il_butunuyle_eksik_sayilir(self):
+        """Kalan yakıt yazılsaydı yazma yolu eksik yakıtı o ilde hemen unknown'a çekerdi."""
+        def sor(kod):
+            if kod == "02":  # benzin ondalık kayması
+                return [_b("Kursunsuz 95", 7.6, BUGUN, il="IL02"), _b("Motorin", 87.1, BUGUN, il="IL02")]
+            if kod == "03":  # benzinin son bildirimi çok eski
+                eski = BUGUN - e.MAX_BILDIRIM_YASI - timedelta(days=1)
+                return [_b("Kursunsuz 95", 76.0, eski, il="IL03"), _b("Motorin", 87.1, BUGUN, il="IL03")]
+            return _iki(87.1, BUGUN, il=f"IL{kod}")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(["01", "02", "03", "04"], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01", "IL04"], 4))
+        self.assertIn("güncel fiyatı olmayan 2 bölge: 02, 03", yazdir.call_args.args[0])
+
+    def test_aykiri_fiyatli_bolge_yazilmaz_ve_eksik_listelenir(self):
+        fiyat = {"01": 87.1, "02": 86.9, "03": 8.71, "04": 87.3}  # 03: ondalık kayması
+
+        def sor(kod):
+            return _iki(fiyat[kod], BUGUN, il=f"IL{kod}")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(list(fiyat), sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01", "IL02", "IL04"], 4))
+        self.assertIn("güncel fiyatı olmayan 1 bölge: 03", yazdir.call_args.args[0])
+
+    def test_guncel_fiyati_olmayan_bolgeler_listelenir(self):
+        def sor(kod):
+            if kod == "03":
+                raise ConnectionError("zaman aşımı")
+            tarih = BUGUN if kod == "01" else BUGUN - e.MAX_BILDIRIM_YASI - timedelta(days=1)
+            return _iki(87.1, tarih, il=f"IL{kod}")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(["01", "02", "03"], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (["IL01"], 2))
+        self.assertIn("güncel fiyatı olmayan 2 bölge: 02, 03", yazdir.call_args.args[0])
+
+    def test_bir_bolgenin_hatasi_kosuyu_durdurmaz(self):
+        beklemeler = []
+
+        def sor(kod):
+            if kod == "07":
+                raise TimeoutError("zaman aşımı")
+            return _iki(87.1, BUGUN, il={"06": "ANKARA", "35": "İZMİR"}[kod])
+
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN)
+        self.assertEqual((basarili, toplam), (2, 3))
+        self.assertEqual(sorted(k["il"] for k in kayitlar), ["ANKARA", "İZMİR"])
+        self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN] * 2)
+
+    def test_ust_uste_hata_sinirinda_kalan_bolgeler_sorulmaz(self):
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            raise ConnectionError("erişilemez")
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 11)]
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(sorulan, bolgeler[:e.ARDISIK_HATA_SINIRI])
+        self.assertEqual((kayitlar, basarili, toplam), ([], 0, 10))
+
+    def test_basari_ardisik_hata_sayacini_sifirlar(self):
+        """Sınırın bir eksiği kadar hata, araya giren başarı, yine aynı kadar hata: koşu sürer."""
+        eksik = e.ARDISIK_HATA_SINIRI - 1
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * eksik + 3)]
+        basarili_kodlar = {bolgeler[eksik], bolgeler[-1]}
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            if kod not in basarili_kodlar:
+                raise ConnectionError("erişilemez")
+            return _iki(87.1, BUGUN, il=kod)
+
+        with unittest.mock.patch("builtins.print"):
+            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(sorulan, bolgeler)
+        self.assertEqual((basarili, toplam), (2, len(bolgeler)))
+
+    def test_sure_butcesi_dolunca_kalan_bolgeler_sorulmaz(self):
+        sorulan, an = [], [0.0]
+
+        def sor(kod):
+            sorulan.append(kod)
+            an[0] += 150.0  # her bölge 150 sn sürüyor
+            return _iki(87.1, BUGUN, il=kod)
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
+                                                    bugun=BUGUN, saat=lambda: an[0])
+        # 0, 150, 300 ve 450. saniyede başlayanlar sorulur; 600 > 540 olunca durur.
+        self.assertEqual(sorulan, bolgeler[:4])
+        self.assertEqual((len(kayitlar), yanit_veren, toplam), (4, 4, 5))
+
+    def test_zaman_asimi_butce_asili_bolge_ve_yazmayi_sigdirir(self):
+        import run_all_bots
+
+        # Bütçe dolmadan hemen önce başlayan bölge asılı bir serviste her deneme
+        # okuma zaman aşımı kadar sürer; urllib3 2.x denemeler arasında 0, 2b, 4b
+        # sn bekler. Değerler botun kullandığı oturumdan okunur: http_utils'in
+        # yeniden deneme ayarı değişirse aşağıdaki 129 kırılır ve epdk_bot ile
+        # run_all_bots yorumlarındaki 129'un da güncellenmesini zorlar.
+        retry = e.HTTP.get_adapter("https://").max_retries
+        bekleme = sum(retry.backoff_factor * 2 ** (n - 1) for n in range(2, retry.total + 1))
+        asili_bolge = (retry.total + 1) * e.ZAMAN_ASIMI[1] + bekleme
+        self.assertIn("POST", retry.allowed_methods)  # SOAP isteği POST: yeniden denenmeli
+        self.assertEqual(asili_bolge, 129)  # epdk_bot ve run_all_bots yorumlarındaki değer
+        yazma = 114  # tam Shell yazması, yerel ölçüm (1.326 istasyon × 2 yakıt)
+        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
+                             run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
+        # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.
+        self.assertGreaterEqual(e.SURE_BUTCESI_SN, 1.5 * 300)
+
+    def test_bolge_kodlari_istanbulu_iki_yaka_sayar(self):
+        self.assertEqual(len(e.BOLGE_KODLARI), 82)
+        self.assertEqual(len(set(e.BOLGE_KODLARI)), 82)
+        self.assertIn("341", e.BOLGE_KODLARI)
+        self.assertIn("342", e.BOLGE_KODLARI)
+        self.assertNotIn("34", e.BOLGE_KODLARI)
+        # İstanbul önce: bütçe dolarsa en büyük bölge kesilmez.
+        self.assertEqual(e.BOLGE_KODLARI[:2], ("341", "342"))
+        self.assertIn("<parametreler>06</parametreler>", e.istek_govdesi("06"))
+        # EPDK belgesindeki sorgu numarası; modülden okunursa değişikliği yakalamaz.
+        self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
+
+
+class MainTest(unittest.TestCase):
+    def test_kapsam_guncel_fiyat_veren_bolgeyi_sayar(self):
+        """Üç bölge yanıt verdi ama yalnızca birinde güncel Shell fiyatı var."""
+        import db_utils
+
+        kayit = {"marka": "Shell", "il": "ANKARA", "ilce": "", "fiyatlar": {"Motorin": 87.1},
+                 "veri_kaynagi": e.KAYNAK}
+        with unittest.mock.patch.object(e, "kazi", return_value=([kayit], 3, 3)), \
+             unittest.mock.patch.object(db_utils, "save_to_supabase") as kaydet, \
+             unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=0) as bitir, \
+             unittest.mock.patch("builtins.print"):
+            self.assertEqual(e.main(), 0)
+        kaydet.assert_called_once_with([kayit], default_brand="Shell")
+        self.assertEqual((bitir.call_args.kwargs["targets_ok"], bitir.call_args.kwargs["targets_total"]), (1, 3))
+
+
+class KayitHattiTest(unittest.TestCase):
+    """Bot çıktısı mevcut il fiyatı yazma yoluna olduğu gibi girer."""
+
+    def test_kaynak_resmi_bolgesel_kaynaklarda(self):
+        self.assertIn(e.KAYNAK, config.OFFICIAL_REGIONAL_SOURCES)
+
+    def test_istanbul_yakasi_ilce_bolgesine_cevrilir(self):
+        kayit = {"marka": "Shell", "il": "İSTANBUL (AVRUPA)", "ilce": "",
+                 "fiyatlar": {"Motorin": 86.0}, "veri_kaynagi": e.KAYNAK}
+        sonuc = normalize_scraped_item(kayit, default_brand="Shell")
+        self.assertEqual((sonuc["il"], sonuc["ilce"], sonuc["veri_kapsami"]), ("ISTANBUL", "AVRUPA", "regional_official"))
+
+    def test_yayindaki_uygulama_kaynagi_shell_diye_etiketler(self):
+        # fullet_flutter station_bottom_sheet._sourceLabel sırayla bu parçaları arar;
+        # ilk eşleşen etiketi yazar. Kaynak metni yalnızca "shell"e takılmalı.
+        onceki_parcalar = ("opet", "bp", "petrolofisi", "aytemiz", "guzelenerji", "total", "tppd", "tp")
+        kaynak = e.KAYNAK.lower()
+        self.assertIn("shell", kaynak)
+        self.assertEqual([p for p in onceki_parcalar if p in kaynak], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

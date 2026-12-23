@@ -119,8 +119,8 @@ describe('uygulama verisi (B8) ile aynı sınırlar', () => {
 
 describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
   const BOTLAR = kok('scraper/run_all_bots.py');
-  it('her fiyat botu ekranda', () => {
-    expect(FIYAT_BOTLARI).toEqual(expect.arrayContaining(dolu(tirnakli(blok(BOTLAR, 'PRICE_BOTS')))));
+  it('fiyat botları birebir aynı', () => {
+    expect([...FIYAT_BOTLARI].sort()).toEqual(dolu(tirnakli(blok(BOTLAR, 'PRICE_BOTS'))).sort());
   });
   it('istasyon botları ve haber botu', () => {
     expect([...DIGER_BOTLAR].sort()).toEqual([...dolu(tirnakli(blok(BOTLAR, 'STATION_BOTS'))), 'news_bot.py'].sort());
