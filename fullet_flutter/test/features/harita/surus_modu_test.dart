@@ -141,6 +141,21 @@ void main() {
     expect(d.ekran, [true, false], reason: 'takip yalnızca açıkken');
   });
 
+  test('konum beklenirken kapatılan takip kendiliğinden açılmaz', () async {
+    final gps = Completer<Position>();
+    final d = _Duzenek(anlik: () => gps.future);
+    final baslama = d.denetleyici.baslat();
+    await pumpEventQueue();
+    d.denetleyici.durdur();
+    gps.complete(_konum(_baslangic.latitude, _baslangic.longitude));
+    await baslama;
+
+    expect(d.denetleyici.acik, isFalse);
+    expect(d.dinleniyor, isFalse);
+    expect(d.ekran, isEmpty);
+    d.denetleyici.dispose();
+  });
+
   test('akıştan gelen konum uygulanır; Türkiye dışı konum yok sayılır',
       () async {
     final d = _Duzenek();
@@ -173,6 +188,14 @@ void main() {
         (false, false, 'Sürüş takibi için konumun gerekli.'),
       ]);
       expect(d.dinleniyor, isFalse);
+      d.denetleyici.dispose();
+    });
+
+    test('izin sorulurken hata olursa düğme takılı kalmaz', () async {
+      final d = _Duzenek(izin: Future.error(Exception('etkinlik yok')));
+      await d.denetleyici.baslat();
+
+      expect(d.bildirimler.last, (false, false, 'Konumun alınamadı.'));
       d.denetleyici.dispose();
     });
 

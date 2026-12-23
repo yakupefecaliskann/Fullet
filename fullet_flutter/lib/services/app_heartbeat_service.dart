@@ -44,7 +44,7 @@ class AppHeartbeatService {
         'p_install_id': await installId(),
         'p_app_version': AppVersion.current,
         'p_platform': defaultTargetPlatform.name,
-      });
+      }).timeout(const Duration(seconds: 10));
     } catch (error) {
       appLog('App heartbeat skipped: $error');
     } finally {

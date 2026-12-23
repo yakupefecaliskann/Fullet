@@ -49,8 +49,8 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 ## Testler
 
 ```text
-cd scraper && python -m unittest discover -p "test_*.py"
-cd fullet_flutter && flutter analyze --no-fatal-infos && flutter test
+cd scraper && .venv/Scripts/python -m unittest discover -p "test_*.py"
+cd fullet_flutter && flutter analyze && flutter test
 ```
 
 CI (`tests.yml`) her PR'da Python ve Flutter testlerini çalıştırır.

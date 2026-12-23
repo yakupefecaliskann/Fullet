@@ -93,7 +93,7 @@ class YayinDeposu {
         .getKeys()
         .where((k) => k.startsWith('${_onek}il/') && k != '$_onek$dosya');
     for (final anahtar in digerIller.toList()) {
-      unawaited(_tercihler.remove(anahtar));
+      _arkada(_tercihler.remove(anahtar));
     }
     return fiyatlar;
   }
@@ -122,7 +122,7 @@ class YayinDeposu {
     } on Object catch (hata) {
       // Önceki bir uygulama sürümünün yazdığı ya da bozulmuş kayıt: yok say.
       appLog('Önbellekteki $dosya okunamadı, silindi: $hata');
-      unawaited(_tercihler.remove('$_onek$dosya'));
+      _arkada(_tercihler.remove('$_onek$dosya'));
       return null;
     }
   }
@@ -165,9 +165,13 @@ class YayinDeposu {
     final eldeki = _onbellekten(dosya, coz);
     if (eldeki != null && uretim(yeni).isBefore(uretim(eldeki))) return eldeki;
     // Bellekteki kopya hemen değişir; ekran diske yazılmayı beklemesin.
-    unawaited(_tercihler.setString('$_onek$dosya', metin));
+    _arkada(_tercihler.setString('$_onek$dosya', metin));
     return yeni;
   }
+
+  /// Disk beklenmez; yazılamazsa yalnızca bir sonraki açılış eski veriyle olur.
+  static void _arkada(Future<bool> islem) => unawaited(islem.then((_) {},
+      onError: (Object hata) => appLog('Önbellek yazılamadı: $hata')));
 
   static Map<String, Object?> _jsonNesnesi(String metin) {
     final deger = jsonDecode(metin);

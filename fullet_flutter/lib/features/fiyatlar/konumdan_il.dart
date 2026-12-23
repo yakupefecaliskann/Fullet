@@ -1,4 +1,5 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import '../../models/station.dart';
 import '../../services/supabase_service.dart';
@@ -30,18 +31,24 @@ typedef KonumdanIlSonucu = ({String? il, KonumdanIlSorunu? sorun});
 Future<KonumdanIlSonucu> konumdanIl() async {
   KonumdanIlSonucu olmadi(KonumdanIlSorunu sorun) => (il: null, sorun: sorun);
 
-  switch (await konumIzniEngeli()) {
-    case KonumDurumu.serviceOff:
-      return olmadi(KonumdanIlSorunu.servisKapali);
-    case KonumDurumu.kaliciRed:
-      return olmadi(KonumdanIlSorunu.izinKapali);
-    case KonumDurumu.denied:
-      return olmadi(KonumdanIlSorunu.izinYok);
-    default:
+  final LatLng? yer;
+  try {
+    switch (await konumIzniEngeli()) {
+      case KonumDurumu.serviceOff:
+        return olmadi(KonumdanIlSorunu.servisKapali);
+      case KonumDurumu.kaliciRed:
+        return olmadi(KonumdanIlSorunu.izinKapali);
+      case KonumDurumu.denied:
+        return olmadi(KonumdanIlSorunu.izinYok);
+      default:
+    }
+    // İl için yeni bir son bilinen konum yeter; varsa GPS beklenmez.
+    yer = await sonBilinenYer(null, const Duration(hours: 1)) ??
+        (await konumuBul())?.location;
+  } on Object catch (hata) {
+    appLog('Konum okunamadı: $hata');
+    return olmadi(KonumdanIlSorunu.konumYok);
   }
-  // İl için yeni bir son bilinen konum yeter; varsa GPS beklenmez.
-  final yer = await sonBilinenYer(null, const Duration(hours: 1)) ??
-      (await konumuBul())?.location;
   if (yer == null) return olmadi(KonumdanIlSorunu.konumYok);
   try {
     final istasyonlar = await SupabaseService.fetchStations(

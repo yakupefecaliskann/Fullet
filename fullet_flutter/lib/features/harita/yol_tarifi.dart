@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/station.dart';
 import '../../services/analytics_service.dart';
+import '../../utils/app_log.dart';
 
 /// İstasyona yol tarifini Google Haritalar uygulamasında, uygulama yoksa
 /// tarayıcıda açar. Açarken hata olursa [acilamadi] çağrılır.
@@ -30,7 +31,8 @@ Future<void> yolTarifiniAc(
       'https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude',
     );
     await launchUrl(webUri, mode: LaunchMode.externalApplication);
-  } catch (e) {
+  } on Object catch (hata) {
+    appLog('Yol tarifi açılamadı: $hata');
     acilamadi();
   }
 }

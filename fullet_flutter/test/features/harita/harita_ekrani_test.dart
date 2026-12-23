@@ -297,6 +297,11 @@ void main() {
     await _biraz(tester);
     expect(find.text('İstasyonlar okunamadı'), findsOneWidget);
     expect(find.text('Yeniden dene'), findsOneWidget);
+
+    _istasyonlar = [_istasyon];
+    await oneGel(tester);
+    await _biraz(tester);
+    expect(find.text('İstasyonlar okunamadı'), findsNothing);
   });
 
   testWidgets('eskiyen fiyatlar öne gelince ve sekmeye dönünce tazelenir',

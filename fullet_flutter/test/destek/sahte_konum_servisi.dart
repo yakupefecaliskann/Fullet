@@ -25,6 +25,9 @@ class SahteKonumServisi extends GeolocatorPlatform {
   }
 
   var servisAcik = true;
+
+  /// Eklenti hata atar (ör. uygulamanın penceresi kapanırken).
+  var bozuk = false;
   var izin = LocationPermission.whileInUse;
 
   /// İzin penceresinin sonucu; boşsa pencere yanıtsız kapanır.
@@ -40,7 +43,8 @@ class SahteKonumServisi extends GeolocatorPlatform {
   final acilanlar = <String>[];
 
   @override
-  Future<bool> isLocationServiceEnabled() async => servisAcik;
+  Future<bool> isLocationServiceEnabled() async =>
+      bozuk ? throw const ActivityMissingException('') : servisAcik;
 
   @override
   Future<LocationPermission> checkPermission() async => izin;

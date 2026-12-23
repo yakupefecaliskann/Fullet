@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:supabase/supabase.dart' show PostgrestException;
 
 import '../models/station.dart';
 import '../utils/app_log.dart';
@@ -54,10 +55,11 @@ class SupabaseService {
     }
 
     // Mobil ağda kopan bağlantı için bir kez daha denenir; süre toplamdır.
+    // Sunucunun yanıtladığı hata yinelenmez, zorlanan sunucuyu iki kat yorardı.
     return iste().onError<Exception>((hata, _) {
       appLog('İstasyonlar alınamadı, yeniden deneniyor: $hata');
       return iste();
-    }).timeout(_zamanAsimi);
+    }, test: (hata) => hata is! PostgrestException).timeout(_zamanAsimi);
   }
 
   /// Bütün etkin istasyonlar; aramanın listesi. İndirilemezse hata atar.

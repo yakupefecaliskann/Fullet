@@ -22,7 +22,7 @@ Fullet baştan yazıldı.
 - Bildirimler Firebase konularına aboneliktir (il × yakıt). Google girişi,
   istasyon fiyat alarmı, premium düğmesi, haber listesi, garaj ve akıllı skor
   kalktı. 1.0.x'in kurulu hatırlatıcıları ilk açılışta silinir.
-- Açılış ilk karede fiyatı gösterir; Firebase ve Supabase arkadan kurulur.
+- Açılış son okunan fiyatı ilk karede gösterir; Firebase ve Supabase arkadan kurulur.
 - Harita: işaretçiler ekran yoğunluğuna göre çizilir, bağlantı kopunca
   istasyonlar kalır, konum engeli nedenini söyler ve ilgili ayarı açar.
 - Google Play puan penceresi: en az beş ayrı gün kullanana, bir işini

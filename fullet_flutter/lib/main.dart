@@ -106,20 +106,24 @@ class _FulletAppState extends State<FulletApp> {
       unawaited(puan.kullanildi());
     }
 
-    goruldu();
     _yasam = AppLifecycleListener(onShow: goruldu);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => gelenBildirimleriDinle(
+    // Firebase'i kuran işler ilk kare ekrana basılınca başlar.
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      if (!mounted) return;
+      goruldu();
+      gelenBildirimleriDinle(
         geldi: context.read<FiyatlarDenetleyicisi>().yenile,
         dokunuldu: () async {
           unawaited(context.read<FiyatlarDenetleyicisi>().yenile());
           if (_gezgin.currentState case final gezgin?) {
             await BildirimlerEkrani.ac(gezgin);
-            await puan.uygunsaIste();
+            // Üstte hâlâ ekran varsa kullanıcı işini bitirmedi (ör. ikinci bir
+            // bildirime dokundu).
+            if (!gezgin.canPop()) await puan.uygunsaIste();
           }
         },
-      ),
-    );
+      );
+    });
   }
 
   @override

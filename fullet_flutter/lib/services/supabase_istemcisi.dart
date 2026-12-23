@@ -29,7 +29,7 @@ abstract final class SupabaseIstemcisi {
     // boşsa ya da eksikse burada anlaşılır (scripts/release_check.ps1 bakar).
     await dotenv.load(isOptional: true);
     final url = _dolu('SUPABASE_URL');
-    // Eski `anon` anahtarları 2027 başında kapanıyor; yalnızca geçiş için.
+    // Eski `anon` anahtarları 2026 sonunda kapanıyor; yalnızca geçiş için.
     final anahtar =
         _dolu('SUPABASE_PUBLISHABLE_KEY') ?? _dolu('SUPABASE_ANON_KEY');
     if (url == null || anahtar == null) {

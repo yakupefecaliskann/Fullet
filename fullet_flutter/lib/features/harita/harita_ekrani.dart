@@ -107,7 +107,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       yakinlastirma: () => _currentZoom,
     )..addListener(_denetleyiciDegisti);
     _yasam = AppLifecycleListener(
-      onResume: () => unawaited(_konum.engeliYenidenOku()),
+      onResume: () {
+        if (_gorunur) unawaited(_konum.engeliYenidenOku());
+      },
       onShow: _eskidiyseTazele,
     );
     context.read<GeriTusu>().once = _geriTusu;
@@ -217,11 +219,10 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   /// Uygulama öne gelince ve haritaya dönülünce.
   void _eskidiyseTazele() {
+    if (!_gorunur) return;
     final son = _sonCekim;
-    if (!_gorunur || son == null) return;
-    if (_istasyonHatasi || widget.saat().difference(son) >= _tazelik) {
-      _yenidenCek();
-    }
+    final eskidi = son != null && widget.saat().difference(son) >= _tazelik;
+    if (_istasyonHatasi || eskidi) _yenidenCek();
   }
 
   void _isaretcileriYenile() {
@@ -331,7 +332,10 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     final gorunur = Visibility.of(context);
     final dondu = gorunur && !_gorunur;
     _gorunur = gorunur;
-    if (dondu) _eskidiyseTazele();
+    if (dondu) {
+      _eskidiyseTazele();
+      unawaited(_konum.engeliYenidenOku());
+    }
     if (_isLoading) return;
     if (_imza(context.read<UserPreferencesProvider>()) != _cizilenImza) {
       _isaretcileriYenile();

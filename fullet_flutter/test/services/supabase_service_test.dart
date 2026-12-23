@@ -58,6 +58,20 @@ void main() {
     expect(_istekler, hasLength(4));
   });
 
+  test('sunucunun yanıtladığı hata yinelenmez', () async {
+    var istek = 0;
+    SupabaseIstemcisi.testIcin(
+        SupabaseClient('https://ornek.supabase.co', 'anahtar',
+            httpClient: MockClient((gelen) async {
+      istek++;
+      return http.Response('{"message":"süre doldu","code":"57014"}', 500,
+          request: gelen,
+          headers: {'content-type': 'application/json; charset=utf-8'});
+    })));
+    await expectLater(_cek(), throwsA(isA<PostgrestException>()));
+    expect(istek, 1);
+  });
+
   testWidgets('yanıt gelmezse 10 saniyede vazgeçilir', (tester) async {
     // İstemcinin zamanlayıcısı sahte saatte kalmasın.
     await tester.runAsync(() async => _kur((_) => Completer<Object>().future));

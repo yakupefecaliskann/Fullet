@@ -39,6 +39,11 @@ void main() {
     }
   });
 
+  test('konum eklentisi hata atarsa "bulunamadı" denir', () async {
+    SahteKonumServisi.kur().bozuk = true;
+    expect(await konumdanIl(), (il: null, sorun: KonumdanIlSorunu.konumYok));
+  });
+
   testWidgets('yalnızca telefonda açılacak ayar varsa düğmesi çıkar',
       (tester) async {
     final telefon = SahteKonumServisi.kur();

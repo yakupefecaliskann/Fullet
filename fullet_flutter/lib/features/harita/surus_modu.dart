@@ -96,6 +96,10 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   // eski koddaki `mounted` denetiminin karşılığı.
   bool _kapandi = false;
 
+  // Takip başlarken (izin ve konum beklenirken) kapatılırsa dönen `await`
+  // onu yeniden açmamalı: [durdur] numarayı değiştirir.
+  int _deneme = 0;
+
   bool get acik => _acik;
   bool get basliyor => _basliyor;
 
@@ -122,21 +126,22 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
     if (_basliyor) return;
     _basliyor = true;
     _hata = null;
+    final deneme = ++_deneme;
+    bool vazgecildi() => _kapandi || deneme != _deneme;
     notifyListeners();
 
-    final izinVar = await konumIzniniSagla();
-    if (_kapandi) return;
-    if (!izinVar) {
-      _basliyor = false;
-      _hata = 'Sürüş takibi için konumun gerekli.';
-      notifyListeners();
-      return;
-    }
-
     try {
+      final izinVar = await konumIzniniSagla();
+      if (vazgecildi()) return;
+      if (!izinVar) {
+        _basliyor = false;
+        _hata = 'Sürüş takibi için konumun gerekli.';
+        notifyListeners();
+        return;
+      }
       final gelen = await _anlikKonum().timeout(_konumSuresi);
       final konum = turkiyeKonumu(gelen);
-      if (_kapandi) return;
+      if (vazgecildi()) return;
       if (konum == null) {
         _basliyor = false;
         _hata = 'Türkiye içinde bir konum bulunamadı.';
@@ -160,7 +165,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
       unawaited(_ekraniAcikTut(true));
     } on Object catch (hata) {
       appLog('Sürüş takibi başlatılamadı: $hata');
-      if (_kapandi) return;
+      if (vazgecildi()) return;
       _basliyor = false;
       _hata = 'Konumun alınamadı.';
       notifyListeners();
@@ -240,6 +245,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   void durdur() {
     _dinlemeyiBirak();
+    _deneme++;
     _basliyor = false;
     _hata = null;
     _sonCekimKonumu = null;

@@ -1,4 +1,4 @@
-# AAB'deki her islemci turunde (ABI) uygulamanin ve Flutter'in bulundugunu dogrular.
+# AAB'de uc islemci turunun (ABI) de bulundugunu ve her birinde uygulamanin ve Flutter'in bulundugunu dogrular.
 #
 # `--target-platform` ile bir ABI disarida birakilirsa eklentilerin o ABI'deki
 # kutuphaneleri pakette kalir. Play uygulamayi o cihazlara yine dagitir ve
@@ -16,10 +16,11 @@ try {
         Group-Object { $_.FullName.Split("/")[2] }
 } finally { $aab.Dispose() }
 
-$eksik = @(if (-not $abis) { "base/lib" })
-foreach ($abi in $abis) {
+$eksik = @()
+foreach ($abi in @(@("arm64-v8a", "armeabi-v7a", "x86_64") + $abis.Name | Select-Object -Unique)) {
+    $dosyalar = ($abis | Where-Object Name -eq $abi).Group.Name
     foreach ($so in "libapp.so", "libflutter.so") {
-        if ($abi.Group.Name -notcontains $so) { $eksik += "$($abi.Name)/$so" }
+        if ($dosyalar -notcontains $so) { $eksik += "$abi/$so" }
     }
 }
 if ($eksik) {
