@@ -2,7 +2,7 @@
 // canlı veriye bakar ve biri "temiz" derken öbürü uyarırsa ikisine de güvenilmez.
 // Bu test Python kaynaklarını okuyup sabitleri karşılaştırır; birini değiştiren
 // öbürünü de değiştirmek zorunda kalır.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -27,6 +27,9 @@ import {
 import { GORUNUR_DURUMLAR, GOSTERILEN_FIYAT_DURUMLARI } from '../src/veri.js';
 
 const kok = (yol) => readFileSync(fileURLToPath(new URL(`../../${yol}`, import.meta.url)), 'utf8');
+/** Eskiden yeniye; aynı işi sonradan değiştiren migration geçerlidir. */
+const migrationlar = () => readdirSync(fileURLToPath(new URL('../../supabase/migrations', import.meta.url)))
+  .filter((ad) => ad.endsWith('.sql')).sort().map((ad) => kok(`supabase/migrations/${ad}`));
 const OPS = kok('scraper/ops_report.py');
 const MARKA_ADI = (ham) => (ham === 'normalize_brand("TP")' ? 'Türkiye Petrolleri' : JSON.parse(ham));
 const KAPANIS = { '{': '\n}', '[': '\n]', '(': '\n)' };
@@ -117,7 +120,7 @@ describe('uygulama verisi (B8) ile aynı sınırlar', () => {
   });
 });
 
-describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
+describe('run_all_bots ve zamanlayıcı ile aynı botlar ve saatler', () => {
   const BOTLAR = kok('scraper/run_all_bots.py');
   it('fiyat botları birebir aynı', () => {
     expect([...FIYAT_BOTLARI].sort()).toEqual(dolu(tirnakli(blok(BOTLAR, 'PRICE_BOTS'))).sort());
@@ -126,7 +129,10 @@ describe('run_all_bots ve otopilot ile aynı botlar ve saatler', () => {
     expect([...DIGER_BOTLAR].sort()).toEqual([...dolu(tirnakli(blok(BOTLAR, 'STATION_BOTS'))), 'news_bot.py'].sort());
   });
   it('fiyat koşusu saatleri', () => {
-    const cron = kok('.github/workflows/otopilot.yml').match(/cron: "(\d+) ([\d,]+) \* \* \*"/);
+    // Asıl saat pg_cron'da; otopilot.yml'deki cron'lar 40 dk sonraki yedek.
+    const cron = migrationlar()
+      .map((sql) => sql.match(/cron\.schedule\('fullet-otopilot-fiyat', '(\d+) ([\d,]+) \* \* \*'/))
+      .findLast(Boolean);
     expect(FIYAT_KOSU_DAKIKASI).toBe(Number(cron[1]));
     expect(FIYAT_KOSU_SAATLERI_UTC).toEqual(cron[2].split(',').map(Number));
   });

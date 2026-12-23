@@ -109,6 +109,46 @@ GitHub Actions dosyası: `.github/workflows/otopilot.yml`
 - İstasyon envanteri: haftada 1 kez, pazar yaklaşık `04:40`.
 - Manuel çalıştırma: GitHub Actions > Fullet Data Automation > Run workflow.
 
+**Koşuları kim başlatır:** Supabase (`pg_cron` → `private.otopilot_tetikle` →
+GitHub `workflow_dispatch`, migration `20261223130000`). GitHub'ın kendi
+zamanlaması 40 dakika sonraki yedektir ve saatlerce gecikebilir; Supabase'in
+başlattığı koşu başarılıysa ya da sürüyorsa kendini atlar (`yedek_kosu.py`).
+
+Kurulum, SQL Editor'da sırayla:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens: yalnızca bu depo,
+   yalnızca "Actions: Read and write", süre 1 yıl.
+2. `select vault.create_secret('<anahtar>', 'github_dispatch_token');`
+3. Migration `20261223130000`.
+4. Deneme: `select private.otopilot_tetikle('health');` Actions'ta birkaç saniyede
+   "Otopilot health" görünmeli.
+5. İş akışını (yeni saatler ve `yedek` işi) hemen ardından main'e alın. Önce
+   alınırsa alarm SQL kurulana dek açık kalır; geç alınırsa her dilim iki kez koşar.
+
+Sonraki dilimde bakılacaklar: "Otopilot prices" dilimden sonraki 5 dakika içinde
+başlar, yedek koşuda `scrape` atlanır, alarm açılmaz,
+`select jobname, schedule from cron.job where jobname like 'fullet-otopilot-%';`
+üç satır döndürür.
+
+"Otopilot zamanında başlatılamadı" alarmını yedek koşu açar. Nedeni bulmak için:
+
+```sql
+select private.otopilot_tetikle('health');   -- hata verirse neden mesajdadır
+-- birkaç saniye sonra:
+select status_code, error_msg, content from net._http_response order by id desc limit 1;
+select status, return_message, start_time from cron.job_run_details
+where jobid in (select jobid from cron.job where jobname like 'fullet-otopilot-%')
+order by start_time desc limit 5;
+```
+
+`204` (ya da `200`) başarıdır. `401`: anahtarın süresi dolmuş; yenisini üretip
+`select vault.update_secret((select id from vault.secrets where name = 'github_dispatch_token'), '<anahtar>');`
+çalıştırın. `403` ya da `404`: anahtarın depo ya da Actions izni eksik.
+Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
+
+Zamanlayıcıyı durdurmak:
+`select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
+
 GitHub Actions secrets:
 
 ```text
