@@ -123,11 +123,21 @@ Kurulum, SQL Editor'da sırayla:
 4. Deneme: `select private.otopilot_tetikle('health');` Actions'ta birkaç saniyede
    "Otopilot health" görünmeli.
 
-"Otopilot zamanında başlatılamadı" alarmı: `private.otopilot_tetikleri.sonuc`
-nedeni söyler. `GitHub 401`: anahtarın süresi dolmuş; yenisini üretip
+"Otopilot zamanında başlatılamadı" alarmını yedek koşu açar. Nedeni bulmak için:
+
+```sql
+select private.otopilot_tetikle('health');   -- hata verirse neden mesajdadır
+-- birkaç saniye sonra:
+select status_code, error_msg, content from net._http_response order by id desc limit 1;
+select status, return_message, start_time from cron.job_run_details
+where jobid in (select jobid from cron.job where jobname like 'fullet-otopilot-%')
+order by start_time desc limit 5;
+```
+
+`204` (ya da `200`) başarıdır. `401`: anahtarın süresi dolmuş; yenisini üretip
 `select vault.update_secret((select id from vault.secrets where name = 'github_dispatch_token'), '<anahtar>');`
-çalıştırın. `GitHub 403` ya da `404`: anahtarın depo ya da Actions izni eksik.
-Alarm sonraki başarılı istekte kendiliğinden kapanır.
+çalıştırın. `403` ya da `404`: anahtarın depo ya da Actions izni eksik.
+Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
 
 Zamanlayıcıyı durdurmak:
 `select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`

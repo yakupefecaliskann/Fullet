@@ -52,6 +52,7 @@ jobs:
       contents: read
     outputs:
       gerekli: ${{ steps.karar.outputs.gerekli }}
+      baslatildi: ${{ steps.karar.outputs.baslatildi }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -68,7 +69,7 @@ jobs:
         run: |
           set -o pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/otopilot.yml/runs?event=workflow_dispatch&per_page=30" \
-            | python3 yedek_kosu.py --zamanlama "$ZAMANLAMA" >> "$GITHUB_OUTPUT"
+            | python3 yedek_kosu.py karar --zamanlama "$ZAMANLAMA" >> "$GITHUB_OUTPUT"
 
   scrape:
     needs: yedek
@@ -280,6 +281,27 @@ jobs:
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python kullanim_denetimi.py
+
+      # Yedek koşu Supabase başlatmadığı için koştuysa alarm açılır, Supabase'in
+      # başlattığı koşu kapatır. `yedek` işi düştüyse ikisi de bilinmez, adım atlanır.
+      - name: Scheduler alert
+        if: >-
+          always() && steps.mode.outputs.dry_run == '0' && steps.mode.outputs.mode != 'health'
+          && (github.event_name == 'workflow_dispatch' || needs.yedek.outputs.baslatildi != '')
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python yedek_kosu.py alarm \
+            --baslatildi "${{ github.event_name == 'workflow_dispatch' && 'evet' || needs.yedek.outputs.baslatildi }}" \
+            --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # (scraper/yayin_verisi.py, yalnızca okur). Haber koşusu da üretir:

@@ -23,7 +23,7 @@ def _kosu(dakika_once=45, **degisen):
 
 class KarsilayanKosuTest(unittest.TestCase):
     def _karsilar(self, *kosular, zamanlama=FIYAT):
-        return y.karsilayan_kosu(kosular, zamanlama, SIMDI) is not None
+        return any(map(y.isi_yapti, y.baslatilan_kosular(kosular, zamanlama, SIMDI)))
 
     def test_basarili_ya_da_suren_kosu_karsilar(self):
         self.assertTrue(self._karsilar(_kosu()))
@@ -51,7 +51,12 @@ class KarsilayanKosuTest(unittest.TestCase):
         self.assertTrue(self._karsilar(_kosu(5 * 60 + 59)))
         self.assertFalse(self._karsilar(_kosu(6 * 60 + 40)))
 
-    def test_geriye_bakis_dilim_araligindan_kisa(self):
+    def test_dusen_kosu_da_baslatilmis_sayilir(self):
+        # Zamanlayıcı çalışıyor; işi yedek yapar ama zamanlayıcı alarmı açılmaz.
+        [kosu] = y.baslatilan_kosular([_kosu(conclusion="failure")], FIYAT, SIMDI)
+        self.assertFalse(y.isi_yapti(kosu))
+
+    def test_geriye_bakis_onceki_dilime_uzanmaz(self):
         aralik = {"prices": timedelta(hours=6, minutes=40), "news": timedelta(hours=12, minutes=40),
                   "stations": timedelta(days=7)}
         for mod, bakis in y.YEDEKLER.values():
@@ -63,13 +68,35 @@ class MainTest(unittest.TestCase):
         cikti = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO(json.dumps({"workflow_runs": kosular}))), \
                 contextlib.redirect_stdout(cikti), contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(y.main(["--zamanlama", FIYAT]), 0)
+            self.assertEqual(y.main(["karar", "--zamanlama", FIYAT]), 0)
         return cikti.getvalue()
 
     def test_yalnizca_github_output_satiri_basilir(self):
         simdi = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.assertEqual(self._cikti([]), "gerekli=evet\n")
-        self.assertEqual(self._cikti([_kosu(created_at=simdi)]), "gerekli=hayir\n")
+        dustu = _kosu(created_at=simdi, conclusion="failure")
+        self.assertEqual(self._cikti([]), "gerekli=evet\nbaslatildi=hayir\n")
+        self.assertEqual(self._cikti([dustu]), "gerekli=evet\nbaslatildi=evet\n")
+        self.assertEqual(self._cikti([_kosu(created_at=simdi)]), "gerekli=hayir\nbaslatildi=evet\n")
+
+
+class AlarmTest(unittest.TestCase):
+    def _guncelle(self, baslatildi):
+        acilan, kapanan = [], []
+        y.alarmi_guncelle(baslatildi, "https://github.com/o/r/1",
+                          lambda **a: acilan.append(a), lambda **a: kapanan.append(a))
+        return acilan, kapanan
+
+    def test_kimlikler_degismez(self):
+        # system_alerts'te açık alarm (source, title) ile bulunur: değişirse kapanmaz.
+        self.assertEqual((y.KAYNAK, y.BASLIK), ("zamanlayici", "Otopilot zamanında başlatılamadı"))
+
+    def test_supabase_baslatmadiysa_acilir(self):
+        [alarm], kapanan = self._guncelle(False)
+        self.assertEqual((alarm["severity"], alarm["source"], alarm["title"], kapanan),
+                         ("warning", y.KAYNAK, y.BASLIK, []))
+
+    def test_baslattiysa_kapanir(self):
+        self.assertEqual(self._guncelle(True), ([], [{"source": y.KAYNAK, "title": y.BASLIK}]))
 
 
 class SozlesmeTest(unittest.TestCase):
@@ -90,6 +117,11 @@ class SozlesmeTest(unittest.TestCase):
     def test_karar_verilemezse_kosu_yapilir(self):
         blok = is_blogu(oku("otopilot.yml"), "scrape")
         self.assertIn("if: ${{ !cancelled() && needs.yedek.outputs.gerekli != 'hayir' }}", blok)
+
+    def test_alarm_adimi_bilinmeyen_durumda_kosmaz(self):
+        blok = is_blogu(oku("otopilot.yml"), "scrape")
+        self.assertIn("needs.yedek.outputs.baslatildi != ''", blok)
+        self.assertIn("github.event_name == 'workflow_dispatch' && 'evet' || needs.yedek.outputs.baslatildi", blok)
 
     def test_supabase_kirk_dakika_once_baslatir(self):
         yol = next(Path(__file__).parents[1].glob("supabase/migrations/*_otopilot_zamanlayici.sql"))
