@@ -1,13 +1,17 @@
 name: Fullet Data Automation
+# Mod başlıkta: yedek koşu (yedek_kosu.py) aynı işi yapan koşuyu bundan tanır.
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Otopilot {0}{1}', inputs.mode, inputs.dry_run == '1' && ' (dry-run)' || '') || 'Otopilot yedek' }}
 
 on:
+  # Koşuları zamanında Supabase başlatır (pg_cron → workflow_dispatch, migration
+  # 20261223130000): fiyat 06:20, 12:20, 18:20, 00:20; haber 08:50, 20:50;
+  # istasyon pazar 04:40 (TSİ). Buradaki zamanlama 40 dk sonraki yedektir; GitHub
+  # onu saatlerce geciktirebilir. Saat değişirse yedek_kosu.YEDEKLER ve "Resolve
+  # bot mode" adımı da değişmeli (test_yedek_kosu denetler).
   schedule:
-    # Price refreshes: 06:20, 12:20, 18:20, 00:20 Turkey time.
-    - cron: "20 3,9,15,21 * * *"
-    # News refreshes: 08:50 and 20:50 Turkey time.
-    - cron: "50 5,17 * * *"
-    # Station inventory refresh: Sunday 04:40 Turkey time.
-    - cron: "40 1 * * 0"
+    - cron: "0 4,10,16,22 * * *"
+    - cron: "30 6,18 * * *"
+    - cron: "20 2 * * 0"
   workflow_dispatch:
     inputs:
       mode:
@@ -38,7 +42,40 @@ permissions:
   contents: read
 
 jobs:
+  # Supabase'in başlattığı koşu bu dilimin işini yaptıysa yedek koşu atlanır.
+  yedek:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      gerekli: ${{ steps.karar.outputs.gerekli }}
+      baslatildi: ${{ steps.karar.outputs.baslatildi }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scraper
+
+      - name: Is this backup run needed?
+        id: karar
+        working-directory: ./scraper
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZAMANLAMA: ${{ github.event.schedule }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/otopilot.yml/runs?event=workflow_dispatch&per_page=30" \
+            | python3 yedek_kosu.py karar --zamanlama "$ZAMANLAMA" >> "$GITHUB_OUTPUT"
+
   scrape:
+    needs: yedek
+    # Karar verilemediyse (iş düştü) koşu yapılır: fazladan koşu zararsız,
+    # atlanan koşu bayat fiyattır. Elle ve Supabase'ten başlatmada `yedek` atlanır.
+    if: ${{ !cancelled() && needs.yedek.outputs.gerekli != 'hayir' }}
     runs-on: ubuntu-latest
     outputs:
       # Yayın verisi hazırsa Pages işi yayınlar (bildirim kararı düşse de).
@@ -91,13 +128,13 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MODE="${{ inputs.mode }}"
             DRY_RUN="${{ inputs.dry_run }}"
-          elif [ "${{ github.event.schedule }}" = "20 3,9,15,21 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "0 4,10,16,22 * * *" ]; then
             MODE="prices"
             DRY_RUN="0"
-          elif [ "${{ github.event.schedule }}" = "50 5,17 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "30 6,18 * * *" ]; then
             MODE="news"
             DRY_RUN="0"
-          elif [ "${{ github.event.schedule }}" = "40 1 * * 0" ]; then
+          elif [ "${{ github.event.schedule }}" = "20 2 * * 0" ]; then
             MODE="stations"
             DRY_RUN="0"
           else
@@ -243,6 +280,27 @@ jobs:
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python kullanim_denetimi.py
+
+      # Yedek koşu Supabase başlatmadığı için koştuysa alarm açılır, Supabase'in
+      # başlattığı koşu kapatır. `yedek` işi düştüyse ikisi de bilinmez, adım atlanır.
+      - name: Scheduler alert
+        if: >-
+          always() && steps.mode.outputs.dry_run == '0' && steps.mode.outputs.mode != 'health'
+          && (github.event_name == 'workflow_dispatch' || needs.yedek.outputs.baslatildi != '')
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python yedek_kosu.py alarm \
+            --baslatildi "${{ github.event_name == 'workflow_dispatch' && 'evet' || needs.yedek.outputs.baslatildi }}" \
+            --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # (scraper/yayin_verisi.py, yalnızca okur). Haber koşusu da üretir:

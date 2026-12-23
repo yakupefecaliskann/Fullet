@@ -27,8 +27,9 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 
 1. GitHub Actions (`otopilot.yml`) fiyat botlarını günde dört kez (UTC 03:20,
    09:20, 15:20, 21:20), haber botunu iki kez, istasyon envanterini haftada bir
-   (Pazar) çalıştırır. GitHub zamanlanmış işleri bazen saatlerce geciktirir ya da
-   atlar.
+   (Pazar) çalıştırır. Koşuyu Supabase başlatır (`pg_cron` → `workflow_dispatch`);
+   GitHub'ın kendi zamanlaması 40 dakika sonraki yedektir, çünkü saatlerce
+   gecikebilir ya da hiç başlamayabilir.
 2. Her fiyat botu kendi markasının resmî kaynağını okur. Yazmadan önce çapraz
    doğrulama kapısı değerleri diğer markaların medyanıyla ve satır içi oranlarla
    (ör. LPG/benzin) karşılaştırır; tutarsız satırı atar, sistematik bozuklukta
