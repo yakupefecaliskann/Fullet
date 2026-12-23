@@ -16,9 +16,9 @@ from typing import Any, Callable
 KAYNAK = "kullanim_sayaci"
 BASLIK = "Olağandışı yeni cihaz artışı"
 PENCERE = timedelta(hours=24)
-# Aralık 2026'da haftada 10'dan az yeni cihaz geliyordu. Olağan günlük kurulum
-# bu sayıya yaklaşınca yükseltilmeli.
-GUNLUK_YENI_CIHAZ_ESIGI = 100
+# Aralık 2026'da en yoğun günde 11 yeni cihaz geldi. Olağan günlük kurulum bu
+# sayıya yaklaşınca ve reklamdan önce yükseltilmeli.
+GUNLUK_YENI_CIHAZ_ESIGI = 30
 
 
 def yeni_cihaz_sayisi(istemci: Any, simdi: datetime) -> int:
