@@ -29,9 +29,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from config import ISTANBUL_REGION_DISTRICTS
-from matching import StationProximityIndex, _haversine
-from normalization import PROVINCES, normalize_city, normalize_province
+from config import ISTANBUL_REGION_DISTRICTS, supabase
+from matching import StationProximityIndex, _haversine, station_coordinates
+from normalization import PROVINCES, normalize_city, normalize_province, parse_coordinate
+from sayfalama import tum_satirlar
 
 # Karantina bandinin ALT siniri envanter yazma yolunun yaricapiyla AYNI
 # olmali (matching.STATION_MATCH_RADIUS_METERS = 75 m). Ayrisirlarsa arada
@@ -119,3 +120,49 @@ def rapor_yaz(bozuk_il: list, karantina: list) -> None:
             print(f"             {mesafe:6.0f} m  {str(isim)[:42]!r} ({il})")
         if len(karantina) > 8:
             print(f"             ... ve {len(karantina) - 8} kayit daha")
+
+
+def _canli_noktalar(marka: str) -> list[tuple[float, float]]:
+    """Markanin aktif istasyonlarinin (enlem, boylam) listesi."""
+    if supabase is None:
+        return []
+    satirlar = tum_satirlar(
+        lambda: supabase.table("istasyonlar")
+        .select("id,enlem,boylam")
+        .eq("marka", marka)
+        .eq("aktif", True)
+    )
+    return [nokta for satir in satirlar if (nokta := station_coordinates(satir)) is not None]
+
+
+def suzgecten_gecir(kayitlar: Iterable[dict[str, Any]], marka: str) -> tuple[list[dict[str, Any]], int]:
+    """Kaynaktan gelen kayitlara uc suzgeci uygular; (yazilacaklar, elenen) doner.
+
+    Kaynagin kendi tam kopyalari sessizce elenir: ayni (isim, il, ilce, adres)
+    dortlusunu `unique_isim_ilce_adres` kisiti reddeder ve TUM parti yazilmaz.
+    """
+    canli = _canli_noktalar(marka)
+    yakin, uzak = yakinlik_indeksleri(canli, marka)
+    yazilacak, karantina, bozuk_il = [], [], []
+    gorulen = set()
+    for kayit in kayitlar:
+        enlem = parse_coordinate(kayit.get("enlem"), latitude=True)
+        boylam = parse_coordinate(kayit.get("boylam"), latitude=False)
+        if enlem is None or boylam is None:
+            continue
+
+        isim, il, ilce = kayit.get("istasyon_adi"), kayit.get("il"), kayit.get("ilce")
+        kimlik = tuple(str(alan or "").strip().casefold() for alan in (isim, il, ilce, kayit.get("adres")))
+        if kimlik in gorulen:
+            continue
+        gorulen.add(kimlik)
+
+        if not gecerli_konum(il, ilce):
+            bozuk_il.append((il, ilce, isim))
+        elif karantinada_mi(yakin, uzak, marka, enlem, boylam):
+            karantina.append((en_yakin_metre(canli, enlem, boylam), isim, il))
+        else:
+            yazilacak.append({**kayit, "enlem": enlem, "boylam": boylam})
+
+    rapor_yaz(bozuk_il, karantina)
+    return yazilacak, len(karantina) + len(bozuk_il)

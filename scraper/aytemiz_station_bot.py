@@ -27,14 +27,8 @@ from datetime import datetime
 
 from http_utils import HTTP
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase, supabase
-from station_inventory_common import (
-    en_yakin_metre,
-    gecerli_konum,
-    karantinada_mi,
-    rapor_yaz,
-    yakinlik_indeksleri,
-)
+from db_utils import finish_bot_run, save_station_inventory_to_supabase
+from station_inventory_common import suzgecten_gecir
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -96,41 +90,6 @@ def _sayfadan_istasyonlari_cikar(html: str) -> list[dict]:
     return kayitlar if isinstance(kayitlar, list) else []
 
 
-def _koordinat(deger):
-    """Aytemiz koordinatlari string gonderiyor ('39.659545')."""
-    if deger in (None, ""):
-        return None
-    try:
-        return float(str(deger).strip().replace(",", "."))
-    except ValueError:
-        return None
-
-
-def _load_live_points():
-    if supabase is None:
-        return []
-    points, start = [], 0
-    while True:
-        page = (
-            supabase.table("istasyonlar")
-            .select("id,enlem,boylam")
-            .eq("marka", BRAND)
-            .eq("aktif", True)
-            .order("id")
-            .range(start, start + 999)
-            .execute()
-            .data
-            or []
-        )
-        for row in page:
-            if row.get("enlem") is not None and row.get("boylam") is not None:
-                points.append((float(row["enlem"]), float(row["boylam"])))
-        if len(page) < 1000:
-            break
-        start += 1000
-    return points
-
-
 def scrape_data():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Aytemiz station bot started.")
     try:
@@ -148,55 +107,17 @@ def scrape_data():
 
     print(f"[INFO] Sayfadan {len(rows)} istasyon cikarildi.")
 
-    live_points = _load_live_points()
-    near, far = yakinlik_indeksleri(live_points, BRAND)
-
-    scraped, karantina, bozuk_il = [], [], []
-    gorulen = set()
-
-    for row in rows:
-        latitude = _koordinat(row.get("Lat"))
-        longitude = _koordinat(row.get("Lon"))
-        if latitude is None or longitude is None:
-            continue
-
-        il_ham, ilce_ham = row.get("City"), row.get("County")
-        if not gecerli_konum(il_ham, ilce_ham):
-            bozuk_il.append((il_ham, ilce_ham, row.get("Title")))
-            continue
-
-        kimlik = (
-            str(row.get("Title") or "").strip().casefold(),
-            str(il_ham or "").strip().casefold(),
-            str(ilce_ham or "").strip().casefold(),
-            str(row.get("Address") or "").strip().casefold(),
-        )
-        if kimlik in gorulen:
-            continue
-        gorulen.add(kimlik)
-
-        if karantinada_mi(near, far, BRAND, latitude, longitude):
-            karantina.append((
-                en_yakin_metre(live_points, latitude, longitude),
-                row.get("Title"),
-                il_ham,
-            ))
-            continue
-
-        scraped.append({
-            "marka": BRAND,
-            "istasyon_adi": row.get("Title"),
-            "resmi_unvan": row.get("Title"),
-            "il": il_ham,
-            "ilce": ilce_ham,
-            "adres": row.get("Address"),
-            "enlem": latitude,
-            "boylam": longitude,
-            "veri_kaynagi": SOURCE,
-        })
-
-    rapor_yaz(bozuk_il, karantina)
-    return scraped, len(karantina) + len(bozuk_il)
+    return suzgecten_gecir(({
+        "marka": BRAND,
+        "istasyon_adi": row.get("Title"),
+        "resmi_unvan": row.get("Title"),
+        "il": row.get("City"),
+        "ilce": row.get("County"),
+        "adres": row.get("Address"),
+        "enlem": row.get("Lat"),
+        "boylam": row.get("Lon"),
+        "veri_kaynagi": SOURCE,
+    } for row in rows), BRAND)
 
 
 if __name__ == "__main__":
