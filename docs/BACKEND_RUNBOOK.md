@@ -146,6 +146,10 @@ Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
 yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları
 üretir (alan tanımları modülün başında):
 
+Aynı yayında `scraper/il_sayfalari.py` bu veriden arama motorları için 81 ilin
+sayfasını (`/fiyat/<il>/`) ve `sitemap.xml`'i üretir. Adım düşerse iş yeşil kalır
+ama sayfalar o yayında siteden kalkar: "Build province pages" adımına bakın.
+
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
 
