@@ -18,7 +18,8 @@ RSS_URL = (
 )
 
 
-# haberler.baslik varchar(255), kaynak varchar(100): uzunu bütün satırı reddettirir.
+# Canlıda haberler.baslik varchar(255), kaynak varchar(100) (23 Ara 2026; ilk
+# migration TEXT yazar): uzunu bütün satırı reddettirir.
 BASLIK_SINIRI = 255
 KAYNAK_SINIRI = 100
 

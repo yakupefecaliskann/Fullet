@@ -26,6 +26,7 @@ tanımlar; 20 Aralık 2026'da arşivlendi.
 ## 2. Health Check
 
 ```powershell
+$env:FULLET_DRY_RUN = "1"   # elle koşu canlı alarmları açıp kapatmasın
 python scraper\backend_health_check.py
 ```
 
@@ -40,6 +41,7 @@ Beklenen final:
 Marka marka aktif istasyon, fiyat ve son güncelleme durumunu görmek için:
 
 ```powershell
+$env:FULLET_DRY_RUN = "1"   # elle koşu canlı alarmları açıp kapatmasın
 python scraper\ops_report.py
 ```
 

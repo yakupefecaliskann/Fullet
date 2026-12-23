@@ -19,7 +19,7 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 | `supabase/migrations/` | Veritabanı şemasının tek doğruluk kaynağı (Postgres + PostGIS, RLS, RPC). |
 | `database/` | Migration'a henüz alınmamış canlı yapıların kaynağı (pg_cron işleri, admin gözlem tabloları) ve canlı şemayı okuyan salt okur sorgu. `database/arsiv/` çalıştırılmaz. |
 | `admin_panel/` | Yönetim ve gözlem paneli (Vite + React), GitHub Pages'te yayında. |
-| `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB doğrulamaları: imza, işlemci türleri, ayar dosyası (`verify_aab_*.ps1`). |
+| `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB doğrulamaları (`verify_aab_*.ps1`). |
 | `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `android-release.yml` imzasız release derlemesi (R8 ve kaynak küçültme), `admin-panel-pages.yml` Pages yayını (durum uygulaması, /veri/v1 ve il fiyat sayfaları /fiyat). |
 | `docs/` | Belgeler (aşağıda). |
 

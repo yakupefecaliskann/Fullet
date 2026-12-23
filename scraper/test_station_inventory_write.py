@@ -34,8 +34,8 @@ class _Tablo:
         for satir in satirlar:
             kimlik = satir.get("id") or f"yeni-{len(yeni)}"
             yeni[kimlik] = {**yeni.get(kimlik, {}), **satir, "id": kimlik}
-        dortlu = [(s["isim"], s["il"], s["ilce"], s["adres"]) for s in yeni.values()
-                 if s["adres"] is not None]  # Postgres'te NULL kısıta takılmaz
+        # Kısıt NULLS NOT DISTINCT: iki boş adres de eşit sayılır.
+        dortlu = [(s["isim"], s["il"], s["ilce"], s["adres"]) for s in yeni.values()]
         if len(set(dortlu)) != len(dortlu):
             raise RuntimeError("duplicate key value violates unique constraint unique_isim_ilce_adres")
         self.satirlar = yeni
@@ -120,9 +120,12 @@ class EnvanterYazmaTest(unittest.TestCase):
         self.assertEqual((ozet.write_errors, kod, len(satirlar)), (0, 0, 2))
         self.assertEqual(satirlar["a"]["boylam"], BOYLAM + 0.1)
 
-    def test_adresi_bos_uzak_adas_yeni_istasyondur(self):
-        satirlar, _, _ = self._kaydet([_istasyon(id="a", adres=None)], [_istasyon(adres="", boylam=BOYLAM + 0.1)])
-        self.assertEqual((len(satirlar), satirlar["a"]["boylam"]), (2, BOYLAM))
+    def test_adresi_bos_uzak_adas_kaydi_tasimaz_kosuyu_dusurur(self):
+        """Aynı istasyon olduğu bilinemez: tahminle taşınmaz, kısıt reddeder ve bot alarm açar."""
+        satirlar, ozet, kod = self._kaydet(
+            [_istasyon(id="a", adres=None)], [_istasyon(adres="", boylam=BOYLAM + 0.1)])
+        self.assertEqual({k: s["boylam"] for k, s in satirlar.items()}, {"a": BOYLAM})
+        self.assertEqual((ozet.write_errors, kod), (1, 1))
 
     def test_bos_alan_bilineni_silmez(self):
         satirlar, _, _ = self._kaydet([_istasyon(id="a")], [_istasyon(adres="", ilce="")])

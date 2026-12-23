@@ -68,8 +68,9 @@ def _apply_sanity_gate_for_brands(
 # sayılır — gerekçe için bkz. finish_bot_run.
 MIN_TARGET_COVERAGE = 0.70
 # Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 82/82 bölge,
-# Total ve TP 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek eksik il, markanın o ildeki bütün istasyonlarının
-# fiyatı tazelenmedi demektir (ör. İstanbul Avrupa'da 111 Shell istasyonu).
+# Total ve TP 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek
+# eksik il, markanın o ildeki bütün istasyonlarının fiyatı tazelenmedi demektir
+# (ör. İstanbul Avrupa'da 111 Shell istasyonu).
 # %70'lik genel eşik bunu 25 il düşene kadar göstermezdi.
 MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0}
 

@@ -151,7 +151,9 @@ def match_station_inventory(
     adla. Adla eşleşen kayıt başka bir istasyona konumla eşlenmemiş ve ya
     konumsuz ya da NAME_MATCH_RADIUS_METERS içinde olmalıdır. Adresi de aynıysa
     uzaklığa bakılmaz: kaynak konumu düzeltmiştir. Yeni istasyon sayılsaydı
-    `unique_isim_ilce_adres` markanın bütün yeni istasyonlarını reddederdi.
+    `unique_isim_ilce_adres` markanın bütün yeni istasyonlarını reddederdi. Adres boşsa
+    aynı istasyon olduğu bilinemez; kısıt boş adresleri eşit saydığı için o parti
+    reddedilir, bot düşer ve alarm açılır (yanlış istasyon taşınmaz).
     """
     assert supabase is not None
     existing_by_id: dict[str, dict[str, Any]] = {}
