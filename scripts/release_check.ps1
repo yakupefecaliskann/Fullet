@@ -46,6 +46,10 @@ function Invoke-Step {
 
 Push-Location $Root
 try {
+    # Bu bilgisayarin ag hatasi canlida alarm acmasin: kuru modda alarm yazilmaz.
+    $OncekiKuru = $env:FULLET_DRY_RUN
+    $env:FULLET_DRY_RUN = "1"
+
     Invoke-Step "Backend health check" {
         Push-Location $ScraperDir
         try { & $Python backend_health_check.py } finally { Pop-Location }
@@ -67,11 +71,9 @@ try {
         Invoke-Step "Bot dry run" {
             Push-Location $ScraperDir
             try {
-                $env:FULLET_DRY_RUN = "1"
                 $env:FULLET_ALLOW_DB_WRITE = "0"
                 & $Python run_all_bots.py
             } finally {
-                Remove-Item Env:\FULLET_DRY_RUN -ErrorAction SilentlyContinue
                 Remove-Item Env:\FULLET_ALLOW_DB_WRITE -ErrorAction SilentlyContinue
                 Pop-Location
             }
@@ -130,5 +132,6 @@ try {
     Write-Host "[OK] Fullet release check passed." -ForegroundColor Green
 }
 finally {
+    $env:FULLET_DRY_RUN = $OncekiKuru
     Pop-Location
 }

@@ -7,9 +7,9 @@ Her yayın adayında bu liste bitmeden paket yüklenmez.
 Aşağıdakilerin hepsini `scripts\release_check.ps1` koşar; Python için
 `scraper\.venv` ortamı gerekir.
 
-- `backend_health_check.py` ve `ops_report.py`. İkisi de canlıya bağlanır:
-  `ops_report.py` alarmları açıp kapatır (yeni alarm Discord'a düşer), sağlık
-  kontrolü anonim yazmanın reddedildiğini dener.
+- `backend_health_check.py` ve `ops_report.py`. Yayın betiği ikisini
+  `FULLET_DRY_RUN=1` ile koşar: canlıda alarm açmaz. Sağlık kontrolü anonim
+  yazmanın reddedildiğini canlıda dener. Elle koşarken aynı ayarı ver.
 - Bütün Python testleri: `cd scraper; .venv\Scripts\python -m unittest discover -p "test_*.py"`
 - Botlar DB yazmadan test edilecekse: `powershell -ExecutionPolicy Bypass -File .\scripts\release_check.ps1 -RunBotsDryRun`
 - Canlıya yazmadan önce `FULLET_DRY_RUN=1` ile bot çıktıları kontrol edilmeli.
