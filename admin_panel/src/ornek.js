@@ -9,15 +9,16 @@ import { CEVRIMDISI } from './veri.js';
 const SAAT = 36e5;
 
 function kosular(simdi, sorun) {
-  // En son planlı koşu: 03:20, 09:20, 15:20, 21:20 UTC; GitHub ~25 dk geç başlatır.
+  // En son planlı koşu: 03:20, 09:20, 15:20, 21:20 UTC (pg_cron); botlar birkaç dakika sonra başlar.
   const d = new Date(simdi);
   const planli = [3, 9, 15, 21]
     .map((s) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), s, 20))
-    .filter((t) => t + 25 * 60e3 < simdi);
+    .filter((t) => t + 5 * 60e3 < simdi);
   const son = planli.length ? planli[planli.length - 1] : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - 1, 21, 20);
   const botlar = [
     ['po_bot.py', 5178, 38],
     ['opet_bot.py', 2572, 51],
+    ['epdk_bot.py', 2652, 320],
     ['total_bot.py', 1658, 22],
     ['aytemiz_bot.py', 1852, 64],
     ['tp_bot.py', 424, 17],
@@ -26,7 +27,7 @@ function kosular(simdi, sorun) {
   let id = 1;
   for (const [bot, kayit, sure] of botlar) {
     for (let i = 0; i < 8; i += 1) {
-      const basla = son - i * 6 * SAAT + 25 * 60e3;
+      const basla = son - i * 6 * SAAT + 5 * 60e3;
       let status = 'success';
       if (sorun && bot === 'tp_bot.py' && i === 0) status = 'failed';
       if (sorun && bot === 'opet_bot.py' && i < 2) status = 'degraded';
@@ -90,7 +91,7 @@ function alarmlar(simdi, sorun) {
       id: 2,
       severity: 'warning',
       source: 'ops_report',
-      title: 'Opet',
+      title: 'Opet: Kursunsuz 95 çoğu istasyonda gösterilmiyor',
       message: 'Opet: Kursunsuz 95 price shown on too few stations (1104/1286, 85.8% < 90%)',
       status: 'open',
       created_at: new Date(simdi - 1.1 * SAAT).toISOString(),

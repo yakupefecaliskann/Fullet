@@ -7,9 +7,9 @@ import {
   BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, KULLANIM_PENCERELERI, MARKALAR, YAKITLAR,
 } from './ozet.js';
 
-// ops_report.USER_VISIBLE_STATUSES: RLS'in istasyon satırlarını gösterdiği durumlar.
+// models.USER_VISIBLE_STATUSES: RLS'in istasyon satırlarını gösterdiği durumlar.
 export const GORUNUR_DURUMLAR = ['visible', 'low_priority'];
-// ops_report.SHOWN_PRICE_STATUSES: uygulamanın fiyat olarak gösterdiği durumlar;
+// models.SHOWN_PRICE_STATUSES: uygulamanın fiyat olarak gösterdiği durumlar;
 // boş durum `fresh` sayılır (ops_report._is_shown, FuelPrice.fromJson).
 export const GOSTERILEN_FIYAT_DURUMLARI = ['fresh', 'stale'];
 const GOSTERILEN_FIYAT = `price_status.in.(${GOSTERILEN_FIYAT_DURUMLARI.join(',')}),price_status.is.null`;

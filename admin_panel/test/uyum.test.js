@@ -12,9 +12,12 @@ import {
   BAYAT_SAAT,
   BEKLENEN_YAKITLAR,
   DIGER_BOTLAR,
+  DIGER_BOT_UYARI_SAAT,
   FIYAT_BOTLARI,
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
+  HABER_BAYAT_SAAT,
+  ISTASYON_BOTU_UYARI_SAAT,
   KONUM_MARKALARI,
   KOSU_GECIKTI_SAAT,
   MARKALAR,
@@ -85,8 +88,9 @@ describe('scraper/ops_report.py ile aynı kurallar', () => {
   });
 
   it('görünür istasyon ve gösterilen fiyat durumları', () => {
-    expect([...GORUNUR_DURUMLAR].sort()).toEqual(dolu(tirnakli(blok(OPS, 'USER_VISIBLE_STATUSES'))).sort());
-    expect([...GOSTERILEN_FIYAT_DURUMLARI].sort()).toEqual(dolu(tirnakli(blok(OPS, 'SHOWN_PRICE_STATUSES'))).sort());
+    const MODELLER = kok('scraper/models.py');
+    expect([...GORUNUR_DURUMLAR].sort()).toEqual(dolu(tirnakli(blok(MODELLER, 'USER_VISIBLE_STATUSES'))).sort());
+    expect([...GOSTERILEN_FIYAT_DURUMLARI].sort()).toEqual(dolu(tirnakli(blok(MODELLER, 'SHOWN_PRICE_STATUSES'))).sort());
   });
 });
 
@@ -102,6 +106,14 @@ describe('telemetry ve backend_health_check ile aynı koşu anlamı', () => {
     expect(KOSU_GECIKTI_SAAT).toBe(Number(fiyat[1]));
     // Panelin "sorun" eşiği backend'in hata eşiğinden geç olamaz.
     expect(TAZE_SAAT).toBeLessThanOrEqual(Number(fiyat[2]));
+  });
+
+  it('haber ve istasyon koşusu eşikleri', () => {
+    const SAGLIK = kok('scraper/backend_health_check.py');
+    const istasyon = /"station":\s*\((\d+) \* 24,/.exec(blok(SAGLIK, 'BOT_SILENCE_HOURS'));
+    expect(ISTASYON_BOTU_UYARI_SAAT).toBe(Number(istasyon[1]) * 24);
+    expect(DIGER_BOT_UYARI_SAAT['news_bot.py']).toBe(Number(blok(SAGLIK, 'NEWS_STALE_WARN_HOURS').split('=')[1]));
+    expect(HABER_BAYAT_SAAT).toBe(Number(blok(SAGLIK, 'NEWS_STALE_FAIL_HOURS').split('=')[1]));
   });
 });
 
