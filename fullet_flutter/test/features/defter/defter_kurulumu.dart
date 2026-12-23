@@ -52,12 +52,13 @@ Future<DefterDenetleyicisi> defteriKur(
   DefterDosyalari? dosyalar,
   String yakit = 'Motorin',
   bool fiyatVar = true,
+  bool ilSecili = true,
   DateTime? simdi,
   ThemeData? tema,
   double yazi = 1,
 }) async {
   SharedPreferences.setMockInitialValues(
-      {'defaultFuel': yakit, 'seciliIl': 'ISTANBUL'});
+      {'defaultFuel': yakit, if (ilSecili) 'seciliIl': 'ISTANBUL'});
   final prefs = await SharedPreferences.getInstance();
   final depo = DolumDeposu(tercihler ?? DolabilenTercihler());
   if (dolumlar.isNotEmpty) await depo.yaz(dolumlar);

@@ -57,6 +57,7 @@ Future<DefterDenetleyicisi> _formuAc(
   DolabilenTercihler? tercihler,
   String yakit = 'Motorin',
   bool fiyatVar = true,
+  bool ilSecili = true,
   DateTime? simdi,
   ThemeData? tema,
   double yazi = 1,
@@ -66,6 +67,7 @@ Future<DefterDenetleyicisi> _formuAc(
       tercihler: tercihler,
       yakit: yakit,
       fiyatVar: fiyatVar,
+      ilSecili: ilSecili,
       simdi: simdi,
       tema: tema,
       yazi: yazi);
@@ -150,6 +152,18 @@ void main() {
     await _gunSec(tester, '1 Aralık 2026', '22');
     expect(_metin(tester, _tutar), '2.460,00');
     expect(iceren('fiyat bilmiyoruz'), findsNothing);
+  });
+
+  testWidgets('il seçilmediyse ya da fiyat yüklenmediyse öyle yazar',
+      (tester) async {
+    await _formuAc(tester, ilSecili: false);
+    await _yaz(tester, _litre, '40');
+    expect(iceren('Öneri için Fiyatlar ekranında ilini seç.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await _formuAc(tester, fiyatVar: false);
+    await _yaz(tester, _litre, '40');
+    expect(
+        iceren('İlindeki fiyatlar yüklenemedi; fişten yaz.'), findsOneWidget);
   });
 
   testWidgets('silinen alan yazılırken dolmaz, seçim değişince önerilir',

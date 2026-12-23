@@ -69,15 +69,8 @@ class _DolumFormuState extends State<DolumFormu> {
     _tarih = d?.tarih ?? turkiyeGunu(widget.saat());
     _ilkGirdi = _girdi;
     for (final alan in [_litre, _tutar]) {
-      alan.odak.addListener(() => _odakDegisti(alan));
+      alan.odak.addListener(_oner);
     }
-  }
-
-  /// Öneriye nasıl gelinirse gelinsin (dokunma, klavyenin ileri tuşu) hepsi
-  /// seçilir: yazılan sonuna eklenmez, yerine geçer.
-  void _odakDegisti(_Alan alan) {
-    _oner();
-    if (alan.odak.hasFocus && _onerilen == alan) alan.hepsiniSec();
   }
 
   Object get _girdi =>
@@ -148,7 +141,9 @@ class _DolumFormuState extends State<DolumFormu> {
               : Dolum.gecerliLitre(yazilan / fiyat);
       hedef.metin = deger == null ? '' : tutarMetni(deger);
       _onerilen = deger == null ? null : hedef;
-      if (hedef.odak.hasFocus) hedef.hepsiniSec();
+      // Öneriye nasıl gelinirse gelinsin (dokunma, klavyenin ileri tuşu)
+      // yazılan sonuna eklenmez, yerine geçer.
+      if (_onerilen != null && hedef.odak.hasFocus) hedef.hepsiniSec();
     });
   }
 
@@ -379,7 +374,7 @@ class _DolumFormuState extends State<DolumFormu> {
           helperText: oneri != null
               ? _oneriMetni(oneri)
               : onerilemedi
-                  ? 'Bu seçim için fiyat bilmiyoruz; fişten yaz.'
+                  ? _onerilemediMetni
                   : null,
           helperMaxLines: 8,
           errorText: _hatalariGoster ? hata : null,
@@ -391,6 +386,15 @@ class _DolumFormuState extends State<DolumFormu> {
       ),
       erisim: '$etiket, $birim',
     );
+  }
+
+  String get _onerilemediMetni {
+    final fiyatlar = context.watch<FiyatlarDenetleyicisi>();
+    if (fiyatlar.il == null) return 'Öneri için Fiyatlar ekranında ilini seç.';
+    if (fiyatlar.fiyatlar == null) {
+      return 'İlindeki fiyatlar yüklenemedi; fişten yaz.';
+    }
+    return 'Bu seçim için fiyat bilmiyoruz; fişten yaz.';
   }
 
   String _oneriMetni(FiyatOnerisi oneri) {
