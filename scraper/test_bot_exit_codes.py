@@ -5,7 +5,7 @@ import unittest.mock
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from db_utils import MIN_TARGET_COVERAGE, finish_bot_run
+from db_utils import MIN_TARGET_COVERAGE, finish_bot_run, min_target_coverage
 from models import SaveSummary
 from run_all_bots import _parse_scraped_records, _parse_target_coverage, _quarantine_decision
 
@@ -86,6 +86,17 @@ class TargetCoverageTest(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertNotIn("[DEGRADED]", buffer.getvalue())
+
+    def test_epdk_icin_tek_eksik_bolge_degraded(self):
+        """EPDK'da her bölge bir ildir; tek eksik bölge o ilin Shell'inin fiyatsız kalmasıdır."""
+        for bot, beklenen in (("epdk_bot.py", True), ("shell_station_bot.py", False)):
+            buffer = io.StringIO()
+            with self.subTest(bot=bot), contextlib.redirect_stdout(buffer):
+                code = finish_bot_run(bot, scraped=81, summary=SaveSummary(1, 1), targets_ok=81, targets_total=82)
+                self.assertEqual(code, 0)
+                self.assertEqual("[DEGRADED]" in buffer.getvalue(), beklenen)
+        self.assertEqual(min_target_coverage("epdk_bot.py"), 1.0)
+        self.assertEqual(min_target_coverage("baska_bot.py"), MIN_TARGET_COVERAGE)
 
     def test_low_coverage_still_exits_zero(self):
         # Kısmi veri doğrudur ve değerlidir; exit 1 kazımayı boşuna tekrarlar
@@ -279,6 +290,37 @@ class QuarantineDecisionTest(unittest.TestCase):
     def test_non_price_modes_do_nothing(self):
         for mode in ("news", "stations", "health"):
             self.assertEqual(_quarantine_decision(mode, {"FULLET_ALLOW_DB_WRITE": "1"}), "none")
+
+
+class KapsamAlarmiTest(unittest.TestCase):
+    """run_all_bots kapsam alarmını bot başına eşikle açar ve aynı başlıkla kapatır."""
+
+    def _kos(self, targets_ok):
+        import subprocess
+
+        import run_all_bots
+
+        alarmlar, kapatilan = [], []
+        stdout = f"[RECORDS] scraped=81 stations=1 prices=2 targets_ok={targets_ok} targets_total=82\n"
+        sonuc = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        patch = unittest.mock.patch.object
+        with patch(run_all_bots.subprocess, "run", return_value=sonuc), \
+                patch(run_all_bots, "record_bot_run"), \
+                patch(run_all_bots, "active_outage_for_bot", return_value=None), \
+                patch(run_all_bots, "create_system_alert", lambda **kw: alarmlar.append(kw["title"])), \
+                patch(run_all_bots, "resolve_system_alerts", lambda **kw: kapatilan.append(kw["title"])), \
+                contextlib.redirect_stdout(io.StringIO()):
+            run_all_bots._run_subprocess_once("epdk_bot.py", None, 600, "prices")
+        return alarmlar, kapatilan
+
+    def test_epdk_tek_eksik_bolgede_uyari_alarmi_acar(self):
+        self.assertEqual(self._kos(81), (["epdk_bot.py hedeflerin bir kısmını okuyamadı"], []))
+
+    def test_tam_kapsamda_yeni_ve_eski_baslikli_alarm_kapanir(self):
+        alarmlar, kapatilan = self._kos(82)
+        self.assertEqual(alarmlar, [])
+        self.assertEqual(kapatilan, ["epdk_bot.py hedeflerin bir kısmını okuyamadı",
+                                     "epdk_bot.py hedeflerin çoğunu okuyamadı"])
 
 
 if __name__ == "__main__":

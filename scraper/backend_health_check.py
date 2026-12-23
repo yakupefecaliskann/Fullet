@@ -65,7 +65,7 @@ def evaluate_bot_silence(
     bot_name: str,
     *,
     yas: float,
-    son_basari,
+    son_kosu,
     warn_hours: float,
     fail_hours: float,
     outage=None,
@@ -83,7 +83,7 @@ def evaluate_bot_silence(
     * Bot iyileştiyse kayıt artık bayattır ve SİLİNMESİ istenmeli; yoksa
       kaynağın gelecekteki gerçek arızası sessizce yutulur.
     """
-    detay = f"son başarı {yas:.0f} saat önce ({son_basari.date()})"
+    detay = f"veri yazan son koşu {yas:.0f} saat önce ({son_kosu.date()})"
     etiket = f"bot silence {bot_name}"
 
     if outage is not None and yas <= warn_hours:
@@ -107,6 +107,30 @@ def evaluate_bot_silence(
         return [("warn", etiket, f"{detay}; eşik {warn_hours} saat")]
 
     return [("ok", etiket, detay)]
+
+
+def son_calisan_kosu(service, bot_name: str) -> datetime | None:
+    """Botun veri yazan son koşusunun başlangıcı; yoksa None.
+
+    'degraded' da sayılır (telemetry.NON_FAILURE_STATUSES): veri yazıldı, yalnızca
+    hedeflerin bir kısmı okunamadı ve bunun kendi uyarı alarmı var. Sayılmasaydı
+    epdk_bot'un tek bir eksik bölgesi (eşik %100) 24 saat sonra bu taramayı
+    "bot sessiz" diye kırmızıya çevirirdi; bot oysa 81/82 bölgeyi yazıyor.
+    """
+    from telemetry import NON_FAILURE_STATUSES  # main()'deki geç import'larla aynı: modül yüklenirken .env okunmasın
+
+    rows = (
+        service.table("bot_runs")
+        .select("started_at,status")
+        .eq("bot_name", bot_name)
+        .in_("status", list(NON_FAILURE_STATUSES))
+        .order("started_at", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    return _parse_datetime(rows[0]["started_at"]) if rows else None
 
 
 def _warn(label: str, detail: str = "") -> None:
@@ -441,28 +465,17 @@ def main() -> int:
         now = datetime.now(timezone.utc)
         for bot_name, grup in gruplar:
             warn_hours, fail_hours = BOT_SILENCE_HOURS[grup]
-            rows = (
-                service.table("bot_runs")
-                .select("started_at,status")
-                .eq("bot_name", bot_name)
-                .eq("status", "success")
-                .order("started_at", desc=True)
-                .limit(1)
-                .execute()
-                .data
-                or []
-            )
-            son_basari = _parse_datetime(rows[0]["started_at"]) if rows else None
+            son_kosu = son_calisan_kosu(service, bot_name)
             outage = outage_for_bot(bot_name)
-            if son_basari is None:
-                _fail(f"bot silence {bot_name}", "hiç başarılı koşu kaydı yok")
+            if son_kosu is None:
+                _fail(f"bot silence {bot_name}", "veri yazan (success ya da degraded) koşu kaydı yok")
                 failed = True
                 continue
-            yas = (now - son_basari).total_seconds() / 3600
+            yas = (now - son_kosu).total_seconds() / 3600
             for seviye, etiket, ayrinti in evaluate_bot_silence(
                 bot_name,
                 yas=yas,
-                son_basari=son_basari,
+                son_kosu=son_kosu,
                 warn_hours=warn_hours,
                 fail_hours=fail_hours,
                 outage=outage,

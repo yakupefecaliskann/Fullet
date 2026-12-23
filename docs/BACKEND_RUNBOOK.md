@@ -458,7 +458,77 @@ Ya da Dashboard → Edge Functions → `fiyat-push` → Delete.
 Kaynağı kaybolmuyor: commit `224d200` içinde duruyor
 (`supabase/functions/fiyat-push/index.ts`, 3 Ağustos 2026'da depodan silinmişti).
 
-### 10.3 Shell fiyat kaynağı kararı — ✅ KARAR VERİLDİ (10 Kasım 2026): fiyatsız, konum olarak
+### 10.3 Shell fiyat kaynağı — ✅ EPDK (B9, Aralık 2026)
+
+Shell'in benzin ve motorin fiyatı `epdk_bot.py` ile EPDK'nın açık web servisinden
+(sorgu 72, il × marka) geliyor; kaynak etiketi `epdk.gov.tr/bildirim/shell`.
+Doğrulama (20 Ara 2026): EPDK'nın PO, TotalEnergies, Opet ve Aytemiz değerleri
+bu markaların kendi sitelerinden aldığımız fiyatlarla 8 ilde 0–4 kuruş içinde;
+Shell'in 5 Eylül beyanı, Shell'in kapanan kendi sitesinden aldığımız son
+fiyatlarla 162 il × yakıtın 158'inde birebir (kalan 4: Muğla ve Mersin'de bazı
+ilçeler il fiyatının 11–24 kuruş altındaydı; EPDK yalnızca il fiyatı verir).
+`ops_report.LOCATION_ONLY_BRANDS` boş, Shell için benzin ve motorin kapsamı
+denetleniyor. LPG yazılmıyor: EPDK'da Shell & Turcas otogaz tarifesi var ama
+hangi Shell istasyonunun LPG sattığı envanterde yok.
+
+**Sıra: önce SQL, sonra birleştirme.** `epdk_bot.py` main'e girdiği anda bir
+sonraki otopilot koşusu Shell'e fiyat yazar. Ondan önce canlıya üç değişiklik
+uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazirlik.sql`
+(Dashboard → SQL Editor → tamamını yapıştır → Run). Dosyanın sonundaki tablo
+`tetikleyici = yeni`, `tetikleyici_bagli = 1`, `shell_eski_gecmis = 0`,
+`arsivde ≈ 84468`, `arsiv_erisimi = yok` göstermeli.
+
+1. `20261221120000`: gösterilmeyen `unknown` fiyatın yenilenmesi fiyat geçmişine
+   "değişim" diye yazılmaz. Yoksa Shell'in Eylül fiyatından bugüne her istasyonda
+   sahte "↓ -3,00 TL · 0 saat önce" görünür. Betik canlı tanımı ve nitelikleri
+   (SECURITY DEFINER, search_path) önce kontrol eder, beklenmedikse hiçbir şeyi
+   değiştirmez.
+2. `20261221120100`: 4 İstanbul Shell istasyonunun ilçesi (yakası tanınmayan
+   istasyon fiyat alamaz).
+3. `20261221120200`: Shell'in 3 Mayıs – 9 Eylül 2026 fiyat geçmişi (84.468 satır)
+   `arsiv.shell_fiyat_gecmisi_eylul_2026`'ya taşınır. Uygulama istasyon başına en
+   yeni 20 kaydı yaşına bakmadan çizer; taşınmazsa fiyat düştüğü hâlde kırmızı
+   "Yükseliyor" görünür. `arsiv` şeması Data API'de açık değil, anon ve
+   authenticated'ın erişimi kaldırıldı.
+
+Bot, güncel fiyatı çıkmayan bölgeleri `[WARN] EPDK: güncel fiyatı olmayan ...`
+satırında listeler; tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
+uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
+iller medyanından %10'dan fazla saparsa (`AYKIRI_ORAN`) ya da bir yakıtın son
+bildirimi 21 günden eskiyse (`MAX_BILDIRIM_YASI`) o il bu koşuda hiç yazılmaz
+(`tam_kayitlar`) ve kapsamda eksik görünür. Yalnızca kalan yakıt yazılsaydı yazma
+yolu eksik yakıtı o ilin bütün istasyonlarında hemen `unknown`'a çekerdi.
+
+**Birleştirmeden sonra kontrol listesi.** Birleştirmeyi bir fiyat koşusundan
+(03:20, 09:20, 15:20, 21:20 UTC) hemen önceye koyun; pazar 03:20'deki istasyon
+koşusundan önceye değil. İlk koşudan sonra:
+
+| Ne | Beklenen |
+|---|---|
+| `bot_runs` epdk_bot.py | `success`, 82/82 hedef, ~300–350 sn |
+| Shell Kurşunsuz 95 ve Motorin | ikisinde de 1.326 `fresh` (1.296 güncelleme + 30 yeni satır) |
+| Shell LPG | 868 `unknown` (dokunulmaz) |
+| Shell'in yeni `fiyat_gecmisi` satırı | 0 (önceki fiyat `unknown`'dı) |
+| Alarmlar | `sanity_gate:Shell`, `bot:epdk_bot.py` ve ops_report Shell alarmı yok |
+| `backend_health_check` | `bot silence epdk_bot.py` OK |
+| Yayın (`/veri/v1`) | il dosyalarında Shell var, `son_degisim` boş; `zam_akisi`'nde Shell yok; Shell kaynaklı bildirim yok |
+
+**Geri alma.** Shell fiyatlarını durdurmak için PR'ın main'deki squash commit'i
+geri alınır (`git revert`); yazılmış fiyatlar tazelik kuralıyla 18 saatte `stale`,
+48 saatte `unknown` olur. SQL değişiklikleri bundan bağımsızdır ve zararsızdır;
+yine de geri almak gerekirse `database/b9_geri_alma.sql`: tetikleyiciyi eski
+tanımına döndürür, arşivdeki geçmişi geri taşır (bu arada silinmiş istasyonların
+satırları arşivde kalır, aynı satır iki kez eklenmez). İlçe düzeltmesi geri
+alınmaz.
+
+Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bilerek
+yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine
+haritadan kaybolmaz, fiyatsız konum olarak kalır. Kaldırmak bir DB değişikliğidir
+ve ayrı onay ister.
+
+Aşağıdaki metin 10 Kasım kararının kaydıdır.
+
+#### 10 Kasım 2026 kararı (geçmiş): fiyatsız, konum olarak
 
 **Karar seçenek (c).** Shell istasyonları haritada görünür, fiyat gösterilmez ve en
 ucuz/en mantıklı hesabına girmez. `shell_bot.py` rotasyondan çıktı (20 Ara 2026'da
