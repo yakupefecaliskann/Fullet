@@ -247,6 +247,14 @@ void main() {
       expect(d.izinIstegi, 1);
     });
 
+    test('izin okunamazsa söylediğini değiştirmez', () async {
+      final d = _Duzenek(engel: KonumDurumu.kaliciRed);
+      await d.konum.konumaGit();
+      d.bozuk = true;
+      await d.konum.engeliYenidenOku();
+      expect(d.konum.durum, KonumDurumu.kaliciRed);
+    });
+
     test('konum açıldıysa izin sorulur; bilinen konumda hiç bakılmaz',
         () async {
       final d = _Duzenek(engel: KonumDurumu.serviceOff);

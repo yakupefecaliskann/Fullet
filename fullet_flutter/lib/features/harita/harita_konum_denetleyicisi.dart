@@ -128,7 +128,14 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   /// açtıysa çıkar.
   Future<void> engeliYenidenOku() async {
     if (!_durum.engelli) return;
-    final engel = await _izinEngeli(iste: false);
+    final KonumDurumu? engel;
+    try {
+      engel = await _izinEngeli(iste: false);
+    } on Exception catch (hata) {
+      // Okunamadıysa ekranda yazan engel kalır.
+      appLog('Konum izni okunamadı: $hata');
+      return;
+    }
     if (_kapandi || !_durum.engelli) return;
     final servisAcildi =
         _durum == KonumDurumu.serviceOff && engel != KonumDurumu.serviceOff;
