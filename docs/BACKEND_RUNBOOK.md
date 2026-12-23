@@ -109,6 +109,29 @@ GitHub Actions dosyası: `.github/workflows/otopilot.yml`
 - İstasyon envanteri: haftada 1 kez, pazar yaklaşık `04:40`.
 - Manuel çalıştırma: GitHub Actions > Fullet Data Automation > Run workflow.
 
+**Koşuları kim başlatır:** Supabase (`pg_cron` → `private.otopilot_tetikle` →
+GitHub `workflow_dispatch`, migration `20261223130000`). GitHub'ın kendi
+zamanlaması 40 dakika sonraki yedektir ve saatlerce gecikebilir; Supabase'in
+başlattığı koşu başarılıysa ya da sürüyorsa kendini atlar (`yedek_kosu.py`).
+
+Kurulum, SQL Editor'da sırayla:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens: yalnızca bu depo,
+   yalnızca "Actions: Read and write", süre 1 yıl.
+2. `select vault.create_secret('<anahtar>', 'github_dispatch_token');`
+3. Migration `20261223130000`.
+4. Deneme: `select private.otopilot_tetikle('health');` Actions'ta birkaç saniyede
+   "Otopilot health" görünmeli.
+
+"Otopilot zamanında başlatılamadı" alarmı: `private.otopilot_tetikleri.sonuc`
+nedeni söyler. `GitHub 401`: anahtarın süresi dolmuş; yenisini üretip
+`select vault.update_secret((select id from vault.secrets where name = 'github_dispatch_token'), '<anahtar>');`
+çalıştırın. `GitHub 403` ya da `404`: anahtarın depo ya da Actions izni eksik.
+Alarm sonraki başarılı istekte kendiliğinden kapanır.
+
+Zamanlayıcıyı durdurmak:
+`select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
+
 GitHub Actions secrets:
 
 ```text
