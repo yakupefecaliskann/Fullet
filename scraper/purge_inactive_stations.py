@@ -4,21 +4,16 @@ Varsayılan DRY-RUN'dır. Yazmak için `FULLET_ALLOW_DB_WRITE=1`.
 
 --- Neden gerekli? -----------------------------------------------------------
 
-Envanterde görülüp doğrulanamayan ya da bir temizlik adımında pasife alınan
-istasyon `aktif=False` kalır (envanterdeki eski `_station_inventory_target`
-yolu 20 Ara 2026'da ölü kod olarak silindi). Kayıt bir daha hiç doğrulanmazsa
-sonsuza kadar birikir. Canlı ölçüm (3 Ağustos 2026):
-544 pasif istasyon, 729 fiyat satırı, 2.047 fiyat geçmişi satırı. Fiyat
-satırlarının **tamamı** `unknown`'dı, yani tek bir gösterilebilir fiyat yoktu.
+Bugün hiçbir bot istasyonu pasife çekmez (son yol 21 Ara 2026'da kaldırıldı);
+`aktif=False` elle yapılan bir temizliğin izidir. Envanter botu aynı konumu yeniden
+görürse kaydı kendisi açar, görmezse kayıt sonsuza kadar birikir. Canlı ölçüm
+(3 Ağustos 2026): 544 pasif istasyon, 729 fiyat satırı, 2.047 fiyat geçmişi satırı.
+Fiyat satırlarının **tamamı** `unknown`'dı, yani gösterilebilir tek fiyat yoktu.
 
 --- Neden 30 gün? ------------------------------------------------------------
 
-Pasif olmak "silinmeli" demek DEĞİLDİR: envanter botu haftada bir koşar ve
-bir istasyonu geçici olarak pasife düşürebilir. 30 gün, haftalık koşunun dört
-turudur — bu kadar süre boyunca hiçbir botun dokunmadığı kayıt gerçekten ölüdür.
-Ölçüm bunu destekliyor: 544 pasif kaydın 542'si 30+ gündür dokunulmamıştı,
-kalan 2'si İstanbul'un split-region reset döngüsündeydi (o döngü 21 Ara 2026'da
-kaldırıldı).
+Envanter botları haftada bir koşar; 30 gün dört turdur. Bu süre boyunca hiçbir
+botun dokunmadığı pasif kayıt gerçekten ölüdür.
 
 --- Ne SİLİNMEZ? -------------------------------------------------------------
 
@@ -39,25 +34,9 @@ except AttributeError:
     pass
 
 from config import supabase
+from sayfalama import tum_satirlar
 
 INACTIVE_GRACE_DAYS = 30
-
-
-def _page_all(table: str, select: str) -> list[dict]:
-    """bkz. merge_duplicate_stations._page_all — `.order("id")` şart."""
-    assert supabase is not None
-    rows: list[dict] = []
-    start = 0
-    while True:
-        page = (
-            supabase.table(table).select(select).order("id").range(start, start + 999)
-            .execute().data or []
-        )
-        rows.extend(page)
-        if len(page) < 1000:
-            break
-        start += 1000
-    return rows
 
 
 def main() -> int:
@@ -70,15 +49,11 @@ def main() -> int:
     print(f"Eşik: {INACTIVE_GRACE_DAYS} gündür dokunulmamış pasif kayıtlar\n")
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=INACTIVE_GRACE_DAYS)
-    stations = (
-        supabase.table("istasyonlar")
-        .select("id,marka,isim,il,ilce,guncellenme_tarihi")
+    stations = tum_satirlar(
+        lambda: supabase.table("istasyonlar")
+        .select("id,marka")
         .eq("aktif", False)
         .lt("guncellenme_tarihi", cutoff.isoformat())
-        .order("id")
-        .execute()
-        .data
-        or []
     )
     if not stations:
         print("[OK] Silinecek pasif istasyon yok.")
@@ -86,10 +61,10 @@ def main() -> int:
 
     doomed = {s["id"] for s in stations}
     protected: dict[str, str] = {}
-    for favorite in _page_all("fullet_favorites", "station_id"):
+    for favorite in tum_satirlar(lambda: supabase.table("fullet_favorites").select("station_id")):
         if favorite["station_id"] in doomed:
             protected[favorite["station_id"]] = "favori"
-    for alert in _page_all("price_alerts", "istasyon_id"):
+    for alert in tum_satirlar(lambda: supabase.table("price_alerts").select("istasyon_id")):
         if alert.get("istasyon_id") in doomed:
             protected[alert["istasyon_id"]] = "fiyat alarmı"
 

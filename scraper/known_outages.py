@@ -14,12 +14,11 @@ Bu, projenin daha önce iki kez savaştığı hatanın aynısı, sadece ters yö
 - S0-4'te `ops_report` sahte "stale" alarmıyla 13 gün boyunca GÜRÜLTÜ yaptı.
 Her iki durumda da kaybedilen şey aynı: sinyalin anlamı.
 
-Neden `TOLERATED_FAILURE_BOTS` değil
-------------------------------------
-`run_all_bots.TOLERATED_FAILURE_BOTS` bir zamanlar tam da bunun için vardı ve
-KASITLI olarak boşaltıldı (bkz. oradaki yorum, denetim Y1): bir botu topluca
-"tolere edilen" ilan etmek, kaynağın ölümünü de PARSER KIRIKLIĞINI da aynı
-anda gizler ve hiçbir zaman sona ermez. Buradaki kayıt üç noktada ondan ayrılır:
+Neden "tolere edilen botlar" listesi değil
+------------------------------------------
+Böyle bir liste vardı ve kaldırıldı (denetim Y1): bir botu topluca "tolere
+edilen" ilan etmek, kaynağın ölümünü de PARSER KIRIKLIĞINI da aynı anda gizler
+ve hiçbir zaman sona ermez. Buradaki kayıt üç noktada ondan ayrılır:
 
 1. **Sadece çalışma anında DOĞRULANMIŞ tek bir imzayı** susturur: bot
    `EXIT_SOURCE_GONE` ile çıkmalı, ki bunu yalnızca kaynağın gerçekten
@@ -84,37 +83,26 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-# Şu an kayıtlı arıza yok. Shell kaydı 10 Kasım 2026'da kapandı: ürün sahibi
-# istasyonları fiyatsız gösterme kararını verdi (BACKEND_RUNBOOK §10.3, denetim
-# §G-K4). Elenen kaynakların dökümü aynı bölümde.
+# Şu an kayıtlı arıza yok. Shell'in fiyatı EPDK bildirimlerinden geliyor
+# (epdk_bot.py); elenen kaynakların dökümü BACKEND_RUNBOOK §10.3'te.
 KNOWN_OUTAGES: tuple[KnownOutage, ...] = ()
 
 
-def outage_for_bot(bot: str, today: date | None = None) -> KnownOutage | None:
+def outage_for_bot(bot: str) -> KnownOutage | None:
     """Süresi dolmuş olsa DA kaydı döner — çağıran `is_expired()` ile karar verir."""
-    for outage in KNOWN_OUTAGES:
-        if outage.bot == bot:
-            return outage
-    return None
+    return next((outage for outage in KNOWN_OUTAGES if outage.bot == bot), None)
 
 
-def active_outage_for_bot(bot: str, today: date | None = None) -> KnownOutage | None:
+def active_outage_for_bot(bot: str) -> KnownOutage | None:
     """Yalnızca HÂLÂ GEÇERLİ kaydı döner. Susturma kararı bunu kullanmalı."""
     outage = outage_for_bot(bot)
-    if outage is None or outage.is_expired(today):
-        return None
-    return outage
+    return None if outage is None or outage.is_expired() else outage
 
 
-def outage_for_brand(brand: str, today: date | None = None) -> KnownOutage | None:
-    for outage in KNOWN_OUTAGES:
-        if outage.brand == brand:
-            return outage
-    return None
+def outage_for_brand(brand: str) -> KnownOutage | None:
+    return next((outage for outage in KNOWN_OUTAGES if outage.brand == brand), None)
 
 
-def active_outage_for_brand(brand: str, today: date | None = None) -> KnownOutage | None:
+def active_outage_for_brand(brand: str) -> KnownOutage | None:
     outage = outage_for_brand(brand)
-    if outage is None or outage.is_expired(today):
-        return None
-    return outage
+    return None if outage is None or outage.is_expired() else outage
