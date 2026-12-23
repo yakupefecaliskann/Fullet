@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../../services/analytics_service.dart';
+import '../../services/firebase_servisi.dart';
 import '../../services/notification_service.dart';
 
 /// Zam bildirimlerini uygulamaya bağlar: açıkken geleni gösterir ve [geldi]'yi,
@@ -12,8 +12,7 @@ Future<void> gelenBildirimleriDinle({
   required void Function() geldi,
   required void Function() dokunuldu,
 }) async {
-  // Firebase başlatılamadıysa (yapılandırma eksik) bildirim de yoktur.
-  if (Firebase.apps.isEmpty) return;
+  if (!await FirebaseServisi.hazir()) return;
 
   FirebaseMessaging.onMessage.listen((mesaj) {
     final bildirim = mesaj.notification;

@@ -1,18 +1,12 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'firebase_options.dart';
 
 import 'data/defter/dolum_deposu.dart';
 import 'data/yayin/yayin_deposu.dart';
@@ -29,58 +23,31 @@ import 'providers/tema_tercihi.dart';
 import 'providers/user_preferences_provider.dart';
 import 'services/analytics_service.dart';
 import 'services/app_heartbeat_service.dart';
+import 'services/firebase_servisi.dart';
 import 'services/notification_service.dart';
 import 'theme/pano.dart';
-import 'utils/app_log.dart';
 import 'utils/app_version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FirebaseServisi.hatalariBildir();
   _yaziTipiLisanslariniKaydet();
   // Android 15+ (API 35) edge-to-edge'i zorunlu kılıyor, API 36'da opt-out
   // tamamen kaldırıldı. Modu açıkça talep etmek, davranışın eski sürümlerde de
   // aynı olmasını sağlar. Çubukların rengi temaya bağlı: FulletApp.build.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  // İlk kareyi bekleten her şey burada, birbirini beklemeden.
-  final (_, _, temaTercihi, tercihler) = await (
-    _firebaseiKur(),
-    _envOku(),
-    TemaTercihi.yukle(),
-    SharedPreferences.getInstance(),
-  ).wait;
-
-  // dotenv.env, load başarısız olduysa NotInitializedError FIRLATIR
-  // (flutter_dotenv 6.0.1, dotenv.dart:39). Yalnızca load'ı try/catch'e almak
-  // çökmeyi bir satır aşağı taşırdı; isInitialized kontrolü şart.
-  final supabaseUrl = dotenv.isInitialized ? dotenv.env['SUPABASE_URL'] : null;
-  // Supabase eski `anon` JWT anahtarlarını 2026 sonunda kaldırıyor (kesin gün
-  // açıklanmadı). Yeni `sb_publishable_` anahtarı varsa o kullanılır; eski
-  // anahtar yalnızca geçiş döneminde geri düşüş olarak okunur.
-  final supabaseAnonKey = dotenv.isInitialized
-      ? _firstNonEmpty([
-          dotenv.env['SUPABASE_PUBLISHABLE_KEY'],
-          dotenv.env['SUPABASE_ANON_KEY'],
-        ])
-      : null;
-  if (supabaseUrl == null ||
-      supabaseUrl.isEmpty ||
-      supabaseAnonKey == null ||
-      supabaseAnonKey.isEmpty) {
-    runApp(const _ConfigurationErrorApp());
-    return;
-  }
-
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabaseAnonKey,
-  );
+  // İlk kareyi yalnızca cihazdaki kayıt bekletir: tema, il, yakıt ve son
+  // okunan fiyatlar onun içinde. Ağ ve eklentiler ilk kareden sonra kurulur.
+  final tercihler = await SharedPreferences.getInstance();
+  final temaTercihi = await TemaTercihi.yukle();
   final depo = YayinDeposu(istemci: http.Client(), tercihler: tercihler);
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
+        ChangeNotifierProvider(
+            create: (_) => UserPreferencesProvider(tercihler)),
         ChangeNotifierProvider.value(value: temaTercihi),
         Provider.value(value: depo),
         ChangeNotifierProvider(
@@ -105,48 +72,12 @@ Future<void> main() async {
     ),
   );
 
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  unawaited(AnalyticsService.logAppOpen());
   unawaited(NotificationService.initialize());
   // Sürüm heartbeat'ten ÖNCE okunur: app_heartbeats.app_version kohort
   // analizini besliyor, yanlış kohort verisi haftalar sonra fark edilir.
   unawaited(AppVersion.init().then((_) => AppHeartbeatService.start()));
-}
-
-Future<void> _firebaseiKur() async {
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-    // H4: `FlutterError.onError` yalnızca widget ağacı içindeki hataları yakalar.
-    // Future zincirlerinde ve platform kanallarında oluşan yakalanmamış async
-    // hatalar hiçbir zaman raporlanmıyordu — crash görünürlüğünde kör noktaydı.
-    PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      return true;
-    };
-    unawaited(AnalyticsService.logAppOpen());
-  } catch (e) {
-    appLog('Firebase init failed (missing config): $e');
-  }
-}
-
-Future<void> _envOku() async {
-  // .env pubspec.yaml'da asset olarak listeli ama .gitignore'da: temiz bir
-  // checkout + build'de dosya YOKTUR. dotenv.load o durumda fırlatır, runApp
-  // hiç çağrılmaz ve kullanıcı beyaz ekran görür — hata mesajı bile yok.
-  // Aşağıdaki "yüklendi ama boş" kontrolü bu asıl riskli durumu yakalamıyordu.
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (e) {
-    appLog('dotenv.load failed (.env asset missing?): $e');
-  }
-}
-
-String? _firstNonEmpty(List<String?> values) {
-  for (final value in values) {
-    if (value != null && value.trim().isNotEmpty) return value.trim();
-  }
-  return null;
 }
 
 class FulletApp extends StatefulWidget {
@@ -223,28 +154,6 @@ class _FulletAppState extends State<FulletApp> {
           child: child!,
         );
       },
-    );
-  }
-}
-
-class _ConfigurationErrorApp extends StatelessWidget {
-  const _ConfigurationErrorApp();
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Fullet yapılandırması eksik. SUPABASE_URL ve SUPABASE_PUBLISHABLE_KEY kontrol edilmeli.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

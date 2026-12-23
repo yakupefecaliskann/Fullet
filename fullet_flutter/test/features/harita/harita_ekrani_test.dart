@@ -10,6 +10,7 @@ import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
 import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
 import 'package:fullet_flutter/models/station.dart';
+import 'package:fullet_flutter/services/supabase_istemcisi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -17,7 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase/supabase.dart';
 
 import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
@@ -123,14 +124,11 @@ Future<void> _kur(
   // Haritanın yerel görünümü testte yok: kuruluşu sürüyor görünür.
   kanallar.setMockMethodCallHandler(
       SystemChannels.platform_views, (_) => Completer<Object?>().future);
-  kanallar.setMockMethodCallHandler(
-      const MethodChannel('com.llfbandit.app_links/events'), (_) async => null);
   SharedPreferences.setMockInitialValues({});
-  await tester.runAsync(() => Supabase.initialize(
-        url: 'https://ornek.supabase.co',
-        publishableKey: 'anahtar',
-        httpClient: MockClient(_sunucu),
-      ));
+  // İstemcinin JSON çözen isolate'ı sahte saatte başlayamaz.
+  await tester.runAsync(() async => SupabaseIstemcisi.testIcin(SupabaseClient(
+      'https://ornek.supabase.co', 'anahtar',
+      httpClient: MockClient(_sunucu))));
   await tester.pumpWidget(await saglayicilarla(
     Provider.value(
       value: geri,

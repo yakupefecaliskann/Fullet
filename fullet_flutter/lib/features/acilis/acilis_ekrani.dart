@@ -51,7 +51,7 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
       // Kullanıcı az önce hayır dedi; Fiyatlar aynı soruyu yinelemesin.
       await bildirimler.davetiKapat();
     }
-    await AnalyticsService.logOnboardingCompleted();
+    unawaited(AnalyticsService.logOnboardingCompleted());
     if (!mounted) return;
     await gezgin.pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const AnaKabuk()));

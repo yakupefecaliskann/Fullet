@@ -78,9 +78,7 @@ Future<DefterDenetleyicisi> defteriKur(
   final defter = DefterDenetleyicisi(depo: depo);
   await tester.pumpWidget(MultiProvider(
     providers: [
-      // Uygulamada açılış sekmesi (Fiyatlar) tercihleri önceden okutur.
-      ChangeNotifierProvider(
-          lazy: false, create: (_) => UserPreferencesProvider()),
+      ChangeNotifierProvider(create: (_) => UserPreferencesProvider(prefs)),
       ChangeNotifierProvider(create: (_) => fiyatlar),
       ChangeNotifierProvider(create: (_) => defter),
     ],

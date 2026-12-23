@@ -6,9 +6,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/analytics_service.dart';
 
 class UserPreferencesProvider extends ChangeNotifier {
-  String selectedFuel = 'Kursunsuz 95';
-  Set<String> favoriteStationIds = {};
-  List<String> recentStationIds = [];
+  /// Kayıt kurulurken okunur: ilk kare kullanıcının yakıtıyla çizilir.
+  UserPreferencesProvider(this._tercihler)
+      : selectedFuel = supportedFuel(_tercihler.getString(yakitAnahtari)),
+        favoriteStationIds =
+            (_tercihler.getStringList('favoriteStationIds') ?? const [])
+                .toSet(),
+        recentStationIds =
+            _tercihler.getStringList('recentStationIds') ?? const [];
+
+  final SharedPreferences _tercihler;
+  String selectedFuel;
+  Set<String> favoriteStationIds;
+  List<String> recentStationIds;
 
   /// Uygulamanın fiyat gösterebildiği yakıtlar. 1.0.5'e kadar 'Elektrik' de
   /// seçilebiliyordu ama hiçbir zaman verisi olmadı; o seçimle kalan kullanıcı
@@ -22,27 +32,13 @@ class UserPreferencesProvider extends ChangeNotifier {
   static String supportedFuel(String? stored) =>
       supportedFuels.contains(stored) ? stored! : 'Kursunsuz 95';
 
-  UserPreferencesProvider() {
-    _loadPreferences();
-  }
-
-  Future<void> _loadPreferences() async {
-    final prefs = await SharedPreferences.getInstance();
-    selectedFuel = supportedFuel(prefs.getString(yakitAnahtari));
-    favoriteStationIds =
-        (prefs.getStringList('favoriteStationIds') ?? const []).toSet();
-    recentStationIds = prefs.getStringList('recentStationIds') ?? const [];
-    notifyListeners();
-  }
-
   // Anlık güncelleme (chip bar için) — arka planda kaydeder
   void setSelectedFuel(String fuel) {
     if (fuel == selectedFuel) return;
     selectedFuel = fuel;
     unawaited(AnalyticsService.logFuelTypeChanged(fuel));
     notifyListeners();
-    SharedPreferences.getInstance()
-        .then((p) => p.setString(yakitAnahtari, fuel));
+    unawaited(_tercihler.setString(yakitAnahtari, fuel));
   }
 
   bool isFavoriteStation(String stationId) {
@@ -59,8 +55,7 @@ class UserPreferencesProvider extends ChangeNotifier {
       next.remove(stationId);
     }
     favoriteStationIds = next;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
+    await _tercihler.setStringList(
         'favoriteStationIds', favoriteStationIds.toList());
     notifyListeners();
   }
@@ -72,8 +67,7 @@ class UserPreferencesProvider extends ChangeNotifier {
       ...recentStationIds.where((id) => id != stationId),
     ].take(12).toList(growable: false);
     recentStationIds = next;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('recentStationIds', recentStationIds);
+    await _tercihler.setStringList('recentStationIds', recentStationIds);
     notifyListeners();
   }
 }

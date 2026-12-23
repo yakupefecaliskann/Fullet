@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_log.dart';
 import '../utils/app_version.dart';
-import 'supabase_service.dart';
+import 'supabase_istemcisi.dart';
 
 class AppHeartbeatService {
   static const _installIdKey = 'fullet_install_id';
@@ -25,7 +25,8 @@ class AppHeartbeatService {
     if (_isSending) return;
     _isSending = true;
     try {
-      await SupabaseService.client.rpc('record_app_heartbeat', params: {
+      final istemci = await SupabaseIstemcisi.al();
+      await istemci.rpc('record_app_heartbeat', params: {
         'p_install_id': await installId(),
         'p_app_version': AppVersion.current,
         'p_platform': defaultTargetPlatform.name,

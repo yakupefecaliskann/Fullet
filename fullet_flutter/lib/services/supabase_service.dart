@@ -1,13 +1,12 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/station.dart';
 import '../utils/app_log.dart';
 import '../utils/brand_utils.dart';
 import '../utils/distance_calculator.dart';
+import 'supabase_istemcisi.dart';
 
 class SupabaseService {
-  static final SupabaseClient client = Supabase.instance.client;
   static List<Station>? _allStationsCache;
   static DateTime? _allStationsCacheTime;
   static Future<List<Station>>? _allStationsInFlight;
@@ -45,7 +44,8 @@ class SupabaseService {
     }
 
     try {
-      final response = await client.rpc('get_nearby_stations', params: {
+      final response = await (await SupabaseIstemcisi.al())
+          .rpc('get_nearby_stations', params: {
         'lat': latitude,
         'lng': longitude,
         'max_dist_meters': maxDistMeters.toInt(),
@@ -72,7 +72,8 @@ class SupabaseService {
     required int maxResults,
   }) async {
     try {
-      final response = await client.rpc('get_nearby_stations', params: {
+      final response = await (await SupabaseIstemcisi.al())
+          .rpc('get_nearby_stations', params: {
         'lat': latitude,
         'lng': longitude,
         'max_dist_meters': maxDistMeters.toInt(),
@@ -151,7 +152,8 @@ class SupabaseService {
     if (brandLabels.isEmpty) return const [];
 
     try {
-      final response = await client.rpc('get_nearby_stations', params: {
+      final response = await (await SupabaseIstemcisi.al())
+          .rpc('get_nearby_stations', params: {
         'lat': latitude,
         'lng': longitude,
         'max_dist_meters': maxDistMeters.toInt(),
@@ -212,7 +214,7 @@ class SupabaseService {
       const pageSize = 1000;
 
       while (true) {
-        final page = await client
+        final page = await (await SupabaseIstemcisi.al())
             .from('istasyonlar')
             .select(_stationSelect)
             .inFilter('marka', brandLabels)
@@ -340,7 +342,7 @@ class SupabaseService {
     const pageSize = 1000;
 
     while (true) {
-      final page = await client
+      final page = await (await SupabaseIstemcisi.al())
           .from('istasyonlar')
           .select(_stationSelect)
           .range(start, start + pageSize - 1);
@@ -380,7 +382,7 @@ class SupabaseService {
   /// İlin istasyonlarının ortası: konum bilinmezken harita burada açılır.
   static Future<LatLng?> ilMerkezi(String il) async {
     try {
-      final satirlar = await client
+      final satirlar = await (await SupabaseIstemcisi.al())
           .from('istasyonlar')
           .select('enlem, boylam')
           .eq('il', il)
@@ -411,7 +413,7 @@ class SupabaseService {
   /// `isBrandDataUnavailable`). Oturum başına bir kez çağrılması yeterli.
   static Future<Set<String>?> fetchBrandAvailability() async {
     try {
-      final response = await client
+      final response = await (await SupabaseIstemcisi.al())
           .from('marka_kullanilabilirlik')
           .select('marka, istasyon_sayisi');
 

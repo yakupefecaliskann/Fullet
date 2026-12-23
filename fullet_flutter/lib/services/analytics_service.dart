@@ -2,12 +2,11 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
 
 import '../utils/app_log.dart';
+import 'firebase_servisi.dart';
 
 enum NotificationChoice { granted, denied, declined }
 
 class AnalyticsService {
-  static final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
-
   /// Testler olayları burada görür; Firebase testte kurulu değildir.
   @visibleForTesting
   static void Function(String name, Map<String, Object>? parameters)? onEvent;
@@ -17,20 +16,21 @@ class AnalyticsService {
     Map<String, Object>? parameters,
   ]) async {
     onEvent?.call(name, parameters);
+    await _gonder((a) => a.logEvent(name: name, parameters: parameters));
+  }
+
+  /// Ölçüm hiçbir akışı düşürmez ve bekletmez.
+  static Future<void> _gonder(
+      Future<void> Function(FirebaseAnalytics) olay) async {
+    if (!await FirebaseServisi.hazir()) return;
     try {
-      await _analytics.logEvent(name: name, parameters: parameters);
+      await olay(FirebaseAnalytics.instance);
     } catch (e) {
-      appLog('Analytics event failed ($name): $e');
+      appLog('Analytics olayı gönderilemedi: $e');
     }
   }
 
-  static Future<void> logAppOpen() async {
-    try {
-      await _analytics.logAppOpen();
-    } catch (e) {
-      appLog('Analytics app_open failed: $e');
-    }
-  }
+  static Future<void> logAppOpen() => _gonder((a) => a.logAppOpen());
 
   static Future<void> logStationTapped({
     required String stationId,

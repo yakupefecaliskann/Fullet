@@ -55,7 +55,7 @@ Future<Widget> saglayicilarla(
   return MultiProvider(
     providers: [
       Provider.value(value: depo),
-      ChangeNotifierProvider(create: (_) => UserPreferencesProvider()),
+      ChangeNotifierProvider(create: (_) => UserPreferencesProvider(prefs)),
       ChangeNotifierProvider.value(value: tema),
       ChangeNotifierProvider(
         create: (_) =>

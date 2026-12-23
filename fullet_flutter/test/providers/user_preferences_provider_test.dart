@@ -9,11 +9,11 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     final olaylar = olaylariIzle();
-    UserPreferencesProvider()
+    final kayit = await SharedPreferences.getInstance();
+    UserPreferencesProvider(kayit)
       ..setSelectedFuel('LPG')
       ..setSelectedFuel('LPG');
     await pumpEventQueue();
-    final kayit = await SharedPreferences.getInstance();
     expect(kayit.getString('defaultFuel'), 'LPG');
     expect(olaylar, ['fuel_type_changed {fuel_type: LPG}']);
   });
