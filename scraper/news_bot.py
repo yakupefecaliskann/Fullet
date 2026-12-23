@@ -4,9 +4,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 
-import requests
-
 from db_utils import clean_text, is_write_allowed, supabase
+from http_utils import HTTP
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -24,11 +23,7 @@ def scrape_fuel_news():
     news_items = []
 
     try:
-        response = requests.get(
-            RSS_URL,
-            headers={"User-Agent": "Mozilla/5.0 (Fullet news monitor)"},
-            timeout=15,
-        )
+        response = HTTP.get(RSS_URL, timeout=15)
         response.raise_for_status()
         root = ET.fromstring(response.content)
         channel = root.find("channel")
