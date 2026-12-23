@@ -10,7 +10,7 @@ import {
 // models.USER_VISIBLE_STATUSES: RLS'in istasyon satırlarını gösterdiği durumlar.
 export const GORUNUR_DURUMLAR = ['visible', 'low_priority'];
 // models.SHOWN_PRICE_STATUSES: uygulamanın fiyat olarak gösterdiği durumlar;
-// boş durum `fresh` sayılır (ops_report._is_shown, FuelPrice.fromJson).
+// boş durum `fresh` sayılır (models.is_shown_price, FuelPrice.fromJson).
 export const GOSTERILEN_FIYAT_DURUMLARI = ['fresh', 'stale'];
 const GOSTERILEN_FIYAT = `price_status.in.(${GOSTERILEN_FIYAT_DURUMLARI.join(',')}),price_status.is.null`;
 

@@ -19,8 +19,8 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 | `supabase/migrations/` | Veritabanı şemasının tek doğruluk kaynağı (Postgres + PostGIS, RLS, RPC). |
 | `database/` | Migration'a henüz alınmamış canlı yapıların kaynağı (pg_cron işleri, admin gözlem tabloları) ve canlı şemayı okuyan salt okur sorgu. `database/arsiv/` çalıştırılmaz. |
 | `admin_panel/` | Yönetim ve gözlem paneli (Vite + React), GitHub Pages'te yayında. |
-| `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB imza doğrulaması. |
-| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `admin-panel-pages.yml` Pages yayını (durum uygulaması, /veri/v1 ve il fiyat sayfaları /fiyat). |
+| `scripts/` | Yayın öncesi kontrol (`release_check.ps1`) ve AAB doğrulamaları: imza, işlemci türleri, ayar dosyası (`verify_aab_*.ps1`). |
+| `.github/workflows/` | `otopilot.yml` veri otomasyonu, `tests.yml` testler, `android-release.yml` imzasız release derlemesi (R8 ve kaynak küçültme), `admin-panel-pages.yml` Pages yayını (durum uygulaması, /veri/v1 ve il fiyat sayfaları /fiyat). |
 | `docs/` | Belgeler (aşağıda). |
 
 ## Veri akışı
@@ -49,11 +49,12 @@ açıkça belirtir. Tahmini ya da kullanıcıdan toplanmış fiyat gösterilmez.
 ## Testler
 
 ```text
-cd scraper && python -m unittest discover -p "test_*.py"
-cd fullet_flutter && flutter analyze --no-fatal-infos && flutter test
+cd scraper && .venv/Scripts/python -m unittest discover -p "test_*.py"
+cd fullet_flutter && flutter analyze && flutter test
 ```
 
-CI (`tests.yml`) her PR'da Python ve Flutter testlerini çalıştırır.
+CI (`tests.yml`) her PR'da Python, Flutter ve panel testlerini çalıştırır;
+`android-release.yml` uygulama değişince release derlemesini dener.
 `scripts/release_check.ps1` yayın öncesi kontrolün tamamıdır.
 
 ## Belgeler

@@ -5,15 +5,17 @@ Varsayılan DRY-RUN'dır. Yazmak için `FULLET_ALLOW_DB_WRITE=1`.
 --- Neden gerekli? -----------------------------------------------------------
 
 Bugün hiçbir bot istasyonu pasife çekmez (son yol 21 Ara 2026'da kaldırıldı);
-`aktif=False` elle yapılan bir temizliğin izidir. Envanter botu aynı konumu yeniden
-görürse kaydı kendisi açar, görmezse kayıt sonsuza kadar birikir. Canlı ölçüm
+`aktif=False` yalnızca elle yazılır ve KALICI DEĞİLDİR: fiyat yazma yolları pasif
+kaydı da hedef alır, yani iline fiyat gelen istasyon sonraki fiyat koşusunda yeniden
+açılır. Envanter botu da kaynakta gördüğünü açar. Geriye ikisinin de dokunmadığı
+kayıtlar kalır (ör. ili tanınmayan kopya) ve sonsuza kadar birikir. Canlı ölçüm
 (3 Ağustos 2026): 544 pasif istasyon, 729 fiyat satırı, 2.047 fiyat geçmişi satırı.
 Fiyat satırlarının **tamamı** `unknown`'dı, yani gösterilebilir tek fiyat yoktu.
 
 --- Neden 30 gün? ------------------------------------------------------------
 
-Envanter botları haftada bir koşar; 30 gün dört turdur. Bu süre boyunca hiçbir
-botun dokunmadığı pasif kayıt gerçekten ölüdür.
+Envanter botları haftada bir, fiyat botları günde dört kez koşar; 30 gün en az
+dört turdur. Bu süre boyunca hiçbir botun dokunmadığı pasif kayıt gerçekten ölüdür.
 
 --- Ne SİLİNMEZ? -------------------------------------------------------------
 

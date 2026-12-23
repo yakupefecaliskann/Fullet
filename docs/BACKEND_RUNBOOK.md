@@ -319,9 +319,13 @@ python scraper\purge_inactive_stations.py   # 30+ gündür dokunulmamış pasif 
 python scraper\merge_duplicate_stations.py  # aynı istasyonun yinelenen kayıtlarını birleştirir
 ```
 
-`purge_inactive_stations.py` neden gerekli: elle pasife alınan (`aktif=False`)
-istasyon kaynakta yeniden görünmezse sonsuza kadar birikir. Botlar istasyonu
-pasife çekmez. 30 gün eşiği, haftalık envanter koşusunun dört turudur.
+`purge_inactive_stations.py` neden gerekli: elle pasife alınan (`aktif=False`) ve
+hiçbir botun yeniden dokunmadığı kayıtlar sonsuza kadar birikir. 30 gün eşiği,
+haftalık envanter koşusunun dört turudur. Botlar istasyonu pasife çekmez.
+
+**`aktif=False` yazmak istasyonu kalıcı olarak kapatmaz.** Fiyat yazma yolları
+pasif kaydı da hedef alır: iline fiyat gelen istasyon sonraki fiyat koşusunda
+yeniden açılır.
 
 ## 7. Kaynak Kuralı
 
@@ -644,12 +648,22 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 
 | Kaynak | Başlık | Bakılacak yer |
 |---|---|---|
-| `bot:<bot>` | `<bot> failed` | Koşunun günlüğü. Tek bir satır bile yazılamadıysa bot artık başarısız sayılır; kapsama eksiğinde durum `degraded` olur. |
-| `sanity_gate:<marka>` | Aykırı fiyat | Çapraz doğrulama kapısı o markanın fiyatını yazmadı. |
-| `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı. Sonraki başarılı koşuda kapanır. |
+| `bot:<bot>` | `<bot> failed` | İki deneme de başarısız. Tek bir yazma bile düşerse koşu başarısız sayılır. Süre aşımı da bu başlıkla açılır; koşunun `bot_runs` durumu `timeout`, özeti "timed out after …" olur. |
+| `bot:<bot>` | `<bot> arka arkaya başarısız` | En az iki deneme üst üste başarısız (kritik); bir koşunun iki denemesi de sayılır. |
+| `bot:<bot>` | `<bot> hedeflerin bir kısmını okuyamadı` | Koşu `degraded`: yazılan veri doğru, okunamayan illerin fiyatı eskir. |
+| `bot:<bot>` | `<bot> kaynağı kapalı (bilinen arıza)` | §7.1'deki kayıt; gözden geçirme tarihi mesajda. |
+| `sanity_gate:<marka>` | `<marka> <yakıt> çapraz doğrulamayı geçemedi` | Yalnız o yakıt yazılmadı, markanın öbür yakıtları yazıldı. |
+| `sanity_gate_lpg_orani:<marka>` | `<marka> LPG satır oranı tutarsız` | Yalnız bozuk satırların LPG'si yazılmadı. |
+| `sanity_gate_lpg_orani:<marka>` | `<marka> LPG oranı sistematik olarak bant dışında` | Markanın bütün LPG'si yazılmadı, eski fiyatlar korundu (kritik). |
+| `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı; marka o koşuda hiç yazılmadı. Sonraki başarılı okumada kapanır. |
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
-| `backend_health` | `Sağlık kontrolü başarısız` | Mesajda düşen denetimlerin listesi var. |
+| `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
+| `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
+| `zamanlayici` | `Otopilot zamanında başlatılamadı` | Koşuyu Supabase değil GitHub'ın yedek zamanlaması başlattı: §6. |
+
+Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
+kontrolü de çalışmaz ve alarm açılmaz; bunu yalnızca GitHub'ın e-postası bildirir.
 
 ### 10.7 Eski Supabase anahtarlarından geçiş
 
