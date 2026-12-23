@@ -230,6 +230,21 @@ jobs:
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
           python ops_report.py
 
+      - name: Usage counter check
+        if: always() && steps.mode.outputs.mode != 'news'
+        working-directory: ./scraper
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
+          python kullanim_denetimi.py
+
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # (scraper/yayin_verisi.py, yalnızca okur). Haber koşusu da üretir:
       # beklentiler haberden gelir. Yayın aşağıdaki `pages` işinde; service
