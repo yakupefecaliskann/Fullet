@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import requests
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Iterable
 
-from config import supabase
+from config import get_env, is_dry_run, supabase
 from normalization import clean_text
 
 def _compact_log(value: Any, limit: int = 4000) -> str:
@@ -12,16 +12,6 @@ def _compact_log(value: Any, limit: int = 4000) -> str:
     if len(text) <= limit:
         return text
     return text[:limit - 3] + "..."
-
-def _observability_table_missing(exc: Exception) -> bool:
-    text = str(exc)
-    return (
-        "system_alerts" in text
-        or "bot_runs" in text
-        or "Could not find the table" in text
-        or "relation" in text and "does not exist" in text
-        or "PGRST205" in text
-    )
 
 # Bot'un ÖLÜ olmadığını gösteren durumlar. 'degraded' = "veri yazıldı ama
 # hedeflerin bir kısmı okunamadı" (bkz. db_utils.MIN_TARGET_COVERAGE,
@@ -57,7 +47,9 @@ def record_bot_run(
     targets_total: int | None = None,
     escalate_failures: bool = True,
 ) -> None:
-    if not supabase:
+    # Kuru koşu yazmadığı hâlde "success" kaydı bıraksaydı, sessiz bot taraması
+    # botu çalışıyor sanırdı.
+    if not supabase or is_dry_run():
         return
 
     # --- Ardışık Hata Tespiti (INSERT'TEN ÖNCE) ---
@@ -119,9 +111,8 @@ def record_bot_run(
                 fallback = {k: v for k, v in payload.items() if k not in missing}
                 supabase.table("bot_runs").insert(fallback).execute()
             except Exception as fallback_exc:
-                if not _observability_table_missing(fallback_exc):
-                    print(f"[WARN] Bot run telemetry skipped: {fallback_exc}")
-        elif not _observability_table_missing(exc):
+                print(f"[WARN] Bot run telemetry skipped: {fallback_exc}")
+        else:
             print(f"[WARN] Bot run telemetry skipped: {exc}")
 
 
@@ -164,12 +155,10 @@ def _check_consecutive_failures(bot_name: str, current_status: str) -> None:
             )
             print(f"[CRITICAL] {bot_name} arka arkaya {consecutive_failures} kez başarısız — alarm oluşturuldu.")
     except Exception as exc:
-        if not _observability_table_missing(exc):
-            print(f"[WARN] Consecutive failure check skipped: {exc}")
+        print(f"[WARN] Consecutive failure check skipped: {exc}")
 
 def _send_discord_webhook(title: str, message: str, severity: str) -> None:
-    from config import _get_env
-    webhook_url = _get_env("DISCORD_WEBHOOK_URL")
+    webhook_url = get_env("DISCORD_WEBHOOK_URL")
     if not webhook_url:
         return
     color = 16711680 if severity in {"error", "critical"} else 16776960
@@ -182,9 +171,14 @@ def _send_discord_webhook(title: str, message: str, severity: str) -> None:
         }]
     }
     try:
-        requests.post(webhook_url, json=payload, timeout=5)
-    except Exception as exc:
-        print(f"[WARN] Failed to send Discord webhook: {exc}")
+        response = requests.post(webhook_url, json=payload, timeout=5)
+    except requests.RequestException as exc:
+        # Yalnızca hatanın türü: metni webhook adresini belirteciyle taşır ve Actions
+        # günlüğü herkese açıktır (GitHub adresin parçasını maskelemez).
+        print(f"[WARN] Discord bildirimi gönderilemedi: {type(exc).__name__}")
+        return
+    if not response.ok:
+        print(f"[WARN] Discord bildirimi reddedildi: HTTP {response.status_code}")
 
 def create_system_alert(
     *,
@@ -194,6 +188,9 @@ def create_system_alert(
     message: str,
     metadata: dict[str, Any] | None = None,
 ) -> None:
+    if is_dry_run():
+        print(f"[DRY] Alarm açılmadı: {title}")
+        return
     # Bildirim YALNIZCA alarm YENİ açıldığında gider. Açık bir alarm her koşuda
     # burada yeniden "oluşturulur" (içeriği tazelenir); her seferinde mesaj
     # atmak, kabul edilmiş Shell arızası için günde onlarca aynı mesaj demekti
@@ -232,12 +229,14 @@ def create_system_alert(
             supabase.table("system_alerts").insert(payload).execute()
             _send_discord_webhook(title, message, severity)
     except Exception as exc:
-        if not _observability_table_missing(exc):
-            print(f"[WARN] System alert skipped: {exc}")
-            _send_discord_webhook(title, message, severity)
+        print(f"[WARN] System alert skipped: {exc}")
+        _send_discord_webhook(title, message, severity)
 
-def resolve_system_alerts(*, source: str, title: str | None = None) -> None:
-    if not supabase:
+def resolve_system_alerts(
+    *, source: str, title: str | None = None, except_titles: Iterable[str] = (),
+) -> None:
+    """Kaynağın açık alarmlarını kapatır: tek bir başlığı ya da `except_titles` dışındakileri."""
+    if not supabase or is_dry_run():
         return
     try:
         query = (
@@ -251,7 +250,9 @@ def resolve_system_alerts(*, source: str, title: str | None = None) -> None:
         )
         if title:
             query = query.eq("title", clean_text(title)[:160])
+        kept_titles = [clean_text(kept)[:160] for kept in except_titles]
+        if kept_titles:
+            query = query.not_.in_("title", kept_titles)
         query.execute()
     except Exception as exc:
-        if not _observability_table_missing(exc):
-            print(f"[WARN] System alert resolve skipped: {exc}")
+        print(f"[WARN] System alert resolve skipped: {exc}")

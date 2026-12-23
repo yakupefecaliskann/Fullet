@@ -61,6 +61,7 @@ import statistics
 from typing import Any, Iterable
 
 from config import supabase
+from sayfalama import tum_satirlar
 from telemetry import create_system_alert, resolve_system_alerts
 
 # Medyan sapma toleransı. %10, bölgesel fiyat farklarının çok üstünde
@@ -104,44 +105,33 @@ LPG_TO_GASOLINE_MIN_RATIO = 0.30
 LPG_TO_GASOLINE_MAX_RATIO = 0.85
 
 
-_PAGE_SIZE = 1000
+class ReferansOkunamadi(Exception):
+    """Diğer markaların fiyatları okunamadı: gelen fiyat denetlenemez, yazılmaz."""
 
 
 def _reference_medians(exclude_brand: str) -> dict[str, float]:
     """Diğer markaların yakıt bazlı medyan fiyatları (yalnızca taze/bayat).
 
-    PostgREST varsayılan olarak 1000 satır döndürür; sayfalama olmadan
-    tablonun büyük kısmı görülmez ve az sayıda kayda sahip yakıtlar
-    (ör. LPG) referanstan tamamen düşer — kapı da sessizce devre dışı kalır.
+    Boş sözlük "karşılaştırılacak marka yok" demektir ve kapıyı devre dışı bırakır.
+    Okuma hatası bununla karışmamalı: bir kez daha denenir, yine olmazsa
+    ReferansOkunamadi yükselir.
     """
     if supabase is None:
         return {}
 
-    rows: list[dict[str, Any]] = []
-    start = 0
-    try:
-        while True:
-            page = (
-                supabase.table("fiyatlar")
-                .select(
-                    "yakit_tipi, fiyat, price_status, istasyonlar!inner(marka, il)"
-                )
+    for son_deneme in (False, True):
+        try:
+            rows = tum_satirlar(
+                lambda: supabase.table("fiyatlar")
+                .select("yakit_tipi, fiyat, price_status, istasyonlar!inner(marka, il)")
                 .neq("price_status", "unknown")
-                .order("id")
-                .range(start, start + _PAGE_SIZE - 1)
-                .execute()
-                .data
-                or []
             )
-            rows.extend(page)
-            if len(page) < _PAGE_SIZE:
-                break
-            start += _PAGE_SIZE
-    except Exception as exc:
-        print(f"[WARN] Çapraz doğrulama referansı okunamadı: {exc}")
-        return {}
-
-    return _medians_from_rows(rows, exclude_brand)
+        except Exception as exc:
+            if son_deneme:
+                raise ReferansOkunamadi(str(exc)) from exc
+            print(f"[WARN] Çapraz doğrulama referansı okunamadı, yeniden deneniyor: {exc}")
+        else:
+            return _medians_from_rows(rows, exclude_brand)
 
 
 def _medians_from_rows(
@@ -412,12 +402,30 @@ def apply_sanity_gate(
     SATIR İÇİ ORAN kuralının tek tük attığı LPG bu kümeye GİRMEZ (süpürülsün
     diye); sistematik durumda ise LPG kümeye eklenir (korunsun diye). Ayrıntı
     için bkz. _gate_lpg_ratio.
+
+    Referans okunamazsa uyarı açılır ve ReferansOkunamadi çağırana çıkar: marka bu
+    koşuda yazılmaz, açık çapraz doğrulama alarmı da kapatılmaz.
     """
     # Satır içi oran kontrolü medyan kuralından ÖNCE çalışır: bozuk tek bir
     # satır hem gelen medyanı kirletmesin hem de kapıdan sızmasın.
     items, lpg_systematic = _gate_lpg_ratio(items, brand)
 
-    rejected, reasons = check_fuel_sanity(items, brand)
+    reference_source = f"sanity_gate_referans:{brand}"
+    try:
+        rejected, reasons = check_fuel_sanity(items, brand)
+    except ReferansOkunamadi as exc:
+        message = (
+            f"{brand}: diğer markaların fiyatları iki denemede de okunamadı, çapraz "
+            f"doğrulama yapılamadı. {brand} bu koşuda YAZILMADI. Hata: {exc}"
+        )
+        print(f"[WARN] {message}")
+        create_system_alert(
+            severity="warning", source=reference_source,
+            title=f"{brand} fiyatı doğrulanamadı, yazılmadı",
+            message=message, metadata={"brand": brand},
+        )
+        raise
+    resolve_system_alerts(source=reference_source)
     if lpg_systematic:
         rejected.add("LPG")
     source = f"sanity_gate:{brand}"

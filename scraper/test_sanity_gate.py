@@ -354,5 +354,55 @@ class TotalLpgVakasiTest(unittest.TestCase):
         self.assertIn("reddedilmediyse", warning.kwargs["message"])
 
 
+class ReferansOkumaTest(unittest.TestCase):
+    """Diğer markalar okunamazsa kapı açık kalmaz: marka o koşuda yazılmaz."""
+
+    KAYNAK = "epdk.gov.tr/bildirim/shell"
+
+    def _kaydet(self, *okuma_sonuclari):
+        """Fiyatı kaydetmeyi dener; (özet, açılan ve kapatılan alarm kaynakları) döner."""
+        import contextlib
+        import io
+
+        import db_utils
+        import sanity_gate
+
+        acilan, kapanan = [], []
+        yama = unittest.mock.patch.object
+        with contextlib.ExitStack() as yigin:
+            for y in (
+                yama(db_utils, "supabase", unittest.mock.MagicMock()),
+                yama(sanity_gate, "supabase", unittest.mock.MagicMock()),
+                yama(sanity_gate, "tum_satirlar", side_effect=okuma_sonuclari),
+                yama(db_utils, "is_dry_run", return_value=False),
+                yama(db_utils, "is_write_allowed", return_value=True),
+                yama(db_utils, "_station_targets", return_value=[{"id": "st"}]),
+                yama(db_utils, "_bulk_upsert_prices", return_value=1),
+                yama(db_utils, "_sweep_unreported_fuels", return_value=(0, 0)),
+                yama(sanity_gate, "create_system_alert", lambda **k: acilan.append(k["source"])),
+                yama(sanity_gate, "resolve_system_alerts", lambda **k: kapanan.append(k["source"])),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                yigin.enter_context(y)
+            ozet = db_utils.save_to_supabase(
+                [{"marka": "Shell", "il": "BOLU", "veri_kaynagi": self.KAYNAK, "fiyatlar": {"Motorin": 87.0}}],
+                default_brand="Shell",
+            )
+            yazildi = db_utils._bulk_upsert_prices.called
+        return ozet, yazildi, acilan, kapanan
+
+    def test_iki_okuma_da_duserse_marka_yazilmaz(self):
+        ozet, yazildi, acilan, kapanan = self._kaydet(TimeoutError(), TimeoutError())
+        self.assertFalse(yazildi)
+        self.assertEqual((ozet.prices_touched, ozet.write_errors), (0, 1))
+        self.assertEqual(acilan, ["sanity_gate_referans:Shell"])
+        self.assertNotIn("sanity_gate:Shell", kapanan, "denetlenmeyen markanın açık alarmı kapanmamalı")
+
+    def test_ikinci_okuma_basariliysa_yazilir_ve_uyari_kapanir(self):
+        ozet, yazildi, acilan, kapanan = self._kaydet(TimeoutError(), [])
+        self.assertTrue(yazildi)
+        self.assertEqual((ozet.prices_touched, ozet.write_errors, acilan), (1, 0, []))
+        self.assertIn("sanity_gate_referans:Shell", kapanan)
+
 if __name__ == "__main__":
     unittest.main()
