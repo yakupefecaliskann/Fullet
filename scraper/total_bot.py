@@ -4,6 +4,7 @@ from datetime import datetime
 from http_utils import HTTP, scrape_targets
 
 from db_utils import finish_bot_run, parse_price, save_regional_prices_to_supabase
+from normalization import PROVINCES, covered_provinces
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -48,23 +49,21 @@ def _scrape_city(city):
 
 
 def scrape_data():
-    """(satırlar, fiyat veren il, toplam il) döner."""
     print(f"[{datetime.now().strftime('%H:%M:%S')}] TotalEnergies bot started.")
     try:
         cities = [city for city in _get_json("/exapi/fuel_price_cities") if city.get("active") is True]
     except Exception as exc:
         print(f"[WARN] TotalEnergies il listesi okunamadı: {exc}")
-        return [], 0, 0
-    rows, targets_ok = scrape_targets("TotalEnergies", cities, _scrape_city)
-    return rows, targets_ok, len(cities)
+        return []
+    return scrape_targets("TotalEnergies", cities, _scrape_city)
 
 
 if __name__ == "__main__":
     start_time = datetime.now()
-    data, targets_ok, targets_total = scrape_data()
+    data = scrape_data()
     summary = save_regional_prices_to_supabase(data, default_brand="TotalEnergies")
     print(f"[OK] TotalEnergies finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
     raise SystemExit(finish_bot_run(
         "total_bot.py", scraped=len(data), summary=summary,
-        targets_ok=targets_ok, targets_total=targets_total,
+        targets_ok=covered_provinces(data), targets_total=len(PROVINCES),
     ))

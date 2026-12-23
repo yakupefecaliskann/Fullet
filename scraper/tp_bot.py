@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from column_mapping import prices_from_row, resolve_fuel_columns
 from http_utils import HTTP, scrape_targets
 from db_utils import finish_bot_run, save_regional_prices_to_supabase
-from normalization import PROVINCES, normalize_city, normalize_province
+from normalization import PROVINCES, covered_provinces, normalize_city, normalize_province
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -117,24 +117,22 @@ def _parse_city_page(url):
 
 
 def scrape_data():
-    """(satırlar, fiyat veren il sayfası, toplam il sayfası) döner."""
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Türkiye Petrolleri bot started.")
     try:
         urls = _price_page_urls()
     except Exception as exc:
         print(f"[WARN] Türkiye Petrolleri il listesi okunamadı: {exc}")
-        return [], 0, 0
+        return []
     print(f"[INFO] TP price pages: {len(urls)}")
-    rows, targets_ok = scrape_targets("Türkiye Petrolleri", urls, _parse_city_page)
-    return rows, targets_ok, len(urls)
+    return scrape_targets("Türkiye Petrolleri", urls, _parse_city_page)
 
 
 if __name__ == "__main__":
     start_time = datetime.now()
-    data, targets_ok, targets_total = scrape_data()
+    data = scrape_data()
     summary = save_regional_prices_to_supabase(data, default_brand="Türkiye Petrolleri")
     print(f"[OK] Türkiye Petrolleri finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
     raise SystemExit(finish_bot_run(
         "tp_bot.py", scraped=len(data), summary=summary,
-        targets_ok=targets_ok, targets_total=targets_total,
+        targets_ok=covered_provinces(data), targets_total=len(PROVINCES),
     ))

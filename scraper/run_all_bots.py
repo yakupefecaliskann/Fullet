@@ -62,6 +62,11 @@ BOT_TIMEOUTS_SECONDS = {
     # durup elindekini yazar; 800 sn o bütçenin üstüne asılı bir bölgeyi ve
     # yazmayı sığdırır (hesap epdk_bot.py'de).
     "epdk_bot.py": 800,
+    # Koşu olağan hâlde ~6 sn. En kötü durum: üst üste iki asılı il (2 × 129 sn,
+    # http_utils.scrape_targets) + ~114 sn yazma = 372 sn. Koşunun toplam süresini
+    # uzatmaz: aynı anda çalışan epdk_bot daha uzun sürebilir.
+    "total_bot.py": 420,
+    "tp_bot.py": 420,
     "news_bot.py": 90,
 }
 

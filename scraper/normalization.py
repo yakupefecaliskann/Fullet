@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Iterable
 
 from config import BRAND_ALIASES, CITY_REPLACEMENTS, ISTANBUL_REGION_DISTRICTS, VALID_BRANDS
 
@@ -82,6 +82,15 @@ def normalize_province(value: Any) -> str:
     """İl bekleyen alanlar için normalize_city + birleşik değer çözümlemesi."""
     province, _ = split_province_district(value)
     return province or normalize_city(value)
+
+
+def covered_provinces(rows: Iterable[dict[str, Any]]) -> int:
+    """Satırlarda geçen farklı il sayısı; payda her zaman len(PROVINCES).
+
+    Kaynağın kendi il listesi payda olsaydı listeden çıkan il kapsamda görünmez,
+    o ildeki istasyonların fiyatı sessizce eskirdi.
+    """
+    return len({normalize_province(row.get("il")) for row in rows} & PROVINCES)
 
 
 def istanbul_region_from_city(value: Any) -> str:
