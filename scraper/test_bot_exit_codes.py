@@ -44,6 +44,14 @@ class FinishBotRunTest(unittest.TestCase):
         self.assertIn("[RECORDS] scraped=81 stations=80", buffer.getvalue())
         self.assertIn("1 veritabanı yazması düştü", buffer.getvalue())
 
+    def test_denenmeyen_yazma_dusen_yazma_gibi_raporlanmaz(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = finish_bot_run("dummy_bot.py", scraped=81, summary=SaveSummary(not_written_reason="referans okunamadı"))
+        self.assertEqual(code, 1)
+        self.assertIn("yazma denenmedi, referans okunamadı", buffer.getvalue())
+        self.assertNotIn("yazması düştü", buffer.getvalue())
+
 
 class ParseScrapedRecordsTest(unittest.TestCase):
     """run_all_bots, bot stdout'undaki [RECORDS] satırını doğru parse etmeli."""

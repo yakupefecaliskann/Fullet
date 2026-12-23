@@ -27,3 +27,5 @@ class SaveSummary:
     brands: tuple[str, ...] = ()
     # Düşen veritabanı yazmaları; sıfırdan büyükse koşu başarısızdır (finish_bot_run).
     write_errors: int = 0
+    # Doluysa yazma hiç denenmedi; koşu bu nedenle başarısızdır.
+    not_written_reason: str = ""

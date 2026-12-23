@@ -68,7 +68,7 @@ def _apply_sanity_gate_for_brands(
 # sayılır — gerekçe için bkz. finish_bot_run.
 MIN_TARGET_COVERAGE = 0.70
 # Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 82/82 bölge,
-# Total ve TP 81/81 il); tek eksik il, markanın o ildeki bütün istasyonlarının
+# Total ve TP 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek eksik il, markanın o ildeki bütün istasyonlarının
 # fiyatı tazelenmedi demektir (ör. İstanbul Avrupa'da 111 Shell istasyonu).
 # %70'lik genel eşik bunu 25 il düşene kadar göstermezdi.
 MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0}
@@ -148,6 +148,9 @@ def finish_bot_run(
         )
         return 1
 
+    if summary and summary.not_written_reason:
+        print(f"[FAIL] {bot_name}: yazma denenmedi, {summary.not_written_reason}.")
+        return 1
     if summary and summary.write_errors:
         print(
             f"[FAIL] {bot_name}: {summary.write_errors} veritabanı yazması düştü — "
@@ -407,7 +410,10 @@ def _prepare_prices(
     try:
         kept, rejected_fuels = _apply_sanity_gate_for_brands(normalized)
     except ReferansOkunamadi:
-        return [], set(), SaveSummary(skipped_items=skipped + len(normalized), write_errors=1)
+        return [], set(), SaveSummary(
+            skipped_items=skipped + len(normalized),
+            not_written_reason="çapraz doğrulama için diğer markaların fiyatları okunamadı",
+        )
     skipped += len(normalized) - len(kept)
     if not kept:
         print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")

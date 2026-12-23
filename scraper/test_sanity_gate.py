@@ -394,7 +394,8 @@ class ReferansOkumaTest(unittest.TestCase):
     def test_iki_okuma_da_duserse_marka_yazilmaz(self):
         ozet, yazildi, acilan, kapanan = self._kaydet(TimeoutError(), TimeoutError())
         self.assertFalse(yazildi)
-        self.assertEqual((ozet.prices_touched, ozet.write_errors), (0, 1))
+        self.assertEqual((ozet.prices_touched, ozet.write_errors), (0, 0))
+        self.assertIn("okunamadı", ozet.not_written_reason)
         self.assertEqual(acilan, ["sanity_gate_referans:Shell"])
         self.assertNotIn("sanity_gate:Shell", kapanan, "denetlenmeyen markanın açık alarmı kapanmamalı")
 
