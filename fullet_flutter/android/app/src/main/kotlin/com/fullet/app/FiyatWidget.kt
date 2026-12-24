@@ -2,10 +2,15 @@ package com.fullet.app
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import java.time.Instant
@@ -23,52 +28,81 @@ class FiyatWidget : AppWidgetProvider() {
         WidgetYenileme.planla(context)
     }
 
+    /** Kullanıcı widget'ı büyüttü ya da küçülttü. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, boyut: Bundle) {
+        ciz(context)
+    }
+
     companion object {
         /** Bütün widget'ları cihazdaki en yeni kopyadan çizer; ağa gitmez. */
         fun ciz(context: Context) {
             val yonetici = AppWidgetManager.getInstance(context) ?: return
             val kimlikler = yonetici.getAppWidgetIds(ComponentName(context, FiyatWidget::class.java))
             if (kimlikler.isEmpty()) return
-            yonetici.updateAppWidget(kimlikler, gorunum(context, Instant.now()))
+            val icerik = icerik(context, Instant.now())
+            for (kimlik in kimlikler) {
+                val boyut = yonetici.getAppWidgetOptions(kimlik)
+                fun gorunum(genislik: String, yukseklik: String) =
+                    gorunum(context, icerik, WidgetYeri(context, boyut.getInt(genislik), boyut.getInt(yukseklik)))
+                yonetici.updateAppWidget(
+                    kimlik,
+                    // Telefon yatayken widget daha geniş ve daha basıktır.
+                    RemoteViews(
+                        gorunum(OPTION_APPWIDGET_MAX_WIDTH, OPTION_APPWIDGET_MIN_HEIGHT),
+                        gorunum(OPTION_APPWIDGET_MIN_WIDTH, OPTION_APPWIDGET_MAX_HEIGHT),
+                    ),
+                )
+            }
         }
 
-        private fun gorunum(context: Context, simdi: Instant): RemoteViews {
+        private fun icerik(context: Context, simdi: Instant): Icerik {
             val tercihler = Tercihler(context)
             val yakit = tercihler.yakit
             val ozet = tercihler.il?.let { tercihler.enYeniKopya(it, yakit) }
+            val baslik = listOfNotNull(ozet?.ilAdi, yakitAdi(yakit)).joinToString(" · ")
+            if (ozet?.fiyat == null) {
+                val neden = when {
+                    ozet != null -> R.string.widget_fiyat_yok
+                    tercihler.il == null -> R.string.widget_il_sec
+                    else -> R.string.widget_okunamadi
+                }
+                return Icerik(baslik, context.getString(neden))
+            }
+            val an = ozet.dogrulama
+            val taze = ozet.tazeMi(simdi)
+            return Icerik(
+                baslik,
+                fiyatMetni(ozet.fiyat),
+                ozet.degisim,
+                when {
+                    an == null -> context.getString(R.string.widget_dogrulama_yok)
+                    taze -> context.getString(R.string.widget_dogrulandi, anMetni(an))
+                    else -> context.getString(R.string.widget_eski, anMetni(an))
+                },
+                taze,
+            )
+        }
+
+        private fun gorunum(context: Context, icerik: Icerik, yer: WidgetYeri): RemoteViews {
+            val siganlar = yer.siganlar(icerik.fiyat, icerik.altSatirlar)
+            val degisim = icerik.degisimMetni.takeIf { AltSatir.DEGISIM in siganlar }
+            val zam = (icerik.degisim?.fark ?: 0.0) > 0
+            // Eski fiyat hiçbir boyda uyarısız durmaz.
+            val uyarisiz = !icerik.taze && AltSatir.DOGRULAMA !in siganlar
             return RemoteViews(context.packageName, R.layout.fiyat_widget).apply {
                 setOnClickPendingIntent(R.id.widget_kok, uygulamayiAc(context))
                 fun yaz(id: Int, metin: String?) {
                     setTextViewText(id, metin.orEmpty())
                     setViewVisibility(id, if (metin == null) View.GONE else View.VISIBLE)
                 }
-                val degisim = ozet?.takeIf { it.fiyat != null }?.degisim
-                fun degisimMetni(sozcuk: String) =
-                    degisim?.let { "${tlMetni(abs(it.fark))} TL $sozcuk · ${gunMetni(it.an)}" }
-
-                yaz(R.id.widget_baslik, listOfNotNull(ozet?.ilAdi, yakitAdi(yakit)).joinToString(" · "))
                 yaz(
-                    R.id.widget_fiyat,
-                    when {
-                        ozet?.fiyat != null -> fiyatMetni(ozet.fiyat)
-                        ozet != null -> context.getString(R.string.widget_fiyat_yok)
-                        tercihler.il == null -> context.getString(R.string.widget_il_sec)
-                        else -> context.getString(R.string.widget_okunamadi)
-                    },
+                    R.id.widget_baslik,
+                    if (uyarisiz) context.getString(R.string.widget_eski_baslik, icerik.baslik) else icerik.baslik,
                 )
-                yaz(R.id.widget_zam, if ((degisim?.fark ?: 0.0) > 0) "▲ ${degisimMetni("zam")}" else null)
-                yaz(R.id.widget_indirim, if ((degisim?.fark ?: 0.0) < 0) "▼ ${degisimMetni("indirim")}" else null)
-                yaz(
-                    R.id.widget_dogrulama,
-                    ozet?.takeIf { it.fiyat != null }?.let {
-                        val an = it.dogrulama
-                        when {
-                            an == null -> context.getString(R.string.widget_dogrulama_yok)
-                            it.tazeMi(simdi) -> context.getString(R.string.widget_dogrulandi, anMetni(an))
-                            else -> context.getString(R.string.widget_eski, anMetni(an))
-                        }
-                    },
-                )
+                yaz(R.id.widget_fiyat, icerik.fiyat)
+                yaz(R.id.widget_zam, degisim.takeIf { zam })
+                yaz(R.id.widget_indirim, degisim.takeIf { !zam })
+                yaz(R.id.widget_dogrulama, icerik.dogrulama.takeIf { AltSatir.DOGRULAMA in siganlar })
             }
         }
 
@@ -80,6 +114,26 @@ class FiyatWidget : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+}
+
+/** Widget'ta yazanlar. Fiyat yoksa [fiyat] nedenini söyler, altı boştur. */
+private class Icerik(
+    val baslik: String,
+    val fiyat: String,
+    val degisim: IlFiyati.Degisim? = null,
+    val dogrulama: String? = null,
+    val taze: Boolean = true,
+) {
+    val degisimMetni: String? = degisim?.takeIf { it.fark != 0.0 }?.let {
+        val (ok, sozcuk) = if (it.fark > 0) "▲" to "zam" else "▼" to "indirim"
+        "$ok ${tlMetni(abs(it.fark))} TL $sozcuk · ${gunMetni(it.an)}"
+    }
+
+    /** Önemlisi önce: fiyat eskiyse bunu söylemek son zamdan önemlidir. */
+    val altSatirlar: List<Pair<AltSatir, String>> = listOfNotNull(
+        degisimMetni?.let { AltSatir.DEGISIM to it },
+        dogrulama?.let { AltSatir.DOGRULAMA to it },
+    ).let { if (taze) it else it.reversed() }
 }
 
 /** Uygulamanın (shared_preferences) ve widget'ın kendi kayıtları. */

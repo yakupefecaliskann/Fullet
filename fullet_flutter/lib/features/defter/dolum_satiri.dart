@@ -69,7 +69,7 @@ class DolumSatiri extends StatelessWidget {
       children: [TextSpan(text: ' TL', style: yazilar.labelSmall)],
     ));
     // Büyük yazıda tutar, yakıtın yanına sığmaz: altına iner.
-    final altAlta = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final altAlta = context.buyukYazi;
     return Padding(
       padding: const EdgeInsets.only(bottom: PanoOlcu.bosluk),
       child: Card(

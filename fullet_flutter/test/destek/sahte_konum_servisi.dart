@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -32,6 +34,9 @@ class SahteKonumServisi extends GeolocatorPlatform {
 
   /// İzin penceresinin sonucu; boşsa pencere yanıtsız kapanır.
   LocationPermission? yanit = LocationPermission.whileInUse;
+
+  /// Verilirse pencere bu tamamlanana kadar açık kalır.
+  Completer<LocationPermission>? bekleyenYanit;
   var dogruluk = LocationAccuracyStatus.precise;
   LatLng? anlik = const LatLng(39.93, 32.85);
   Future<Position?> son = Future.value();
@@ -52,6 +57,7 @@ class SahteKonumServisi extends GeolocatorPlatform {
   @override
   Future<LocationPermission> requestPermission() {
     izinIstegi++;
+    if (bekleyenYanit case final bekleyen?) return bekleyen.future;
     final sonuc = yanit;
     return sonuc == null ? Future.any(const []) : Future.value(sonuc);
   }

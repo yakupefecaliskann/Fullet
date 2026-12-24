@@ -21,11 +21,13 @@ enum SeritEylemi {
 }
 
 /// Haritanın üstünde söylenecek şey; öncelik veri hatası, sürüş hatası, sonra
-/// konum. Söylenecek bir şey yoksa `null`.
+/// konum. Söylenecek bir şey yoksa `null`. [kaydirOner] kapalıysa haritayı
+/// kaydırma önerisi yazılmaz.
 ({String metin, SeritEylemi eylem})? haritaDurumu({
   required bool istasyonHatasi,
   required String? surusHatasi,
   required KonumDurumu konum,
+  bool kaydirOner = true,
 }) {
   if (istasyonHatasi) {
     return (
@@ -33,7 +35,8 @@ enum SeritEylemi {
       eylem: SeritEylemi.istasyonlariYenile,
     );
   }
-  const kaydir = 'Haritayı kaydırarak istasyon arayabilirsin.';
+  final kaydir =
+      kaydirOner ? ' Haritayı kaydırarak istasyon arayabilirsin.' : '';
   if (surusHatasi != null) {
     return switch (konum) {
       KonumDurumu.serviceOff => (
@@ -53,26 +56,27 @@ enum SeritEylemi {
   }
   return switch (konum) {
     KonumDurumu.serviceOff => (
-        metin: 'Telefonun konumu kapalı. $kaydir',
+        metin: 'Telefonun konumu kapalı.$kaydir',
         eylem: SeritEylemi.konumAyarlari,
       ),
     KonumDurumu.denied => (
-        metin: 'Konum izni yok. $kaydir',
+        metin: 'Konum izni yok.$kaydir',
         eylem: SeritEylemi.konumIzniIste,
       ),
     KonumDurumu.kaliciRed => (
-        metin: 'Konum izni kapalı. $kaydir',
+        metin: 'Konum izni kapalı.$kaydir',
         eylem: SeritEylemi.uygulamaAyarlari,
       ),
     KonumDurumu.bulunamadi => (
-        metin: 'Konumun bulunamadı. $kaydir',
+        metin: 'Konumun bulunamadı.$kaydir',
         eylem: SeritEylemi.konumuBul,
       ),
     KonumDurumu.checking || KonumDurumu.precise || KonumDurumu.fallback => null,
   };
 }
 
-/// Üst paneldeki durum şeridi: ne olduğu ve çözümünün düğmesi.
+/// Üst paneldeki durum şeridi: ne olduğu ve çözümünün düğmesi. Büyük yazıda
+/// düğme metnin altına geçer.
 class HaritaDurumSeridi extends StatelessWidget {
   const HaritaDurumSeridi({
     super.key,
@@ -89,6 +93,20 @@ class HaritaDurumSeridi extends StatelessWidget {
   Widget build(BuildContext context) {
     final pano = context.pano;
     final veri = eylem == SeritEylemi.istasyonlariYenile;
+    final altAlta = context.buyukYazi;
+    final yazi = Semantics(
+      liveRegion: true,
+      child: Text(metin, style: Theme.of(context).textTheme.bodyMedium),
+    );
+    final dugme = TextButton(
+      onPressed: basildi,
+      // Metnin altındayken onunla aynı hizada başlar.
+      style: altAlta
+          ? TextButton.styleFrom(
+              padding: EdgeInsets.zero, alignment: Alignment.centerLeft)
+          : null,
+      child: Text(eylem.etiket),
+    );
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
       child: Padding(
@@ -99,13 +117,42 @@ class HaritaDurumSeridi extends StatelessWidget {
                 size: 20, color: veri ? pano.hata : pano.soluk),
             const SizedBox(width: 10),
             Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child:
-                    Text(metin, style: Theme.of(context).textTheme.bodyMedium),
-              ),
+              child: altAlta
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [yazi, dugme],
+                    )
+                  : yazi,
             ),
-            TextButton(onPressed: basildi, child: Text(eylem.etiket)),
+            if (!altAlta) dugme,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ekran okuyucu açıkken haritanın yerinde duran kart.
+class HaritaYerineArama extends StatelessWidget {
+  const HaritaYerineArama({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final yazilar = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(PanoOlcu.kenar),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Ekran okuyucu açıkken harita gösterilmiyor',
+                textAlign: TextAlign.center, style: yazilar.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+                'Yukarıdaki aramadan istasyon seçince fiyatları ve yol tarifi '
+                'açılır.',
+                textAlign: TextAlign.center,
+                style: yazilar.bodyMedium),
           ],
         ),
       ),

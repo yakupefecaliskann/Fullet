@@ -8,8 +8,8 @@
     android:background="@drawable/widget_zemini"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="8dp">
+    android:paddingHorizontal="@dimen/widget_yatay_bosluk"
+    android:paddingVertical="@dimen/widget_dikey_bosluk">
 
     <TextView
         android:id="@+id/widget_baslik"
@@ -19,7 +19,7 @@
         android:maxLines="1"
         android:text="@string/widget_ad"
         android:textColor="@color/pano_soluk"
-        android:textSize="13sp" />
+        android:textSize="@dimen/widget_satir_yazisi" />
 
     <TextView
         android:id="@+id/widget_fiyat"
@@ -27,7 +27,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:autoSizeMaxTextSize="28sp"
-        android:autoSizeMinTextSize="12sp"
+        android:autoSizeMinTextSize="@dimen/widget_fiyat_en_kucuk"
         android:autoSizeTextType="uniform"
         android:gravity="center_vertical"
         android:maxLines="2"
@@ -43,7 +43,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/pano_zam"
-        android:textSize="13sp"
+        android:textSize="@dimen/widget_satir_yazisi"
         android:textStyle="bold"
         android:visibility="gone" />
 
@@ -54,7 +54,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/pano_indirim"
-        android:textSize="13sp"
+        android:textSize="@dimen/widget_satir_yazisi"
         android:textStyle="bold"
         android:visibility="gone" />
 
@@ -65,6 +65,6 @@
         android:ellipsize="end"
         android:maxLines="2"
         android:textColor="@color/pano_soluk"
-        android:textSize="11sp"
+        android:textSize="@dimen/widget_dogrulama_yazisi"
         android:visibility="gone" />
 </LinearLayout>

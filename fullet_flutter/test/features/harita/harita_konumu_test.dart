@@ -132,6 +132,30 @@ void main() {
       expect(await konumIzniEngeli(), KonumDurumu.serviceOff);
     });
 
+    testWidgets('seçim yapılmadan kapatılan ilk pencere kalıcı ret sayılmaz',
+        (tester) async {
+      izinGecmisiniSil();
+      final telefon = SahteKonumServisi.kur()..izin = LocationPermission.denied;
+      Future<KonumDurumu?> sor(Duration pencere) async {
+        final yanit = telefon.bekleyenYanit = Completer();
+        KonumDurumu? engel;
+        unawaited(konumIzniEngeli().then((e) => engel = e));
+        await tester.pump(pencere);
+        yanit.complete(LocationPermission.deniedForever);
+        await tester.pump();
+        return engel;
+      }
+
+      expect(await sor(const Duration(seconds: 3)), KonumDurumu.denied);
+      expect(await sor(const Duration(seconds: 3)), KonumDurumu.kaliciRed,
+          reason: 'ikinci kez hoş görülmez');
+
+      izinGecmisiniSil();
+      expect(
+          await sor(const Duration(milliseconds: 300)), KonumDurumu.kaliciRed,
+          reason: 'pencere hiç görünmedi');
+    });
+
     testWidgets('üst üste iki istek tek pencere açar', (tester) async {
       final telefon = SahteKonumServisi.kur()..izin = LocationPermission.denied;
       expect(await Future.wait([konumIzniEngeli(), konumIzniEngeli()]),

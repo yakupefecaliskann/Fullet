@@ -501,4 +501,16 @@ void main() {
       await denetle();
     });
   }
+
+  testWidgets('birimler görünür ama ekran okuyucuda ayrı durak olmaz',
+      (tester) async {
+    await _formuAc(tester);
+    await _yaz(tester, _litre, '40');
+    await _yaz(tester, _km, '84250');
+    for (final birim in ['L', 'km']) {
+      expect(find.text(birim), findsOneWidget);
+      expect(find.semantics.byLabel(birim), findsNothing);
+    }
+    expect(find.semantics.byLabel(RegExp('Litre, L')), findsOne);
+  });
 }

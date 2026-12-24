@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
 import 'package:fullet_flutter/models/station.dart';
@@ -109,5 +110,19 @@ void main() {
     expect(find.textContaining('fiyatını şu an bilmiyoruz'), findsOneWidget);
     expect(find.text('Fiyat yok'), findsNothing);
     expect(find.text('Yol tarifi'), findsOneWidget);
+  });
+
+  testWidgets('dar ekranda ve ×2 yazıda uzaklık kesilmez', (tester) async {
+    tester.view
+      ..physicalSize = const Size(308, 660)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh'}));
+    final yer = tester
+        .renderObject<RenderParagraph>(find.text('Kadıköy, İstanbul · 1,2 km'));
+    expect(yer.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fullet_flutter/features/harita/harita_durumlari.dart';
 import 'package:fullet_flutter/features/harita/harita_ekrani.dart';
 import 'package:fullet_flutter/features/harita/harita_filtreleri.dart';
 import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
+import 'package:fullet_flutter/features/harita/surus_seridi.dart';
 import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/services/supabase_istemcisi.dart';
@@ -385,5 +387,116 @@ void main() {
         isFalse);
     expect(find.byType(IstasyonPaneli), findsOneWidget);
     await _biraz(tester);
+  });
+
+  /// Telefonun ekran okuyucusunu açar ya da kapatır.
+  Future<void> ekranOkuyucu(WidgetTester tester, bool acik) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(accessibleNavigation: acik);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+  }
+
+  testWidgets('ekran okuyucu açılınca harita kalkar, arama ve panel çalışır',
+      (tester) async {
+    final telefon = SahteKonumServisi.kur()
+      ..izin = LocationPermission.denied
+      ..yanit = LocationPermission.denied;
+    final harita = await hazir(tester, telefon: telefon);
+    expect(find.textContaining('Haritayı kaydırarak'), findsOneWidget);
+
+    await ekranOkuyucu(tester, true);
+    expect(find.byType(GoogleMap), findsNothing);
+    expect(find.byType(HaritaYerineArama), findsOneWidget);
+    expect(find.text('Konum izni yok.'), findsOneWidget,
+        reason: 'kaydırılacak harita yok');
+
+    // Kalkan haritanın kamerasına dokunulmaz.
+    final hareket = harita.hareket;
+    await tester.tap(find.byType(HaritaAramaAlani));
+    await tester.pump();
+    tester
+        .widget<IstasyonAramaSayfasi>(find.byType(IstasyonAramaSayfasi))
+        .onStationSelected(Station.fromJson(_istasyon));
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(IstasyonAramaSayfasi))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(IstasyonPaneli), findsOneWidget);
+    expect(find.byType(HaritaYerineArama), findsNothing,
+        reason: 'panelin arkasında kalmasın');
+    final arama = find.semantics.byLabel('İstasyon, marka ya da yer ara');
+    expect(arama, findsNothing, reason: 'odak panele gitsin');
+    expect(find.semantics.byLabel('Yol tarifi'), findsOne);
+    await tester.tap(find.byTooltip('Kapat'));
+    await tester.pump();
+    expect(arama, findsOne);
+    expect(harita.hareket, hareket);
+
+    await ekranOkuyucu(tester, false);
+    expect(find.byType(GoogleMap), findsOneWidget);
+    expect(find.byType(HaritaYerineArama), findsNothing);
+    await _biraz(tester);
+  });
+
+  testWidgets('harita kaldığı yerden yeniden kurulur', (tester) async {
+    await hazir(tester);
+    _harita(tester)
+        .onCameraMove!(const CameraPosition(target: _izmir, zoom: 15));
+    await ekranOkuyucu(tester, true);
+    await ekranOkuyucu(tester, false);
+    expect(_harita(tester).initialCameraPosition,
+        const CameraPosition(target: _izmir, zoom: 15));
+    await _biraz(tester);
+  });
+
+  for (final yazi in [1.0, 2.0]) {
+    testWidgets('yatayda şeridin düğmeleri örtülmez, yazı ×$yazi',
+        (tester) async {
+      tester.view
+        ..physicalSize = const Size(891, 411)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = yazi;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final telefon = SahteKonumServisi.kur()
+        ..izin = LocationPermission.denied
+        ..yanit = LocationPermission.denied;
+      await hazir(tester, telefon: telefon);
+      final konumum = tester.getRect(find.byTooltip('Konumuma git'));
+      // Kartın kendisi; çevresindeki boşluk değil.
+      double sagi(Type serit) => tester
+          .getRect(find
+              .descendant(
+                  of: find.byType(serit), matching: find.byType(Material))
+              .first)
+          .right;
+      expect(sagi(HaritaDurumSeridi), lessThan(konumum.left));
+
+      telefon.izin = LocationPermission.whileInUse;
+      await tester.tap(find.byTooltip('Sürüş takibini aç'));
+      await _biraz(tester);
+      expect(sagi(SurusSeridi), lessThan(konumum.left));
+      expect(_harita(tester).padding.top, greaterThan(0),
+          reason: 'konum noktası şeridin arkasında kalmasın');
+      await tester.tap(find.descendant(
+          of: find.byType(SurusSeridi),
+          matching: find.byTooltip('Sürüş takibini kapat')));
+      await tester.pump();
+      expect(find.byType(SurusSeridi), findsNothing);
+      expect(_harita(tester).padding.top, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('konum aranırken düğmede bekleme görünür', (tester) async {
+    final son = Completer<Position?>();
+    await _kur(tester, telefon: SahteKonumServisi.kur()..son = son.future);
+    await tester.pump();
+    expect(find.byTooltip('Konumun aranıyor'), findsOneWidget);
+    son.complete(konumu(_ankara));
+    await _isaretcileriBekle(tester);
+    expect(find.byTooltip('Konumun aranıyor'), findsNothing);
+    expect(find.byTooltip('Konumuma git'), findsOneWidget);
   });
 }

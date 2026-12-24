@@ -82,6 +82,40 @@ void main() {
     }
   });
 
+  test('kaydırma önerisi kapatılınca yalnızca neden yazar', () {
+    expect(
+        haritaDurumu(
+          istasyonHatasi: false,
+          surusHatasi: null,
+          konum: KonumDurumu.denied,
+          kaydirOner: false,
+        ),
+        (metin: 'Konum izni yok.', eylem: SeritEylemi.konumIzniIste));
+  });
+
+  testWidgets('büyük yazıda düğme metnin altına geçer', (tester) async {
+    Future<void> kur(double yazi) => tester.pumpWidget(MaterialApp(
+          theme: PanoTema.acik(),
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+              minScaleFactor: yazi, maxScaleFactor: yazi, child: child!),
+          home: Scaffold(
+            body: HaritaDurumSeridi(
+              metin: 'Konum izni kapalı.',
+              eylem: SeritEylemi.uygulamaAyarlari,
+              basildi: () {},
+            ),
+          ),
+        ));
+    Rect yeri(String metin) => tester.getRect(find.text(metin));
+    await kur(1);
+    expect(yeri('Ayarlar').left, greaterThan(yeri('Konum izni kapalı.').right));
+    await kur(2);
+    expect(yeri('Ayarlar').top,
+        greaterThanOrEqualTo(yeri('Konum izni kapalı.').bottom));
+    expect(yeri('Ayarlar').left, yeri('Konum izni kapalı.').left);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  });
+
   testWidgets('şerit duyurulur ve düğmesi çalışır', (tester) async {
     var basildi = 0;
     await tester.pumpWidget(MaterialApp(

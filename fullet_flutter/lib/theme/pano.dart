@@ -240,6 +240,9 @@ String panoHex(Color renk) =>
     '#${(renk.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 extension PanoBaglam on BuildContext {
+  /// Yan yana duran iki öğe artık sığmaz: alt alta dizilir.
+  bool get buyukYazi => MediaQuery.textScalerOf(this).scale(1) > 1.3;
+
   /// Etkin temanın Pano renkleri. İç içe bir `Theme(data: ThemeData(...))`
   /// uzantıyı taşımazsa en azından parlaklığa uygun palet döner.
   PanoRenkleri get pano {

@@ -372,7 +372,7 @@ class _DolumFormuState extends State<DolumFormu> {
             agirlik: oneri == null ? FontWeight.w700 : FontWeight.w500,
             renk: oneri == null ? context.pano.murekkep : context.pano.soluk),
         decoration: InputDecoration(
-          suffixText: birim,
+          suffix: _Birim(birim),
           helperText: oneri != null
               ? _oneriMetni(oneri)
               : onerilemedi
@@ -437,7 +437,7 @@ class _DolumFormuState extends State<DolumFormu> {
       inputFormatters: [_rakamVeAyrac],
       style: PanoYazi.rakam(20, renk: context.pano.murekkep),
       decoration: InputDecoration(
-        suffixText: 'km',
+        suffix: const _Birim('km'),
         helperText: bozuk
             ? 'Komşu dolumların kilometresiyle çelişiyor. Yine de '
                 'kaydedebilirsin; tüketim hesabı bu noktadan yeniden başlar.'
@@ -509,6 +509,17 @@ class _Etiketli extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Alanın sonundaki birim. Alanın adında zaten geçer; ekran okuyucuda ayrı
+/// bir durak olmasın.
+class _Birim extends StatelessWidget {
+  const _Birim(this.metin);
+
+  final String metin;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: Text(metin));
 }
 
 class _TarihDugmesi extends StatelessWidget {

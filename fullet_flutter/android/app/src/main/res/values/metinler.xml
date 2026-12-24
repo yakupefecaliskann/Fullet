@@ -7,5 +7,6 @@
     <string name="widget_fiyat_yok">Bu ilde fiyat bulamadık</string>
     <string name="widget_dogrulandi">%1$s doğrulandı</string>
     <string name="widget_eski">%1$s doğrulandı, değişmiş olabilir</string>
+    <string name="widget_eski_baslik">Eski olabilir · %1$s</string>
     <string name="widget_dogrulama_yok">Ne zaman doğrulandığı bilinmiyor</string>
 </resources>

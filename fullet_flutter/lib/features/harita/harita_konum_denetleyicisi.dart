@@ -14,7 +14,7 @@ typedef _Baslangic = ({int mudahale, int surusKonumu});
 /// konuma. Arama sürerken kullanıcı haritayı kendisi yönetmeye başlarsa kamera
 /// geri çekilmez.
 ///
-/// [yer] ya da [durum] değişince dinleyicilere haber verir.
+/// [yer], [durum] ya da [araniyor] değişince dinleyicilere haber verir.
 class HaritaKonumDenetleyicisi extends ChangeNotifier {
   HaritaKonumDenetleyicisi({
     required this.ilMerkezi,
@@ -55,6 +55,9 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
 
   /// Sürüş takibinden gelen konumların sayısı.
   int _surusKonumu = 0;
+
+  /// Süren konum aramalarının sayısı.
+  int _arama = 0;
   bool _kapandi = false;
 
   /// Kullanıcının konumu; bilinmiyorsa ([KonumDurumu.biliniyor] değilse)
@@ -62,6 +65,9 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   LatLng get yer => _yer;
 
   KonumDurumu get durum => _durum;
+
+  /// Konum henüz bilinmiyor ve aranıyor.
+  bool get araniyor => _arama > 0 && !_durum.biliniyor;
 
   /// Yalnızca yaklaşık konum izni var; [yer] kilometrelerce sapabilir.
   bool get yaklasik => _yaklasik;
@@ -76,6 +82,9 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
       unawaited(harita.moveCamera(CameraUpdate.newCameraPosition(kamera)));
     }
   }
+
+  /// Harita ekrandan kaldırıldı; istenen kamera yenisi kurulunca uygulanır.
+  void haritaKalkti() => _harita = null;
 
   void kameraKaydi(LatLng merkez) => _kameraMerkezi = merkez;
 
@@ -151,10 +160,21 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   /// sürebilir, istasyonlar onu beklemesin.
   Future<void> konumaGit({VoidCallback? bilinenYerde}) async {
     final baslangic = _baslangic;
-    final izinli = await _bilinenYereGit(baslangic);
+    _aramaSayisi(1);
+    try {
+      final izinli = await _bilinenYereGit(baslangic);
+      if (_kapandi) return;
+      bilinenYerde?.call();
+      if (izinli) await _kesinKonumaGit(baslangic);
+    } finally {
+      _aramaSayisi(-1);
+    }
+  }
+
+  void _aramaSayisi(int fark) {
     if (_kapandi) return;
-    bilinenYerde?.call();
-    if (izinli) await _kesinKonumaGit(baslangic);
+    _arama += fark;
+    notifyListeners();
   }
 
   /// "Konumuma git": bilinen konuma hemen gider, sonra tazesini arar; sekme

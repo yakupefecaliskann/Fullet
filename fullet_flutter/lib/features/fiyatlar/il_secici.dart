@@ -33,6 +33,9 @@ class _IlSeciciState extends State<IlSecici> {
     ..sort((a, b) => turkceKarsilastir(a.value, b.value));
   String _aranan = '';
 
+  /// Yatayda klavye açıkken kalan yer bundan azdır.
+  static const _darYukseklik = 240.0;
+
   void _konumdanSec(String il) {
     // Liste o sırada kapanıyorsa altındaki ekran kapanmasın.
     if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -52,53 +55,65 @@ class _IlSeciciState extends State<IlSecici> {
     ].where((il) => normalizeTurkish(il.value).contains(aranan)).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                PanoOlcu.kenar, 0, PanoOlcu.kenar, PanoOlcu.bosluk),
-            child: Semantics(
-              label: 'İl ara',
-              child: TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'İl adı yaz',
+      child: LayoutBuilder(
+          // Alt alta sığmazsa sonuçlar arama alanının yanına geçer. Flex aynı
+          // kaldığı için alan yazılanı ve klavyeyi yitirmez.
+          builder: (context, yer) {
+        final dar = yer.maxHeight < _darYukseklik;
+        return Flex(
+          direction: dar ? Axis.horizontal : Axis.vertical,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              flex: dar ? 1 : 0,
+              fit: FlexFit.tight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    PanoOlcu.kenar, 0, PanoOlcu.kenar, PanoOlcu.bosluk),
+                child: Semantics(
+                  label: 'İl ara',
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'İl adı yaz',
+                    ),
+                    textInputAction: TextInputAction.search,
+                    onChanged: (metin) => setState(() => _aranan = metin),
+                  ),
                 ),
-                textInputAction: TextInputAction.search,
-                onChanged: (metin) => setState(() => _aranan = metin),
               ),
             ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: PanoOlcu.bosluk),
-              child: KonumdanBul(ilBul: widget.ilBul, bulundu: _konumdanSec),
+            if (!dar)
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: PanoOlcu.bosluk),
+                child: KonumdanBul(ilBul: widget.ilBul, bulundu: _konumdanSec),
+              ),
+            Expanded(
+              key: const ValueKey('iller'),
+              child: bulunan.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(PanoOlcu.kenar),
+                      child: Text('Bu adla il yok.',
+                          style: Theme.of(context).textTheme.bodyMedium),
+                    )
+                  : ListView.builder(
+                      itemCount: bulunan.length,
+                      itemBuilder: (context, i) {
+                        final MapEntry(key: il, value: ad) = bulunan[i];
+                        final secili = il == widget.secili;
+                        return ListTile(
+                          title: Text(ad),
+                          selected: secili,
+                          trailing: secili ? const Icon(Icons.check) : null,
+                          onTap: () => Navigator.of(context).pop(il),
+                        );
+                      },
+                    ),
             ),
-          ),
-          Expanded(
-            child: bulunan.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(PanoOlcu.kenar),
-                    child: Text('Bu adla il yok.',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                  )
-                : ListView.builder(
-                    itemCount: bulunan.length,
-                    itemBuilder: (context, i) {
-                      final MapEntry(key: il, value: ad) = bulunan[i];
-                      final secili = il == widget.secili;
-                      return ListTile(
-                        title: Text(ad),
-                        selected: secili,
-                        trailing: secili ? const Icon(Icons.check) : null,
-                        onTap: () => Navigator.of(context).pop(il),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
 }

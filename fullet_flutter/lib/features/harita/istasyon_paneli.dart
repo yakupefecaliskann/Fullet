@@ -71,11 +71,7 @@ class IstasyonPaneli extends StatelessWidget {
                           child:
                               Text(istasyon.brand, style: yazilar.titleLarge),
                         ),
-                        if (yer.isNotEmpty)
-                          Text(yer,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: yazilar.bodySmall),
+                        if (yer.isNotEmpty) Text(yer, style: yazilar.bodySmall),
                         if (istasyon.ownName case final ad?)
                           Text(ad,
                               maxLines: 1,
@@ -132,7 +128,7 @@ class IstasyonPaneli extends StatelessWidget {
         ],
       ),
     );
-    // Ekran okuyucu paneli açılınca duyurur ve odağı ona taşır.
+    // Ekran okuyucu paneli açılınca adıyla duyurur.
     return Semantics(
       key: ValueKey(istasyon.id),
       scopesRoute: true,

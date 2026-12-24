@@ -275,4 +275,15 @@ void main() {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     });
   }
+
+  for (final yazi in [1.0, 2.0]) {
+    testWidgets('ekran okuyucu fiyatı markadan hemen sonra okur, yazı ×$yazi',
+        (tester) async {
+      await _kur(tester, yazi: yazi);
+      final satir = tester.getSemantics(find.text('2 sa önce doğrulandı'));
+      expect(satir.label, matches(RegExp(r'^[^,\n]+, 61,\d\d TL\n')));
+      expect(RegExp(r'\d TL\n').allMatches(satir.label), hasLength(2),
+          reason: 'fiyat bir kez, ardından il aralığı');
+    });
+  }
 }

@@ -63,11 +63,39 @@ Future<void> kesinKonumIste() => _izinIste();
 
 Future<LocationPermission>? _surenIstek;
 
+/// İzin penceresi bu süreden uzun açık kaldıysa kullanıcı onu görmüştür;
+/// kalıcı rette Android pencereyi hiç göstermeden hemen yanıt verir.
+const _gorunmeSuresi = Duration(seconds: 1);
+
+/// Uygulama açıldığından beri bir ret geldi.
+bool _reddedildi = false;
+
+@visibleForTesting
+void izinGecmisiniSil() => _reddedildi = false;
+
 /// Pencere yanıtsız kapanırsa (ör. o sırada widget'a dokunulursa) eklenti hiç
 /// yanıt vermez, üst üste iki istekte de ilkini yanıtsız bırakır. Bu yüzden
 /// aynı anda tek istek sürer ve uygulama öne dönünce izin yeniden okunur.
 Future<LocationPermission> _izinIste() =>
-    _surenIstek ??= _pencereyiAc().whenComplete(() => _surenIstek = null);
+    _surenIstek ??= _sonucuOku().whenComplete(() => _surenIstek = null);
+
+/// İlk pencere seçim yapılmadan (Geri tuşuyla) kapanınca eklenti "kalıcı ret"
+/// der, oysa izin yeniden sorulabilir. Bir kez ret sayılır: gerçekten
+/// kalıcıysa sonraki istek yine kalıcı ret döner.
+Future<LocationPermission> _sonucuOku() async {
+  var gorundu = false;
+  final sayac = Timer(_gorunmeSuresi, () => gorundu = true);
+  try {
+    final izin = await _pencereyiAc();
+    final red = izin == LocationPermission.denied ||
+        izin == LocationPermission.deniedForever;
+    final ilkRed = red && !_reddedildi;
+    _reddedildi = _reddedildi || red;
+    return ilkRed && gorundu ? LocationPermission.denied : izin;
+  } finally {
+    sayac.cancel();
+  }
+}
 
 Future<LocationPermission> _pencereyiAc() async {
   final kapandi = Completer<void>();

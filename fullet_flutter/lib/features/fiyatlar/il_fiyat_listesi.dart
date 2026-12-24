@@ -72,12 +72,18 @@ class _MarkaSatiri extends StatelessWidget {
     final dogrulama = fiyat.sonDogrulama;
     final degisim = fiyat.sonDegisim;
     final (enDusuk, enYuksek) = (fiyat.enDusuk, fiyat.enYuksek);
-    final ad = Text(fiyat.marka, style: yazilar.titleMedium);
-    final tutar = Text.rich(
-      TextSpan(
-        text: tlMetni(fiyat.fiyat),
-        style: PanoYazi.rakam(24, renk: context.pano.murekkep),
-        children: [TextSpan(text: ' TL', style: yazilar.labelSmall)],
+    // Fiyat satırın sonunda durur ama ekran okuyucu onu markanın hemen
+    // ardından söyler.
+    final ad = Text(fiyat.marka,
+        semanticsLabel: '${fiyat.marka}, ${tlMetni(fiyat.fiyat)} TL',
+        style: yazilar.titleMedium);
+    final tutar = ExcludeSemantics(
+      child: Text.rich(
+        TextSpan(
+          text: tlMetni(fiyat.fiyat),
+          style: PanoYazi.rakam(24, renk: context.pano.murekkep),
+          children: [TextSpan(text: ' TL', style: yazilar.labelSmall)],
+        ),
       ),
     );
     final ayrintilar = [
@@ -100,7 +106,7 @@ class _MarkaSatiri extends StatelessWidget {
           children: ogeler,
         );
     // Büyük yazıda fiyat, adın yanına sığmaz: altına iner.
-    final altAlta = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final altAlta = context.buyukYazi;
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(

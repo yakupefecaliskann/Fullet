@@ -35,4 +35,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('alttaki ekran'), findsOneWidget);
   });
+
+  testWidgets('yatayda klavye açılınca sonuç görünür, yazılan yitmez',
+      (tester) async {
+    tester.view
+      ..physicalSize = const Size(914, 411)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? secilen;
+    await tester.pumpWidget(MaterialApp(
+      theme: PanoTema.acik(),
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => secilen = await ilSeciciyiAc(context),
+          child: const Text('aç'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('aç'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'izm');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 262);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(tester.testTextInput.isVisible, isTrue, reason: 'klavye kapanmadı');
+    expect(find.text('izm'), findsOneWidget);
+    expect(tester.getRect(find.text('İzmir')).bottom, lessThan(411 - 262));
+    await tester.tap(find.text('İzmir'));
+    await tester.pumpAndSettle();
+    expect(secilen, 'IZMIR');
+  });
 }
