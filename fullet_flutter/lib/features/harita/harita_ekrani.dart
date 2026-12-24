@@ -83,9 +83,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   _Bolge? _bolge;
   bool _gorunur = false;
 
-  /// Ekran okuyucuyla dokunarak geziliyor. Android'in harita görünümü, gizli sekmede dursa bile
-  /// bütün ekranlarda dokunarak gezinmeyi yutar; harita hiç kurulmaz, yerine
-  /// arama önerilir.
+  /// Ekran okuyucuyla dokunarak geziliyor. Android'in harita görünümü, gizli
+  /// sekmede dursa bile bütün ekranlarda dokunarak gezinmeyi yutar; harita
+  /// hiç kurulmaz, yerine arama önerilir.
   bool _haritasiz = false;
   late final StreamSubscription<bool> _dokunarakGezinme;
   late final AppLifecycleListener _yasam;
@@ -134,9 +134,13 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   void _dokunarakGezinmeDegisti(bool acik) {
     setState(() => _haritasiz = acik);
-    if (!acik) return;
-    _mapController = null;
-    _konum.haritaKalkti();
+    // Harita ancak sonraki karede sökülür. Uygulama arka plandaysa kare
+    // çizilmez, ekran okuyucu o arada kapanırsa harita da yerinde kalır.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_haritasiz) return;
+      _mapController = null;
+      _konum.haritaKalkti();
+    });
   }
 
   /// Konum ve sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.

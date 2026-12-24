@@ -458,6 +458,22 @@ void main() {
     await _biraz(tester);
   });
 
+  testWidgets('ekran okuyucu arka planda açılıp kapanınca harita bağlı kalır',
+      (tester) async {
+    final harita = await hazir(tester);
+    // Arka planda kare çizilmez, harita da sökülmez.
+    okuyucu
+      ..bildir(true)
+      ..bildir(false);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(GoogleMap), findsOneWidget);
+    final hareket = harita.hareket;
+    await tester.tap(find.byTooltip('Konumuma git'));
+    await _biraz(tester);
+    expect(harita.hareket, greaterThan(hareket));
+  });
+
   testWidgets('harita kaldığı yerden yeniden kurulur', (tester) async {
     await hazir(tester);
     _harita(tester)
