@@ -67,7 +67,7 @@ class HaritaKonumDenetleyicisi extends ChangeNotifier {
   KonumDurumu get durum => _durum;
 
   /// Konum henüz bilinmiyor ve aranıyor.
-  bool get araniyor => _arama > 0 && !_durum.biliniyor;
+  bool get araniyor => _arama > 0 && _durum == KonumDurumu.checking;
 
   /// Yalnızca yaklaşık konum izni var; [yer] kilometrelerce sapabilir.
   bool get yaklasik => _yaklasik;

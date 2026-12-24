@@ -24,6 +24,7 @@ import 'package:supabase/supabase.dart';
 
 import '../../data/yayin/sahte_sunucu.dart';
 import '../../destek/saglayicilar.dart';
+import '../../destek/sahte_dokunarak_gezinme.dart';
 import '../../destek/sahte_konum_servisi.dart';
 
 const _ankara = LatLng(39.93, 32.85);
@@ -96,7 +97,7 @@ Future<http.Response> _sunucu(http.Request istek) async {
 }
 
 /// Haritayı kurar. [gorunur] kapanınca başka sekme açılmış gibi gizlenir.
-Future<void> _kur(
+Future<SahteDokunarakGezinme> _kur(
   WidgetTester tester, {
   SahteKonumServisi? telefon,
   GeriTusu? geri,
@@ -107,6 +108,7 @@ Future<void> _kur(
   _yaricaplar.clear();
   _istasyonlar = [_istasyon];
   if (telefon == null) SahteKonumServisi.kur();
+  final okuyucu = SahteDokunarakGezinme.kur(tester);
   final kanallar = tester.binding.defaultBinaryMessenger;
   // Haritanın yerel görünümü testte yok: kuruluşu sürüyor görünür.
   kanallar.setMockMethodCallHandler(
@@ -131,6 +133,7 @@ Future<void> _kur(
     ),
     istemci: SahteSunucu({}).istemci,
   ));
+  return okuyucu;
 }
 
 /// Ağ yanıtı ve işaretçi resimleri gerçek zamanda gelir: [oldu] doğru olana
@@ -224,12 +227,15 @@ void main() {
     expect(harita.hareket, 1);
   });
 
+  late SahteDokunarakGezinme okuyucu;
+
   /// Haritayı kurar, Ankara'daki istasyon çizilene kadar bekler.
   Future<_SahteHarita> hazir(WidgetTester tester,
       {SahteKonumServisi? telefon,
       ValueNotifier<bool>? gorunur,
       DateTime Function() saat = DateTime.now}) async {
-    await _kur(tester, telefon: telefon, gorunur: gorunur, saat: saat);
+    okuyucu =
+        await _kur(tester, telefon: telefon, gorunur: gorunur, saat: saat);
     await _isaretcileriBekle(tester);
     final harita = _SahteHarita();
     _harita(tester).onMapCreated!(harita);
@@ -391,11 +397,24 @@ void main() {
 
   /// Telefonun ekran okuyucusunu açar ya da kapatır.
   Future<void> ekranOkuyucu(WidgetTester tester, bool acik) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        FakeAccessibilityFeatures(accessibleNavigation: acik);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    okuyucu.bildir(acik);
+    await tester.pump();
     await tester.pump();
   }
+
+  testWidgets('başka bir erişilebilirlik hizmeti haritayı kaldırmaz',
+      (tester) async {
+    await hazir(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    expect(find.byType(GoogleMap), findsOneWidget);
+    expect(okuyucu.dinleniyor, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(okuyucu.dinleniyor, isFalse, reason: 'ekran kapandı');
+  });
 
   testWidgets('ekran okuyucu açılınca harita kalkar, arama ve panel çalışır',
       (tester) async {
@@ -477,8 +496,13 @@ void main() {
       await tester.tap(find.byTooltip('Sürüş takibini aç'));
       await _biraz(tester);
       expect(sagi(SurusSeridi), lessThan(konumum.left));
-      expect(_harita(tester).padding.top, greaterThan(0),
-          reason: 'konum noktası şeridin arkasında kalmasın');
+      // Kullanıcının yeri, dolgunun altında kalan alanın ortasındadır.
+      final dolgu = _harita(tester).padding.top;
+      if (yazi == 1) {
+        expect((dolgu + tester.getSize(find.byType(GoogleMap)).height) / 2,
+            greaterThan(tester.getRect(find.byType(SurusSeridi)).bottom + 24),
+            reason: 'konum noktası şeridin arkasında kalmasın');
+      }
       await tester.tap(find.descendant(
           of: find.byType(SurusSeridi),
           matching: find.byTooltip('Sürüş takibini kapat')));

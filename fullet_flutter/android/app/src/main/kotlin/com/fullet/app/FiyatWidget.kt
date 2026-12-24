@@ -34,7 +34,11 @@ class FiyatWidget : AppWidgetProvider() {
     }
 
     companion object {
-        /** Bütün widget'ları cihazdaki en yeni kopyadan çizer; ağa gitmez. */
+        /**
+         * Bütün widget'ları cihazdaki en yeni kopyadan çizer; ağa gitmez.
+         * Sığan satırlar o anki yazı boyuna göredir: başlatıcı yazı boyu
+         * değişince haber vermezse seçim sonraki çizime kadar eski kalır.
+         */
         fun ciz(context: Context) {
             val yonetici = AppWidgetManager.getInstance(context) ?: return
             val kimlikler = yonetici.getAppWidgetIds(ComponentName(context, FiyatWidget::class.java))
@@ -87,8 +91,6 @@ class FiyatWidget : AppWidgetProvider() {
             val siganlar = yer.siganlar(icerik.fiyat, icerik.altSatirlar)
             val degisim = icerik.degisimMetni.takeIf { AltSatir.DEGISIM in siganlar }
             val zam = (icerik.degisim?.fark ?: 0.0) > 0
-            // Eski fiyat hiçbir boyda uyarısız durmaz.
-            val uyarisiz = !icerik.taze && AltSatir.DOGRULAMA !in siganlar
             return RemoteViews(context.packageName, R.layout.fiyat_widget).apply {
                 setOnClickPendingIntent(R.id.widget_kok, uygulamayiAc(context))
                 fun yaz(id: Int, metin: String?) {
@@ -97,7 +99,11 @@ class FiyatWidget : AppWidgetProvider() {
                 }
                 yaz(
                     R.id.widget_baslik,
-                    if (uyarisiz) context.getString(R.string.widget_eski_baslik, icerik.baslik) else icerik.baslik,
+                    if (uyariBaslikta(icerik.taze, siganlar)) {
+                        context.getString(R.string.widget_eski_baslik, icerik.baslik)
+                    } else {
+                        icerik.baslik
+                    },
                 )
                 yaz(R.id.widget_fiyat, icerik.fiyat)
                 yaz(R.id.widget_zam, degisim.takeIf { zam })

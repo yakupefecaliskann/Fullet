@@ -95,6 +95,17 @@ void main() {
     expect(d.harita.hareketler, [_kay(_izmir, 11)]);
   });
 
+  test('ret geldikten sonra il beklenirken "aranıyor" denmez', () async {
+    final il = Completer<LatLng?>();
+    final d = _Duzenek(engel: KonumDurumu.denied, il: () => il.future);
+    final arama = d.konum.konumaGit();
+    expect(d.konum.araniyor, isTrue);
+    await pumpEventQueue();
+    expect((d.konum.durum, d.konum.araniyor), (KonumDurumu.denied, false));
+    il.complete(_izmir);
+    await arama;
+  });
+
   test('ne konum ne il varsa İstanbul\'da kalır ve konumun olmadığı söylenir',
       () async {
     final d = _Duzenek(ara: () async => null);

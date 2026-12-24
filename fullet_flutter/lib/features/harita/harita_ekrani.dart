@@ -16,6 +16,7 @@ import '../../utils/distance_calculator.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import '../fiyatlar/yakit_secici.dart';
 import '../kabuk/geri_tusu.dart';
+import 'dokunarak_gezinme.dart';
 import 'harita_dugmeleri.dart';
 import 'harita_durumlari.dart';
 import 'harita_filtreleri.dart';
@@ -53,7 +54,8 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   bool _istasyonHatasi = false;
 
   /// Yatayda arama, süzgeç ve sürüş şeridinin durum çubuğunun altında
-  /// kapladığı yükseklik.
+  /// kapladığı yükseklik, olağan yazıda. En büyük yazıda paneller ekranın
+  /// neredeyse tamamını kaplar, noktaya ayrılacak yer kalmaz.
   static const _yatayUstPanel = 188.0;
 
   /// Bundan eski fiyatlar, ekran yeniden görününce tazelenir.
@@ -81,10 +83,11 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   _Bolge? _bolge;
   bool _gorunur = false;
 
-  /// Ekran okuyucu açık. Android'in harita görünümü, gizli sekmede dursa bile
+  /// Ekran okuyucuyla dokunarak geziliyor. Android'in harita görünümü, gizli sekmede dursa bile
   /// bütün ekranlarda dokunarak gezinmeyi yutar; harita hiç kurulmaz, yerine
   /// arama önerilir.
   bool _haritasiz = false;
+  late final StreamSubscription<bool> _dokunarakGezinme;
   late final AppLifecycleListener _yasam;
   late final HaritaKonumDenetleyicisi _konum;
   late final SurusModuDenetleyicisi _surusModu;
@@ -121,11 +124,19 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       },
       onShow: _eskidiyseTazele,
     );
+    _dokunarakGezinme = dokunarakGezinme().listen(_dokunarakGezinmeDegisti);
     context.read<GeriTusu>().once = _geriTusu;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadBrandAvailability());
       unawaited(_konum.konumaGit(bilinenYerde: _ilkIstasyonlariGetir));
     });
+  }
+
+  void _dokunarakGezinmeDegisti(bool acik) {
+    setState(() => _haritasiz = acik);
+    if (!acik) return;
+    _mapController = null;
+    _konum.haritaKalkti();
   }
 
   /// Konum ve sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.
@@ -324,6 +335,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
 
   @override
   void dispose() {
+    unawaited(_dokunarakGezinme.cancel());
     _yasam.dispose();
     _fetchDebouncer?.cancel();
     _markerDebouncer?.cancel();
@@ -344,11 +356,6 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     if (dondu) {
       _eskidiyseTazele();
       unawaited(_konum.engeliYenidenOku());
-    }
-    _haritasiz = MediaQuery.accessibleNavigationOf(context);
-    if (_haritasiz) {
-      _mapController = null;
-      _konum.haritaKalkti();
     }
     if (_isLoading) return;
     if (_imza(context.read<UserPreferencesProvider>()) != _cizilenImza) {

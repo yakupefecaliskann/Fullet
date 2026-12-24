@@ -9,9 +9,12 @@ import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val dokunarakGezinme by lazy { DokunarakGezinme(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Son okunan fiyatlar ilk karede hazır; açılış ekranının solma animasyonu
@@ -39,6 +42,13 @@ class MainActivity : FlutterActivity() {
             bildirimAyarlari()
             sonuc.success(null)
         }
+        // lib/features/harita/dokunarak_gezinme.dart
+        EventChannel(iletisim, "fullet/dokunarak_gezinme").setStreamHandler(dokunarakGezinme)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        dokunarakGezinme.birak()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /** Android 8 öncesinde bildirimin ayrı sayfası yok, uygulamanınki açılır. */

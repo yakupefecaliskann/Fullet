@@ -20,4 +20,12 @@ class WidgetYeriTest {
         // Uzun uyarı sığmazsa kısa satır yine yazılır; uyarı başlığa geçer.
         assertEquals(setOf(AltSatir.DEGISIM), sigdir(20f, taze.reversed()))
     }
+
+    @Test
+    fun `eski fiyatın uyarısı satırda ya da başlıkta hep vardır`() {
+        assertEquals(false, uyariBaslikta(taze = false, setOf(AltSatir.DOGRULAMA)))
+        assertEquals(true, uyariBaslikta(taze = false, setOf(AltSatir.DEGISIM)))
+        assertEquals(true, uyariBaslikta(taze = false, emptySet()))
+        assertEquals("taze fiyatta uyarı olmaz", false, uyariBaslikta(taze = true, emptySet()))
+    }
 }

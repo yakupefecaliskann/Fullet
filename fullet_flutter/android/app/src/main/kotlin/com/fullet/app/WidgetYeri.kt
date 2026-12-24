@@ -49,6 +49,9 @@ internal class WidgetYeri(context: Context, private val genislik: Int, private v
     private fun Paint.satirBoyu() = fontMetrics.run { bottom - top }
 }
 
+/** Eski fiyat hiçbir boyda uyarısız durmaz: doğrulama satırı sığmadıysa uyarı başlığa geçer. */
+internal fun uyariBaslikta(taze: Boolean, siganlar: Set<AltSatir>) = !taze && AltSatir.DOGRULAMA !in siganlar
+
 /** [bos] yüksekliğe sığan satırlar; sığmayan atlanır, sonrakine bakılır. */
 internal fun <T> sigdir(bos: Float, satirlar: List<Pair<T, Float>>): Set<T> {
     var kalan = bos
