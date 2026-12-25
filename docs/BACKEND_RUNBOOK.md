@@ -591,8 +591,10 @@ Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya d
   kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
   istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.
 - Silinen botun açık alarmlarını kendi başarılı koşusu kapatırdı; artık kapatacak
-  koşu yok. Birleştirmeden sonra bir kez elle kapatılır:
-  `resolve_system_alerts(source="bot:opet_bot.py")`.
+  koşu yok. Birleştirmeden sonra bir kez elle kapatılır (`FULLET_DRY_RUN=0` ile;
+  kuru modda işlev sessizce döner): `resolve_system_alerts(source="bot:opet_bot.py")`.
+- İlk koşuda beklenen: 164/164 hedef, ~440–525 sn; Opet'in iki yakıtında 1.286'şar
+  `fresh`; ~2.160 yeni kuruşluk `fiyat_gecmisi` satırı; yeni zam olayı yok.
 - Geri alma: `git revert`. Opet API'si yine 403 veriyorsa fiyatlar 48 saatte
   gizlenir.
 
