@@ -65,7 +65,14 @@ try {
         Push-Location $ScraperDir
         # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
         # CI ile ayni sekilde butun test modulleri kosulur.
-        try { & $Python -m unittest discover -p "test_*.py" } finally { Pop-Location }
+        # Yerel .env'deki FULLET_DRY_RUN=1 yazma yolunu sinayan testleri dusururdu;
+        # testler sahte istemciyle calisir, canliya baglanmaz.
+        $env:FULLET_DRY_RUN = "0"
+        $env:FULLET_ALLOW_DB_WRITE = "0"
+        try { & $Python -m unittest discover -p "test_*.py" } finally {
+            Remove-Item Env:\FULLET_ALLOW_DB_WRITE -ErrorAction SilentlyContinue
+            Pop-Location
+        }
     }
 
     if ($RunBotsDryRun) {
