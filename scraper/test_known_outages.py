@@ -251,9 +251,19 @@ class HealthCheckSilenceTest(unittest.TestCase):
         self.assertIn("GEÇTİ", rows[0][2])
 
     def test_recovered_bot_with_lingering_record_demands_cleanup(self):
-        levels, rows = self._levels(yas=1.0, outage=_outage())
+        levels, rows = self._levels(
+            yas=1.0, son_kosu=datetime(2026, 9, 10, tzinfo=timezone.utc), outage=_outage(since=date(2026, 9, 9))
+        )
         self.assertIn("fail", levels)
         self.assertIn("kaydı SİL", rows[0][2])
+
+    def test_success_before_the_outage_is_not_recovery(self):
+        """Haftalık botun son başarısı arızadan önce ama hâlâ eşik içinde: kayıt bayat değil."""
+        levels, _ = self._levels(
+            yas=100.0, warn_hours=192, fail_hours=216,
+            son_kosu=datetime(2026, 12, 20, 7, tzinfo=timezone.utc), outage=_outage(since=date(2026, 12, 24)),
+        )
+        self.assertEqual(levels, ["ok"])
 
     def test_healthy_bot_without_record_is_ok(self):
         levels, _ = self._levels(yas=1.0)

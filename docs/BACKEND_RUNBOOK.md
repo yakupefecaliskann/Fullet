@@ -536,8 +536,8 @@ uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazi
    "Yükseliyor" görünür. `arsiv` şeması Data API'de açık değil, anon ve
    authenticated'ın erişimi kaldırıldı.
 
-Bot, güncel fiyatı çıkmayan bölgeleri `[WARN] EPDK: güncel fiyatı olmayan ...`
-satırında listeler; tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
+Bot, güncel fiyatı çıkmayan bölgeleri marka marka listeler (`[WARN] EPDK Shell:
+güncel fiyatı olmayan ...`, `[WARN] EPDK Opet: ...`); tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
 uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
 iller medyanından %10'dan fazla saparsa (`AYKIRI_ORAN`) ya da bir yakıtın son
 bildirimi 21 günden eskiyse (`MAX_BILDIRIM_YASI`) o il bu koşuda hiç yazılmaz
@@ -590,6 +590,9 @@ Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya d
 - `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
   kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
   istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.
+- Silinen botun açık alarmlarını kendi başarılı koşusu kapatırdı; artık kapatacak
+  koşu yok. Birleştirmeden sonra bir kez elle kapatılır:
+  `resolve_system_alerts(source="bot:opet_bot.py")`.
 - Geri alma: `git revert`. Opet API'si yine 403 veriyorsa fiyatlar 48 saatte
   gizlenir.
 

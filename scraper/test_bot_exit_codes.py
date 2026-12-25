@@ -318,7 +318,7 @@ class KapsamAlarmiTest(unittest.TestCase):
         import run_all_bots
 
         alarmlar, kapatilan = [], []
-        stdout = f"[RECORDS] scraped=81 stations=1 prices=2 targets_ok={targets_ok} targets_total=82\n"
+        stdout = f"[RECORDS] scraped=81 stations=1 prices=2 targets_ok={targets_ok} targets_total=164\n"
         sonuc = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
         patch = unittest.mock.patch.object
         with patch(run_all_bots.subprocess, "run", return_value=sonuc), \
@@ -331,10 +331,10 @@ class KapsamAlarmiTest(unittest.TestCase):
         return alarmlar, kapatilan
 
     def test_epdk_tek_eksik_bolgede_uyari_alarmi_acar(self):
-        self.assertEqual(self._kos(81), (["epdk_bot.py hedeflerin bir kısmını okuyamadı"], []))
+        self.assertEqual(self._kos(163), (["epdk_bot.py hedeflerin bir kısmını okuyamadı"], []))
 
     def test_tam_kapsamda_alarm_kapanir(self):
-        self.assertEqual(self._kos(82), ([], ["epdk_bot.py hedeflerin bir kısmını okuyamadı"]))
+        self.assertEqual(self._kos(164), ([], ["epdk_bot.py hedeflerin bir kısmını okuyamadı"]))
 
 
 if __name__ == "__main__":

@@ -137,7 +137,7 @@ def finish_bot_run(
         # bilgisi kaynağın ölü olmasından bağımsız olarak doğrudur ve
         # telemetride görünmeye devam etmeli.
         print(
-            f"[KAYNAK-YOK] {bot_name}: kaynağın ayakta olmadığı DOĞRULANDI — "
+            f"[KAYNAK-YOK] {bot_name}: kaynağa erişilemediği DOĞRULANDI — "
             "hedefler denenmedi. Bu bir parser hatası değil."
         )
         return EXIT_SOURCE_GONE

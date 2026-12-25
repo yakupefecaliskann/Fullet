@@ -2,22 +2,25 @@
 
 Shell'in kendi fiyat sayfası (turkiyeshell.com/pompatest) 9 Eylül 2026'da
 kapandı. Opet'in fiyat API'si 24 Aralık 2026'da GitHub sunucularını reddetmeye
-başladı (403). Red dolanılmaz; iki markanın fiyatı da resmî beyandan alınır. EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka
-marka, makinece okunur bir SOAP servisiyle yayımlıyor ("İllere Göre Akaryakıt
-Bayi Fiyatlarına İlişkin XML Web Servisi", sorgu 72). Bir il sorulunca o ildeki
-her markanın her yakıt için son bildirimi döner.
+başladı (403). Red dolanılmaz; iki markanın fiyatı da resmî beyandan alınır.
 
-Neden güvenilir (20 Aralık 2026 ölçümü): aynı servisin PO, TotalEnergies,
-Opet ve Aytemiz değerleri, bu markaların kendi sitelerinden çektiğimiz canlı
-fiyatlarla 8 ilde ve iki yakıtta 0–4 kuruş içinde aynı. Servis, markanın
-kendi beyanıdır.
+EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka marka,
+makinece okunur bir SOAP servisiyle yayımlıyor ("İllere Göre Akaryakıt Bayi
+Fiyatlarına İlişkin XML Web Servisi", sorgu 72). Bir il sorulunca o ildeki her
+markanın her yakıt için son bildirimi döner.
+
+Neden güvenilir: servis, markanın kendi beyanıdır. 20 Aralık 2026'da PO,
+TotalEnergies ve Aytemiz değerleri markaların kendi sitelerindeki fiyatlarla 8
+ilde 0–4 kuruş içinde aynıydı. 25 Aralık'ta Opet 82 bölgenin tamamında ölçüldü:
+164 değerin 158'i 0–5 kuruş içinde, en büyük fark 26 kuruş (Muğla benzin;
+döküm BACKEND_RUNBOOK §10.3).
 
 Sınırlar:
 - Fiyat il düzeyindedir; İstanbul iki yakadır (341 Anadolu, 342 Avrupa).
 - Artık fiyat bildirmeyen markaların eski satırları da döner (BP'nin son
   bildirimi 26 Şubat 2025). Bu yüzden MAX_BILDIRIM_YASI'ndan eski satır alınmaz.
-- LPG bu serviste yok (ayrı servis: sorgu 54, dağıtıcı unvanıyla). Hangi Shell
-  istasyonunun LPG sattığı envanterde bilinmediği için LPG henüz yazılmaz; il
+- LPG bu serviste yok (ayrı servis: sorgu 54, dağıtıcı unvanıyla). Hangi Shell ya
+  da Opet istasyonunun LPG sattığı envanterde bilinmediği için LPG henüz yazılmaz; il
   fiyatı bütün istasyonlara yayılırsa LPG satmayan istasyon LPG'li görünür.
 """
 from __future__ import annotations
@@ -95,7 +98,7 @@ AYKIRI_ORAN = 0.10
 # Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
 # sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
 # oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 900 sn'lik
-# zaman aşımına kadar bekler, ikinci denemeyle koşuya ~20 dk eklerdi ve hiçbir şey
+# zaman aşımına kadar bekler, ikinci denemeyle koşuya ~25 dk eklerdi ve hiçbir şey
 # yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
 ARDISIK_HATA_SINIRI = 5
 
@@ -104,7 +107,8 @@ ARDISIK_HATA_SINIRI = 5
 # öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
 # bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
 # okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma marka başına ~110 sn (PO ve
-# Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn. 82 bölge yerelde 273 sn
+# Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn: pay dar,
+# ama üç en kötü durumun aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
 # olağan sürenin ~1,8 katı.
 SURE_BUTCESI_SN = 540

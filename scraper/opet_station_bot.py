@@ -70,6 +70,7 @@ HEADERS = {
     "Referer": "https://www.opet.com.tr/benzin-istasyonu-arama",
 }
 
+
 class ErisimReddedildi(Exception):
     """API istegi 403 ile reddetti: kaynak ayakta ama bu sunucuya kapali."""
 
