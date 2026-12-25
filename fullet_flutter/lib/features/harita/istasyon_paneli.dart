@@ -158,6 +158,9 @@ class IstasyonPaneli extends StatelessWidget {
     };
     return [
       '$dogrulama${fiyat.isStale ? ', değişmiş olabilir' : ''}.',
+      // İl fiyatı markanın bütün istasyonlarına yazılır; LPG'yi her istasyon satmaz.
+      if (fiyat.isRegionalScope && secilenYakit == 'LPG')
+        'Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.',
       fiyat.isRegionalScope
           ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
               'olabilir.'

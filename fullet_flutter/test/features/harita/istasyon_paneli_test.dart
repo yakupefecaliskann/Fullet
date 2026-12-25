@@ -32,14 +32,16 @@ Station _istasyon(Map<String, String> durumlar,
     });
 
 Future<List<String>> _kur(WidgetTester tester, Station istasyon,
-    {bool favori = false, double? km = 1.24}) async {
+    {bool favori = false,
+    double? km = 1.24,
+    String yakit = 'Kursunsuz 95'}) async {
   final olaylar = <String>[];
   await tester.pumpWidget(MaterialApp(
     theme: PanoTema.koyu(),
     home: Scaffold(
       body: IstasyonPaneli(
         istasyon: istasyon,
-        secilenYakit: 'Kursunsuz 95',
+        secilenYakit: yakit,
         uzaklikKm: km,
         favori: favori,
         favoriDegisti: () => olaylar.add('favori'),
@@ -97,6 +99,20 @@ void main() {
       (tester) async {
     await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh'}, kapsam: 'station'));
     expect(find.textContaining('Bu istasyonun kendi fiyatı'), findsOneWidget);
+  });
+
+  testWidgets('il geneli LPG fiyatı istasyonda LPG var demek değildir',
+      (tester) async {
+    final bilinmiyor =
+        find.text('Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.');
+    final istasyon = _istasyon({'Kursunsuz 95': 'fresh', 'LPG': 'fresh'});
+    await _kur(tester, istasyon, yakit: 'LPG');
+    expect(bilinmiyor, findsOneWidget);
+    await _kur(tester, istasyon);
+    expect(bilinmiyor, findsNothing);
+    await _kur(tester, _istasyon({'LPG': 'fresh'}, kapsam: 'station'),
+        yakit: 'LPG');
+    expect(bilinmiyor, findsNothing);
   });
 
   testWidgets('seçili yakıtı olmayan istasyon', (tester) async {
