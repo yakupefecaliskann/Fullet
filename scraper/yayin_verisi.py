@@ -2,7 +2,8 @@
 
 zam_tespiti'nin özetini (gerçekleşen zam/indirim akışı, haberden beklenen
 değişimler, il × marka × yakıt fiyatı) GitHub Pages'te durağan dosyalara böler.
-Uygulama ve web sayfaları veritabanına gitmeden okur; veritabanına hiçbir şey
+Shell ve Aytemiz'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg). Uygulama ve web
+sayfaları veritabanına gitmeden okur; veritabanına alarm dışında bir şey
 yazılmaz. Otopilot her fiyat ve haber koşusundan sonra üretir, Pages iş akışı
 yayınlar.
 
@@ -34,8 +35,10 @@ import re
 import shutil
 import sys
 import tempfile
+from functools import partial
 from typing import Any, Mapping
 
+import epdk_lpg
 import zam_tespiti
 from il_adlari import il_adi
 
@@ -98,13 +101,24 @@ def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> int:
     return toplam
 
 
-def main(argv: list[str] | None = None, istemci=None) -> int:
+def _lpg_satirlari(lpg_oku, istasyonlar, simdi):
+    """İl özetine eklenecek LPG satırları; alarm yalnızca yazma izni varken güncellenir."""
+    from config import is_write_allowed
+    from telemetry import create_system_alert, resolve_system_alerts
+
+    tarife, sorunlu = lpg_oku()
+    if is_write_allowed():
+        epdk_lpg.alarmlari_guncelle(sorunlu, create_system_alert, resolve_system_alerts)
+    return epdk_lpg.il_satirlari(tarife, istasyonlar, simdi)
+
+
+def main(argv: list[str] | None = None, istemci=None, lpg_oku=epdk_lpg.tarifeyi_oku) -> int:
     parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti yayın dosyaları (salt okuma).")
     zam_tespiti.gun_argumani(parser)
     parser.add_argument("--klasor", required=True, help="yayın dosyalarının yazılacağı klasör (ör. yayin/v1)")
     args = parser.parse_args(argv)
 
-    ozet = zam_tespiti.ozet_oku(istemci, args.gun)
+    ozet = zam_tespiti.ozet_oku(istemci, args.gun, partial(_lpg_satirlari, lpg_oku))
     if ozet is None:
         return 1
     try:

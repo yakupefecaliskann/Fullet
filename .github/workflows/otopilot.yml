@@ -307,7 +307,7 @@ jobs:
             --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
-      # (scraper/yayin_verisi.py, yalnızca okur). Haber koşusu da üretir:
+      # (scraper/yayin_verisi.py; alarm dışında yalnızca okur). Haber koşusu da üretir:
       # beklentiler haberden gelir. Yayın aşağıdaki `pages` işinde; service
       # anahtarı yalnızca bu adıma girer, npm'in koştuğu işe girmez. Anon anahtar
       # yetmiyor: fiyat_gecmisi taraması anon'un sorgu süre sınırına takılıyor
@@ -322,6 +322,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          # EPDK'dan LPG gelmezse alarm açar (epdk_lpg.alarmlari_guncelle).
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FULLET_ALLOW_DB_WRITE: "1"
         run: |
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"

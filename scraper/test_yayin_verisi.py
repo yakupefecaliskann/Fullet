@@ -97,7 +97,7 @@ class MainTest(unittest.TestCase):
     def _calistir(self, il_sayisi):
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
             sonuc = y.main(["--gun", "14", "--klasor", self.klasor],
-                           istemci=_SahteIstemci(self._tablolar(il_sayisi)))
+                           istemci=_SahteIstemci(self._tablolar(il_sayisi)), lpg_oku=lambda: ({}, []))
         return sonuc, cikti.getvalue()
 
     def test_tam_okumada_yayin_yazilir(self):
@@ -115,7 +115,7 @@ class MainTest(unittest.TestCase):
 
     def test_bos_okumada_hicbir_sey_yazilmaz(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(y.main(["--klasor", self.klasor], istemci=_SahteIstemci({})), 1)
+            self.assertEqual(y.main(["--klasor", self.klasor], istemci=_SahteIstemci({}), lpg_oku=lambda: ({}, [])), 1)
         self.assertFalse(os.path.exists(self.klasor))
 
 

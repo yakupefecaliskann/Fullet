@@ -136,11 +136,17 @@ def beklenti_konusu(yakit: str) -> str:
 
 
 def _tek_kaynak_markalari(iller: Mapping[str, Mapping[str, list]]) -> dict[str, str]:
-    """Bugün tek markadan gelen yakıtlar: yakıt → marka."""
+    """Zammı bugün tek markadan izlenen yakıtlar: yakıt → marka.
+
+    `degisim_izlenmez` kayıtlar sayılmaz: Shell ve Aytemiz'in LPG'si yalnızca il
+    fiyatıdır, zam akışına girmez. Sayılsaydı PO'nun LPG zammı teyit bekler ve
+    hiçbir LPG bildirimi gitmezdi.
+    """
     markalar: dict[str, set[str]] = {}
     for yakitlar in iller.values():
         for yakit, kayitlar in yakitlar.items():
-            markalar.setdefault(yakit, set()).update(k["marka"] for k in kayitlar)
+            markalar.setdefault(yakit, set()).update(
+                k["marka"] for k in kayitlar if not k.get("degisim_izlenmez"))
     return {yakit: next(iter(kume)) for yakit, kume in markalar.items() if len(kume) == 1}
 
 

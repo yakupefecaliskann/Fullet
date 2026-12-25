@@ -708,6 +708,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Servis yanıt veriyor ama markanın hiçbir ilde güncel fiyatı yok: marka adı değişmiş (`epdk_bot.MARKALAR`) ya da bildirim kesilmiş olabilir. Fiyat gelince kapanır. |
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si il fiyatlarında görünmüyor; öbür fiyatlar etkilenmez. Tek koşuluksa EPDK yavaştır, sürüyorsa dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
