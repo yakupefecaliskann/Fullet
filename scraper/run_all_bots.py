@@ -4,6 +4,7 @@ import concurrent.futures
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +15,9 @@ from db_utils import (
     record_bot_run,
     resolve_system_alerts,
 )
+from epdk_bot import YEDEK_DOSYASI_DEGISKENI
 from known_outages import EXIT_SOURCE_GONE, active_outage_for_bot
+from yedek_fiyat import YEDEKLI_BOTLAR
 
 # _run_subprocess_once / run_bot_with_retries sonuçları. Eskiden bool'du;
 # "kaynağı kabul edilmiş biçimde ölü" üçüncü bir durum ve bool'a sığmıyor.
@@ -423,6 +426,26 @@ def _quarantine_decision(mode: str, env) -> str:
     return "run"
 
 
+def _bakim_adimi(script_name, args, *, failures, mode, hata_mesaji):
+    """Fiyat botlarından sonra koşan betik: düşerse koşuyu başarısız sayar ve alarm açar."""
+    print("\n=====================================")
+    print(f"Running: {script_name}", flush=True)
+    print("=====================================", flush=True)
+    result = subprocess.run([sys.executable, str(SCRAPER_DIR / script_name), *args], cwd=SCRAPER_DIR)
+    if result.returncode == 0:
+        resolve_system_alerts(source=f"bot:{script_name}")
+        return
+    print(f"[FAIL] {script_name} exited with code {result.returncode}.")
+    failures.append(script_name)
+    create_system_alert(
+        severity="error",
+        source=f"bot:{script_name}",
+        title=f"{script_name} failed",
+        message=hata_mesaji,
+        metadata={"mode": mode, "exit_code": result.returncode},
+    )
+
+
 def main():
     args = parse_args()
     print(f"Fullet scraper orchestrator starting. Mode: {args.mode}")
@@ -431,6 +454,10 @@ def main():
 
     if args.mode in ("stations", "all"):
         _run_bot_group(STATION_BOTS, failures=failures, outages=outages, mode=args.mode)
+
+    # epdk_bot bu dosyaya öbür markaların bildirimlerini de yazar (yedek_fiyat.py).
+    yedek_dosyasi = os.path.join(tempfile.mkdtemp(prefix="fullet-"), "epdk_yedek.json")
+    os.environ[YEDEK_DOSYASI_DEGISKENI] = yedek_dosyasi
 
     if args.mode in ("prices", "all"):
         _run_bot_group(PRICE_BOTS, failures=failures, outages=outages, mode=args.mode)
@@ -446,30 +473,17 @@ def main():
     if quarantine == "skip":
         print("\n[DRY] quarantine_old_prices.py atlandı: FULLET_ALLOW_DB_WRITE != 1.")
     if quarantine == "run":
-        print("\n=====================================")
-        print("Running: quarantine_old_prices.py")
-        print("=====================================")
-        result = subprocess.run(
-            [sys.executable, str(SCRAPER_DIR / "quarantine_old_prices.py")],
-            cwd=SCRAPER_DIR,
+        # Yedek, bakımdan ÖNCE yazılır: doğruladığı fiyat bayat işaretlenmesin.
+        dusen = [bot for bot in failures + outages if bot in YEDEKLI_BOTLAR]
+        _bakim_adimi(
+            "yedek_fiyat.py", ["--dosya", yedek_dosyasi, "--dusen", *dusen],
+            failures=failures, mode=args.mode,
+            hata_mesaji="Botu düşen markanın yedek fiyatı yazılamadı.",
         )
-        if result.returncode != 0:
-            print(
-                f"[FAIL] quarantine_old_prices.py exited with code {result.returncode}."
-            )
-            failures.append("quarantine_old_prices.py")
-            create_system_alert(
-                severity="error",
-                source="bot:quarantine_old_prices.py",
-                title="quarantine_old_prices.py failed",
-                message=(
-                    "Fiyat tazelik bakımı başarısız oldu — bayat fiyatlar "
-                    "işaretlenmemiş olabilir."
-                ),
-                metadata={"mode": args.mode, "exit_code": result.returncode},
-            )
-        else:
-            resolve_system_alerts(source="bot:quarantine_old_prices.py")
+        _bakim_adimi(
+            "quarantine_old_prices.py", [], failures=failures, mode=args.mode,
+            hata_mesaji="Fiyat tazelik bakımı başarısız oldu — bayat fiyatlar işaretlenmemiş olabilir.",
+        )
 
     # Kaynağı kabul edilmiş biçimde ölü botlar pipeline'ı KIRMIZIYA
     # DÖNDÜRMEZ ama asla sessiz de kalmaz: her koşuda adıyla ve gözden
