@@ -72,4 +72,17 @@ class IlFiyatiTest {
         assertEquals("1 Oca 00:05", anMetni(an))
         assertEquals("Benzin", yakitAdi("Kursunsuz 95"))
     }
+
+    @Test
+    fun `değişim uzundan kısaya yazılır`() {
+        val an = Instant.parse("2026-12-23T21:29:00Z")
+        assertEquals(
+            listOf("▲ 2,30 TL zam · 24 Ara", "▲ 2,30 TL · 24 Ara"),
+            degisimMetinleri(IlFiyati.Degisim(2.3, an)),
+        )
+        assertEquals(
+            listOf("▼ 1,05 TL indirim · 24 Ara", "▼ 1,05 TL · 24 Ara"),
+            degisimMetinleri(IlFiyati.Degisim(-1.05, an)),
+        )
+    }
 }

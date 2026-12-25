@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Yayındaki il dosyasından (`il/<il>.json`) bir yakıtın widget'ta görünen
@@ -91,6 +92,17 @@ fun tlMetni(tutar: Double): String =
 fun fiyatMetni(fiyat: ClosedFloatingPointRange<Double>): String {
     val (alt, ust) = tlMetni(fiyat.start) to tlMetni(fiyat.endInclusive)
     return if (alt == ust) "$alt TL" else "$alt–$ust TL"
+}
+
+/**
+ * `▲ 2,30 TL zam · 24 Ara` ve kısası `▲ 2,30 TL · 24 Ara`, uzundan kısaya: dar
+ * widget'ta tarih kesilmesin diye sözcük düşer, ok ve renk kalır.
+ */
+fun degisimMetinleri(degisim: IlFiyati.Degisim): List<String> {
+    val (ok, sozcuk) = if (degisim.fark > 0) "▲" to "zam" else "▼" to "indirim"
+    val tutar = "$ok ${tlMetni(abs(degisim.fark))} TL"
+    val gun = gunMetni(degisim.an)
+    return listOf("$tutar $sozcuk · $gun", "$tutar · $gun")
 }
 
 /** Türkiye saatiyle gün: `3 Ara`. */

@@ -15,7 +15,6 @@ import android.view.View
 import android.widget.RemoteViews
 import java.time.Instant
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * Ana ekran widget'ı: uygulamada seçili il ve yakıtın fiyatı, son değişimi ve
@@ -134,13 +133,7 @@ private class Icerik(
     val dogrulama: String? = null,
     val taze: Boolean = true,
 ) {
-    /** Uzundan kısaya: dar widget'ta tarih kesilmesin diye sözcük düşer, ok ve renk kalır. */
-    val degisimYazilislari: List<String>? = degisim?.takeIf { it.fark != 0.0 }?.let {
-        val (ok, sozcuk) = if (it.fark > 0) "▲" to "zam" else "▼" to "indirim"
-        val tutar = "$ok ${tlMetni(abs(it.fark))} TL"
-        val gun = gunMetni(it.an)
-        listOf("$tutar $sozcuk · $gun", "$tutar · $gun")
-    }
+    val degisimYazilislari = degisim?.takeIf { it.fark != 0.0 }?.let(::degisimMetinleri)
 
     /** Önemlisi önce: fiyat eskiyse bunu söylemek son zamdan önemlidir. */
     val altSatirlar: List<Pair<AltSatir, String>> = listOfNotNull(

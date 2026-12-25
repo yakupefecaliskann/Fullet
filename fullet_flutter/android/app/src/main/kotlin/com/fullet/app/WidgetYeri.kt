@@ -9,8 +9,9 @@ import kotlin.math.ceil
 internal enum class AltSatir { DEGISIM, DOGRULAMA }
 
 /**
- * Widget'ın verilen boyutunda (dp) hangi alt satırların sığdığı. Telefonun yazı
- * boyu hesaba katılır: yer önce fiyata ayrılır, artanı alt satırlar alır.
+ * Widget'ın verilen boyutunda (dp) hangi alt satırların ve değişim satırının
+ * hangi yazılışının sığdığı. Telefonun yazı boyu hesaba katılır: yer önce fiyata
+ * ayrılır, artanı alt satırlar alır.
  */
 internal class WidgetYeri(context: Context, private val genislik: Int, private val yukseklik: Int) {
     private val kaynak = context.resources
@@ -33,7 +34,7 @@ internal class WidgetYeri(context: Context, private val genislik: Int, private v
         )
     }
 
-    /** Değişim satırının kesilmeden sığan ilk yazılışı; [yazilislar] uzundan kısaya. */
+    /** Değişim satırının kesilmeden sığan ilk yazılışı, yoksa en kısası; [yazilislar] uzundan kısaya. */
     fun degisimYazilisi(yazilislar: List<String>): String {
         if (genislik <= 0) return yazilislar.first()
         val yazi = yazi(R.dimen.widget_satir_yazisi, kalin = true)
