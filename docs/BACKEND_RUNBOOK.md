@@ -686,6 +686,8 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `sanity_gate_lpg_orani:<marka>` | `<marka> LPG oranı sistematik olarak bant dışında` | Markanın bütün LPG'si yazılmadı, eski fiyatlar korundu (kritik). |
 | `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı; marka o koşuda hiç yazılmadı. Sonraki başarılı okumada kapanır. |
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
+| `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
+| `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Servis yanıt veriyor ama markanın hiçbir ilde güncel fiyatı yok: marka adı değişmiş (`epdk_bot.MARKALAR`) ya da bildirim kesilmiş olabilir. Fiyat gelince kapanır. |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |

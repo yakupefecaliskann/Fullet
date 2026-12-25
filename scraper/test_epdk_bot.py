@@ -5,6 +5,7 @@ from xml.sax.saxutils import escape
 
 import config
 import epdk_bot as e
+import zam_tespiti
 from db_utils import normalize_scraped_item
 
 BUGUN = date(2026, 12, 20)
@@ -349,6 +350,30 @@ class KaziTest(unittest.TestCase):
         self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
 
 
+class KayipMarkaAlarmiTest(unittest.TestCase):
+    def test_epdk_markalari_tek_kaynak_sayilir(self):
+        """EPDK'ya eklenen marka zam teyidinde de ortak kaynağa yazılmalı."""
+        self.assertEqual(set(zam_tespiti.ORTAK_KAYNAK), set(e.MARKALAR.values()))
+
+    def test_hic_fiyati_gelmeyen_marka_kendi_hata_alarmini_acar(self):
+        acilan, kapanan = [], []
+        e.kayip_marka_alarmi([{"marka": "Shell"}], lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
+        self.assertEqual([(a["severity"], a["source"], a["title"]) for a in acilan],
+                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi")])
+        self.assertEqual(kapanan, [{"source": "epdk", "title": "Shell: EPDK'dan hiç fiyat gelmedi"}])
+
+    def test_servis_tumden_kapaliysa_marka_alarmi_acilmaz(self):
+        import db_utils
+
+        with unittest.mock.patch.object(e, "kazi", return_value=([], 0, 82)), \
+             unittest.mock.patch.object(e, "kayip_marka_alarmi") as alarm, \
+             unittest.mock.patch.object(db_utils, "save_to_supabase"), \
+             unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=1), \
+             unittest.mock.patch("builtins.print"):
+            e.main()
+        alarm.assert_not_called()
+
+
 class MainTest(unittest.TestCase):
     def test_kapsam_marka_basina_guncel_fiyat_veren_bolgeyi_sayar(self):
         """Üç bölge yanıt verdi: Shell ikisinde güncel, Opet'in hiç fiyatı yok."""
@@ -357,10 +382,12 @@ class MainTest(unittest.TestCase):
         kayitlar = [{"marka": "Shell", "il": il, "ilce": "", "fiyatlar": {"Motorin": 87.1},
                      "veri_kaynagi": e.KAYNAKLAR["Shell"]} for il in ("ANKARA", "IZMIR")]
         with unittest.mock.patch.object(e, "kazi", return_value=(kayitlar, 3, 3)), \
+             unittest.mock.patch.object(e, "kayip_marka_alarmi") as alarm, \
              unittest.mock.patch.object(db_utils, "save_to_supabase") as kaydet, \
              unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=0) as bitir, \
              unittest.mock.patch("builtins.print"):
             self.assertEqual(e.main(), 0)
+        alarm.assert_called_once()
         kaydet.assert_called_once_with(kayitlar)
         self.assertEqual((bitir.call_args.kwargs["targets_ok"], bitir.call_args.kwargs["targets_total"]), (2, 6))
 

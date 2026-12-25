@@ -462,6 +462,37 @@ class OpsReportFuelCoverageTest(unittest.TestCase):
         self.assertEqual((code, alerts), (0, []))
 
 
+class OpsReportPriceLevelTest(unittest.TestCase):
+    """Kaynak yanıt verip eski fiyatı döndürürse satırlar "fresh" kalır; seviye bunu yakalar."""
+
+    PIYASA = {"Aytemiz": 77.3, "Opet": 77.3, "PO": 77.4, "Shell": 77.4, "Total": 77.3}
+
+    def _kopuk(self, **degisen):
+        return [(w.brand, w.blocks) for w in
+                ops_report._seviye_uyarilari({"Kursunsuz 95": {**self.PIYASA, **degisen}})]
+
+    def test_ayni_seviyede_uyari_yok(self):
+        self.assertEqual(self._kopuk(), [])
+
+    def test_zammi_almayan_marka_uyarilir_ama_raporu_durdurmaz(self):
+        self.assertEqual(self._kopuk(Shell=75.1), [("Shell", False)])
+
+    def test_ayni_kaynaktan_iki_marka_birlikte_donarsa_ikisi_de_uyarilir(self):
+        self.assertEqual(self._kopuk(Shell=75.1, Opet=75.0), [("Opet", False), ("Shell", False)])
+
+    def test_zammi_markalarin_yarisi_aldiysa_uyari_yok(self):
+        self.assertEqual(self._kopuk(TP=75.0, Shell=75.1, Opet=75.0), [])
+
+    def test_az_markali_yakit_kiyaslanmaz(self):
+        self.assertEqual(ops_report._seviye_uyarilari({"LPG": {"PO": 46.5, "Total": 69.6}}), [])
+
+    def test_kopuk_fiyat_alarm_acar_rapor_yesil_biter(self):
+        seviye = ops_report.ReportWarning(TEST_BRAND, "Motorin piyasadan kopuk", "x", blocks=False)
+        with unittest.mock.patch.object(ops_report, "_seviye_uyarilari", return_value=[seviye]):
+            code, alerts = OpsReportFreshnessTest._run_main(self, [_shown_price("st_1", "Motorin")])
+        self.assertEqual((code, [a["title"] for a in alerts]), (0, [seviye.title]))
+
+
 class LocationOnlyBrandsSyncTest(unittest.TestCase):
     """Durum uygulaması `ops_report` ile aynı "yalnızca konum" listesini taşımalı.
 
