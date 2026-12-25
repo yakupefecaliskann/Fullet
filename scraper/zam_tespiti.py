@@ -431,8 +431,8 @@ def duzeltmeleri_isaretle(
         if not piyasa_olayi.supheli and not piyasa_olayi.teyitli:
             baslangiclar = piyasa_olayi.marka_baslangiclari
             duzey = seviye(piyasa_olayi.yakit, piyasa_olayi.zaman, frozenset(baslangiclar))
-            marka_olaylari_ = [dizin[(marka, piyasa_olayi.yakit, an)] for marka, an in baslangiclar.items()]
-            if duzey is not None and all(_duzeltme_mi(o.eski, o.eski + o.fark, duzey) for o in marka_olaylari_):
+            olayin_markalari = [dizin[(marka, piyasa_olayi.yakit, an)] for marka, an in baslangiclar.items()]
+            if duzey is not None and all(_duzeltme_mi(o.eski, o.eski + o.fark, duzey) for o in olayin_markalari):
                 piyasa_olayi = replace(piyasa_olayi, supheli_neden="duzeltme")
         sonuc.append(piyasa_olayi)
     return sonuc

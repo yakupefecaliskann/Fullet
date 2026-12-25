@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import sys
 import statistics
+import sys
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
@@ -169,7 +169,10 @@ def _seviye_uyarilari(medyanlar):
     for yakit, markalar in medyanlar.items():
         if len(markalar) < MIN_KIYAS_MARKASI:
             continue
-        piyasa = statistics.median(markalar.values())
+        alt, ust = statistics.median_low(markalar.values()), statistics.median_high(markalar.values())
+        if ust - alt > MAX_SEVIYE_FARKI_TL:  # zammı markaların yarısı aldı: hangi yarının doğru olduğu belirsiz
+            continue
+        piyasa = (alt + ust) / 2
         for marka, fiyat in markalar.items():
             if abs(fiyat - piyasa) > MAX_SEVIYE_FARKI_TL:
                 uyarilar.append(ReportWarning(

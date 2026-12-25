@@ -480,6 +480,9 @@ class OpsReportPriceLevelTest(unittest.TestCase):
     def test_ayni_kaynaktan_iki_marka_birlikte_donarsa_ikisi_de_uyarilir(self):
         self.assertEqual(self._kopuk(Shell=75.1, Opet=75.0), [("Opet", False), ("Shell", False)])
 
+    def test_zammi_markalarin_yarisi_aldiysa_uyari_yok(self):
+        self.assertEqual(self._kopuk(TP=75.0, Shell=75.1, Opet=75.0), [])
+
     def test_az_markali_yakit_kiyaslanmaz(self):
         self.assertEqual(ops_report._seviye_uyarilari({"LPG": {"PO": 46.5, "Total": 69.6}}), [])
 
