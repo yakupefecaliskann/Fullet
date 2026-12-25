@@ -4,17 +4,19 @@ import 'package:fullet_flutter/features/harita/surus_seridi.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 
-final _opet = Station.fromJson({
-  'id': 'opet-1',
-  'marka': 'Opet',
-  'il': 'ISTANBUL',
-  'enlem': 41,
-  'boylam': 29,
-  'visibility_status': 'visible',
-  'fiyatlar': [
-    {'yakit_tipi': 'Motorin', 'fiyat': '90,26', 'price_status': 'fresh'},
-  ],
-});
+Station _opetKur(String durum) => Station.fromJson({
+      'id': 'opet-1',
+      'marka': 'Opet',
+      'il': 'ISTANBUL',
+      'enlem': 41,
+      'boylam': 29,
+      'visibility_status': 'visible',
+      'fiyatlar': [
+        {'yakit_tipi': 'Motorin', 'fiyat': '90,26', 'price_status': durum},
+      ],
+    });
+
+final _opet = _opetKur('fresh');
 
 Future<List<String>> _kur(WidgetTester tester,
     {Station? hedef,
@@ -57,6 +59,12 @@ void main() {
     expect(find.text('Sürüş takibi açık · konumun yaklaşık'), findsOneWidget);
     expect(
         find.text('En yakın: Opet · yaklaşık 1 km · 90,26 TL'), findsOneWidget);
+  });
+
+  testWidgets('eski fiyat güncelmiş gibi yazılmaz', (tester) async {
+    await _kur(tester, hedef: _opetKur('stale'));
+    expect(find.text('En yakın: Opet · 1,2 km · 90,26 TL, değişmiş olabilir'),
+        findsOneWidget);
   });
 
   testWidgets('istasyon yoksa aranıyor mu, yok mu söylenir', (tester) async {

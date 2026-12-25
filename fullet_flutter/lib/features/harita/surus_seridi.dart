@@ -5,8 +5,8 @@ import '../../theme/pano.dart';
 import '../../utils/turkce_bicim.dart';
 
 /// Sürüş takibi açıkken haritanın üstündeki şerit: en yakın istasyon,
-/// uzaklığı ve seçili yakıtın fiyatı; "Git" yol tarifini açar, çarpı takibi
-/// kapatır.
+/// uzaklığı ve seçili yakıtın fiyatı (eskiyse uyarısıyla). "Git" yol tarifini
+/// açar, çarpı takibi kapatır.
 class SurusSeridi extends StatelessWidget {
   final Station? targetStation;
   final double? distanceKm;
@@ -51,7 +51,9 @@ class SurusSeridi extends StatelessWidget {
         : [
             'En yakın: ${station.brand}',
             if (distanceKm case final km?) uzaklikMetni(km, yaklasik: yaklasik),
-            if (fiyat != null) '${tlMetni(fiyat.price)} TL',
+            if (fiyat != null)
+              '${tlMetni(fiyat.price)} TL'
+                  '${fiyat.isStale ? ', değişmiş olabilir' : ''}',
           ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
