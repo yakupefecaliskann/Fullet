@@ -507,7 +507,8 @@ def il_ozeti(
     ve en yüksek de verilir. `son_dogrulama`, satırların en yeni doğrulama
     anıdır; hiçbirinde yoksa boştur (fiyatın değiştiği an olan
     `son_guncelleme` yerine geçmez). `olaylar` şüpheli olanlardan arındırılmış
-    verilmelidir (`supheli_olmayanlar`).
+    verilmelidir (`supheli_olmayanlar`). `degisim_izlenmez` işaretli satırların
+    (epdk_lpg) kaydı da işaretlidir: o markanın zammı akışta hiç görünmez.
     """
     olay_dizini: dict[tuple[str, str], list[MarkaOlayi]] = defaultdict(list)
     for olay in sorted(olaylar, key=lambda o: o.baslangic):
@@ -539,6 +540,8 @@ def il_ozeti(
         if min(fiyatlar) != max(fiyatlar):
             kayit["en_dusuk"] = _yuvarla(min(fiyatlar))
             kayit["en_yuksek"] = _yuvarla(max(fiyatlar))
+        if all(s.get("degisim_izlenmez") for s in satirlar):
+            kayit["degisim_izlenmez"] = True
         ozet[il][yakit].append(kayit)
     return {il: dict(yakitlar) for il, yakitlar in ozet.items()}
 
@@ -563,6 +566,7 @@ def ozet_olustur(
     simdi: datetime,
     haber_satirlari: Iterable[Mapping[str, Any]] = (),
     pencere_baslangici: datetime | None = None,
+    il_ek_satirlari: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar.
 
@@ -570,7 +574,8 @@ def ozet_olustur(
     bir dizi olmalıdır. `haber_satirlari` (baslik, kaynak, tarih) beklenen zam ve
     indirimleri verir (zam_beklentisi); durumları aynı piyasa olaylarıyla belirlenir.
     Satırlar `pencere_baslangici`'ndan okunduysa o verilir: pencerenin başında
-    eksik okunmuş olabilecek beklentiler atlanır.
+    eksik okunmuş olabilecek beklentiler atlanır. `il_ek_satirlari` yalnızca il
+    özetine girer (epdk_lpg.il_satirlari), zam tespitine girmez.
     """
     istasyonlar = {s["id"]: s for s in istasyon_satirlari}
     degisimler = degisimleri_hazirla(gecmis_satirlari, istasyonlar)
@@ -581,7 +586,7 @@ def ozet_olustur(
         "olusturma": iso_utc(simdi),
         "zam_akisi": [piyasa_olayi_json(o) for o in reversed(piyasa)],
         "beklentiler": beklenti_akisi(haber_satirlari, piyasa, simdi, pencere_baslangici),
-        "iller": il_ozeti(fiyat_satirlari, istasyonlar, supheli_olmayanlar(olaylar, piyasa)),
+        "iller": il_ozeti([*fiyat_satirlari, *il_ek_satirlari], istasyonlar, supheli_olmayanlar(olaylar, piyasa)),
     }
 
 
@@ -624,10 +629,15 @@ def gun_argumani(parser: argparse.ArgumentParser) -> None:
                              f"saatini atlar; en az {ONERILEN_MIN_GUN} gün önerilir.")
 
 
-def ozet_oku(istemci, gun: int) -> dict[str, Any] | None:
+def ozet_oku(
+    istemci,
+    gun: int,
+    il_ek_satirlari: Callable[[list[dict[str, Any]], datetime], list[dict[str, Any]]] | None = None,
+) -> dict[str, Any] | None:
     """Veritabanından salt okuyup özeti kurar; okuma boş gelirse None (nedeni basılır).
 
     `istemci` None ise komut satırındaki gibi config.supabase kullanılır.
+    `il_ek_satirlari` okunan istasyonlardan il özetinin ek satırlarını üretir.
     """
     if gun < ONERILEN_MIN_GUN:
         print(f"[WARN] --gun {gun}: beklenti akışı {ONERILEN_MIN_GUN} günden kısa pencerede "
@@ -645,7 +655,7 @@ def ozet_oku(istemci, gun: int) -> dict[str, Any] | None:
                           "istasyon_id,yakit_tipi,eski_fiyat,yeni_fiyat,degisim_tarihi",
                           gte=("degisim_tarihi", baslangic))
     fiyatlar = _hepsini_oku(istemci, "fiyatlar", "istasyon_id,yakit_tipi,fiyat,price_status,son_dogrulama")
-    istasyonlar = _hepsini_oku(istemci, "istasyonlar", "id,marka,il,aktif,visibility_status")
+    istasyonlar = _hepsini_oku(istemci, "istasyonlar", "id,marka,il,ilce,aktif,visibility_status")
     haberler = _hepsini_oku(istemci, "haberler", "baslik,kaynak,tarih", gte=("tarih", baslangic))
     if not fiyatlar or not istasyonlar:
         print(f"[FAIL] Okuma boş geldi (fiyatlar {len(fiyatlar)}, istasyonlar {len(istasyonlar)}); "
@@ -653,7 +663,8 @@ def ozet_oku(istemci, gun: int) -> dict[str, Any] | None:
         return None
     if not gecmis:
         print(f"[WARN] Son {gun} günde hiç fiyat değişimi yok; zam akışı boş olacak.")
-    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler, pencere)
+    ek = il_ek_satirlari(istasyonlar, simdi) if il_ek_satirlari else []
+    ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, simdi, haberler, pencere, ek)
     print(f"[OK] {len(gecmis)} değişim, {len(ozet['zam_akisi'])} piyasa olayı, "
           f"{len(haberler)} haber, {len(ozet['beklentiler'])} beklenti, {len(ozet['iller'])} il")
     return ozet

@@ -1,0 +1,120 @@
+import unittest
+import unittest.mock
+from datetime import date, datetime, timezone
+from xml.sax.saxutils import escape
+
+import bildirim
+import epdk_lpg as l
+import zam_tespiti
+from epdk_bot import BOLGE_KODLARI
+from il_adlari import IL_ADLARI, IL_KODLARI
+
+SIMDI = datetime(2026, 12, 25, 18, 0, tzinfo=timezone.utc)
+SHELL, AYTEMIZ = l.UNVANLAR
+
+
+def _yanit(*satirlar):
+    ic = "<Results><Metadata/><Table>" + "".join(
+        f"<Row><c1>{u}</c1><c2>{escape(d)}</c2><c3>{f}</c3></Row>" for u, d, f in satirlar) + "</Table></Results>"
+    return ('<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><r>'
+            f"<return>{escape(ic)}</return></r></S:Body></S:Envelope>")
+
+
+def _istasyon(kimlik, marka, il="ANKARA", ilce="CANKAYA"):
+    return {"id": kimlik, "marka": marka, "il": il, "ilce": ilce, "aktif": True, "visibility_status": "visible"}
+
+
+class CozmeTest(unittest.TestCase):
+    def test_yalnizca_taninan_markanin_otogazi(self):
+        metin = _yanit(("Tüplü LPG 12 KG", SHELL, "1820.0"), ("Otogaz", SHELL, "48.1234"),
+                       ("Otogaz", AYTEMIZ, "yok"), ("Otogaz", "AYGAZ ANONİM ŞİRKETİ", "49.59"))
+        self.assertEqual(l.yaniti_coz(metin), {"Shell": 48.12})
+
+    def test_istek_gunu_ve_il_kodunu_ayri_parametreyle_yollar(self):
+        govde = l.istek_govdesi("06", date(2026, 12, 25))
+        self.assertIn("<sorguNo>54</sorguNo><parametreler>25/12/2026</parametreler><parametreler>6</parametreler>",
+                      govde)
+
+
+class TarifeTest(unittest.TestCase):
+    def _oku(self, sor):
+        with unittest.mock.patch("builtins.print"):
+            return l.tarifeyi_oku(date(2026, 12, 25), sor=sor)
+
+    def test_dusen_bolge_ve_aykiri_fiyat_atlanir(self):
+        def sor(kod, _):
+            if kod == "06":
+                raise TimeoutError
+            return {"Shell": 480.0 if kod == "35" else 48.0, "Aytemiz": 47.0}
+
+        tarife, sorunlu = self._oku(sor)
+        self.assertEqual(sorunlu, [])
+        self.assertNotIn(("Shell", "06"), tarife)
+        self.assertNotIn(("Shell", "35"), tarife)
+        self.assertEqual(tarife[("Aytemiz", "35")], 47.0)
+
+    def test_yarim_okunan_marka_alinmaz(self):
+        az = set(BOLGE_KODLARI[:l.MIN_BOLGE - 1])
+        tarife, sorunlu = self._oku(lambda kod, _: {"Aytemiz": 47.0, **({"Shell": 48.0} if kod in az else {})})
+        self.assertEqual((sorunlu, {marka for marka, _ in tarife}), (["Shell"], {"Aytemiz"}))
+
+    def test_yavas_servis_yayini_bekletmez(self):
+        an, sorulan = [0.0], []
+
+        def sor(kod, _):
+            sorulan.append(kod)
+            an[0] += l.SURE_SINIRI_SN
+            return {"Shell": 48.0, "Aytemiz": 47.0}
+
+        with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(l, "ES_ZAMANLI", 1):
+            tarife, sorunlu = l.tarifeyi_oku(date(2026, 12, 25), sor=sor, saat=lambda: an[0])
+        self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz"]))
+
+    def test_alarm_sorunlu_markada_acilir_digerinde_kapanir(self):
+        acilan, kapanan = [], []
+        l.alarmlari_guncelle(["Shell"], lambda **k: acilan.append(k["title"]), lambda **k: kapanan.append(k["title"]))
+        self.assertEqual((acilan, kapanan), (["Shell: EPDK'dan LPG fiyatı gelmedi"],
+                                             ["Aytemiz: EPDK'dan LPG fiyatı gelmedi"]))
+
+
+class IlOzetiTest(unittest.TestCase):
+    ISTASYONLAR = [
+        _istasyon("s1", "Shell"), _istasyon("a1", "Aytemiz"), _istasyon("o1", "Opet"), _istasyon("p1", "Petrol Ofisi"),
+        _istasyon("s2", "Shell", "ISTANBUL", "KADIKOY"), _istasyon("s3", "Shell", "ISTANBUL", "SISLI"),
+        _istasyon("s4", "Shell", "ISTANBUL", ""), _istasyon("a2", "Aytemiz", "VAN"),
+    ]
+    TARIFE = {("Shell", "06"): 48.12, ("Aytemiz", "06"): 46.71, ("Shell", "341"): 47.9, ("Shell", "342"): 48.3}
+
+    def _ozet(self):
+        po = [{"istasyon_id": "p1", "yakit_tipi": "LPG", "fiyat": 46.59, "price_status": "fresh",
+               "son_dogrulama": "2026-12-25T17:00:00Z"}]
+        ek = l.il_satirlari(self.TARIFE, self.ISTASYONLAR, SIMDI)
+        return zam_tespiti.ozet_olustur([], po, self.ISTASYONLAR, SIMDI, il_ek_satirlari=ek)["iller"]
+
+    def test_il_fiyati_markanin_istasyonu_olan_ilde_gorunur(self):
+        iller = self._ozet()
+        self.assertEqual([(k["marka"], k["fiyat"], k.get("degisim_izlenmez")) for k in iller["ANKARA"]["LPG"]],
+                         [("Aytemiz", 46.71, True), ("Petrol Ofisi", 46.59, None), ("Shell", 48.12, True)])
+        self.assertNotIn("VAN", iller)  # Aytemiz'in Van tarifesi yok: uydurulmaz
+
+    def test_istanbulun_iki_yakasi_aralik_olur(self):
+        kayit, = self._ozet()["ISTANBUL"]["LPG"]
+        self.assertEqual((kayit["en_dusuk"], kayit["en_yuksek"], kayit["istasyon"]), (47.9, 48.3, 2))
+
+    def test_po_lpg_zammi_hala_bildirilebilir(self):
+        """Üç markanın LPG'si görünse de zammı yalnızca PO'dan izlenir: teyit beklenmez."""
+        tek_kaynak = bildirim._tek_kaynak_markalari(self._ozet())
+        self.assertEqual(tek_kaynak.get("LPG"), "Petrol Ofisi")
+        olay = {"supheli": False, "yakit": "LPG", "teyitli": False, "markalar": {"Petrol Ofisi": 1.5}}
+        self.assertTrue(bildirim.bildirilebilir_mi(olay, tek_kaynak))
+
+
+class IlKoduTest(unittest.TestCase):
+    def test_81_il_ve_bilinen_kodlar(self):
+        self.assertEqual(set(IL_KODLARI), set(IL_ADLARI))
+        self.assertEqual({il: IL_KODLARI[il] for il in ("ADANA", "ANKARA", "ISTANBUL", "IZMIR", "MERSIN", "DUZCE")},
+                         {"ADANA": "01", "ANKARA": "06", "ISTANBUL": "34", "IZMIR": "35", "MERSIN": "33", "DUZCE": "81"})
+
+
+if __name__ == "__main__":
+    unittest.main()
