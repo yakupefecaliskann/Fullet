@@ -366,6 +366,24 @@ yani "kaynak geri döndü mü?" tespiti de sürer. Kaynak dönerse
 `database/auto_price_staleness.sql` JOB 5b gizlenen istasyonları bir saat içinde
 kendiliğinden `visible` yapar.
 
+## 7.1.1 Fiyat kaynağı düşerse otomatik yedek — `scraper/yedek_fiyat.py`
+
+`epdk_bot.py` her koşuda Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye
+Petrolleri'nin EPDK bildirimlerini de okur. Bu markalardan birinin botu iki denemede
+de düşerse (ya da kaynağı `known_outages.py`'de kapalıysa) `run_all_bots.py` aynı
+koşuda benzin ve motorinini EPDK'dan sürdürür. Bot düzelince sonraki koşu kendi
+kaynağına döner; elle bir şey yapılmaz. Koşu yine kırmızı biter: yedek, arızayı gizlemez.
+
+Yazma kuralları modülün başındadır. 25 Aralık 2026 provası (dört bot birden düşmüş
+gibi, canlı veri, yazmadan): hiçbir fiyat değişmedi; taze kalan satır PO %96,
+TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
+
+- LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
+- PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
+  fiyatı ana karanınkinden yüksek, atlanır.
+- TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
+- Shell ve Opet: asıl kaynakları EPDK. EPDK 48 saat kapalı kalırsa fiyatları gizlenir.
+
 ## 7.2 Dashboard "Database Webhooks" kullanmayın
 
 18 Eyl 2026'da Dashboard arayüzüyle kurulmuş tek bir webhook kaldırıldı ve
@@ -688,6 +706,8 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
 | `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
 | `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Servis yanıt veriyor ama markanın hiçbir ilde güncel fiyatı yok: marka adı değişmiş (`epdk_bot.MARKALAR`) ya da bildirim kesilmiş olabilir. Fiyat gelince kapanır. |
+| `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
+| `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |

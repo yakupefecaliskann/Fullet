@@ -25,11 +25,14 @@ Sınırlar:
 """
 from __future__ import annotations
 
+import json
+import os
 import statistics
 import sys
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable, Iterable
 from xml.etree import ElementTree
 
@@ -56,6 +59,25 @@ KAYNAKLAR = {
     "Shell": "epdk.gov.tr/bildirim/shell",
     "Opet": "epdk.gov.tr/bildirim/opet",
 }
+
+# Fiyatı kendi sitesinden okunan markalar. Bildirimleri her koşuda aynı yanıttan
+# okunup YEDEK_DOSYASI_DEGISKENI'ndeki dosyaya yazılır; markanın kendi botu düşerse
+# yedek_fiyat.py kullanır. "T", Türkiye Petrolleri'dir: 25 Aralık 2026'da 29 bölgenin
+# hepsinde tppd.com.tr fiyatlarıyla kuruşu kuruşuna aynıydı.
+YEDEK_MARKALAR = {
+    "PO": "Petrol Ofisi",
+    "TOTALENERGİES": "TotalEnergies",
+    "AYTEMİZ": "Aytemiz",
+    "T": "Türkiye Petrolleri",
+}
+# Metinler 1.0.7'nin kaynak etiketiyle uyumludur (yukarıdaki not).
+YEDEK_KAYNAKLAR = {
+    "Petrol Ofisi": "epdk.gov.tr/bildirim/petrolofisi",
+    "TotalEnergies": "epdk.gov.tr/bildirim/totalenergies",
+    "Aytemiz": "epdk.gov.tr/bildirim/aytemiz",
+    "Türkiye Petrolleri": "epdk.gov.tr/bildirim/tppd",
+}
+YEDEK_DOSYASI_DEGISKENI = "FULLET_EPDK_YEDEK"
 
 # EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
 # pompadaki standart ürün değildir, alınmaz.
@@ -147,7 +169,8 @@ def yaniti_coz(soap_metni: str) -> list[Bildirim]:
     bildirimler = []
     for satir in ElementTree.fromstring(donus.text.strip()):
         alan = {c.tag: (c.text or "").strip() for c in satir}
-        marka = MARKALAR.get(alan.get("FirmaMarkasi", ""))
+        firma = alan.get("FirmaMarkasi", "")
+        marka = MARKALAR.get(firma) or YEDEK_MARKALAR.get(firma)
         yakit = YAKITLAR.get(alan.get("YakitTipi", ""))
         if marka is None or yakit is None:
             continue
@@ -195,9 +218,11 @@ def il_kayitlari(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str,
             "il": il,
             "ilce": "",
             "fiyatlar": {},
-            "veri_kaynagi": KAYNAKLAR[marka],
+            "tarihler": {},
+            "veri_kaynagi": KAYNAKLAR.get(marka) or YEDEK_KAYNAKLAR[marka],
         })
         kayit["fiyatlar"][yakit] = b.fiyat
+        kayit["tarihler"][yakit] = b.tarih.isoformat()
     return list(kayitlar.values())
 
 
@@ -329,12 +354,21 @@ def kayip_marka_alarmi(kayitlar: list[dict[str, Any]], alarm_ac: Callable[..., N
                              "bildirim kesilmiş olabilir; fiyatlar 48 saat sonra gizlenir.")
 
 
+def yedegi_kaydet(kayitlar: list[dict[str, Any]]) -> None:
+    """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse)."""
+    yol = os.environ.get(YEDEK_DOSYASI_DEGISKENI)
+    if yol:
+        Path(yol).write_text(json.dumps(kayitlar, ensure_ascii=False), encoding="utf-8")
+
+
 def main() -> int:
     from db_utils import create_system_alert, finish_bot_run, resolve_system_alerts, save_to_supabase
 
     baslangic = datetime.now()
     print(f"[{baslangic:%H:%M:%S}] EPDK bot started ({len(BOLGE_KODLARI)} bölge).")
-    kayitlar, yanit_veren, toplam = kazi()
+    bildirimler, yanit_veren, toplam = kazi()
+    yedegi_kaydet(bildirimler)
+    kayitlar = [kayit for kayit in bildirimler if kayit["marka"] in KAYNAKLAR]
     # Hedef marka × bölgedir ve yanıt veren değil güncel fiyat veren sayılır: bir
     # ilde bir markanın bildirimi kesilir ya da eskirse servis yine yanıt verir,
     # ama o il yazılmaz. Bölge sayılsaydı bir markanın tamamen kaybolması öbürünün
