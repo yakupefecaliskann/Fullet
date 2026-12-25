@@ -263,7 +263,7 @@ class HealthCheckSilenceTest(unittest.TestCase):
         """Kayıt bot adına bağlı; başka bir botun sessizliği etkilenmemeli."""
         with unittest.mock.patch.object(known_outages, "KNOWN_OUTAGES", (_outage(),)):
             self.assertIsNotNone(active_outage_for_bot("dummy_bot.py"))
-            self.assertIsNone(active_outage_for_bot("opet_bot.py"))
+            self.assertIsNone(active_outage_for_bot("po_bot.py"))
 
 
 class RegistryIntegrityTest(unittest.TestCase):
@@ -320,6 +320,47 @@ class ShellRotationTest(unittest.TestCase):
         self.assertNotIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
         self.assertEqual(ops_report.EXPECTED_FUELS["Shell"], ("Kursunsuz 95", "Motorin"))
         self.assertIn("Shell", ops_report.BRANDS)
+
+
+class OpetRotationTest(unittest.TestCase):
+    """Opet API'si GitHub'ı reddediyor: fiyat EPDK'dan, envanter bilinen arıza."""
+
+    def test_opet_fiyati_epdk_botundan_gelir(self):
+        import epdk_bot
+        import ops_report
+
+        self.assertNotIn("opet_bot.py", run_all_bots.PRICE_BOTS)
+        self.assertIn("Opet", epdk_bot.MARKALAR.values())
+        self.assertEqual(ops_report.EXPECTED_FUELS["Opet"], ("Kursunsuz 95", "Motorin"))
+
+    def test_envanter_kaydi_fiyat_uyarilarini_susturmaz(self):
+        self.assertIsNotNone(outage_for_bot("opet_station_bot.py"))
+        self.assertIsNone(known_outages.outage_for_brand("Opet"))
+
+
+class OpetEnvanterErisimiTest(unittest.TestCase):
+    """403 "kaynak kapalı", başka her hata "bot kırık" sayılır."""
+
+    def _kos(self, durum):
+        import requests
+
+        import opet_station_bot
+
+        yanit = requests.Response()
+        yanit.status_code = durum
+        with unittest.mock.patch.object(opet_station_bot.HTTP, "post", return_value=yanit), \
+                unittest.mock.patch.object(opet_station_bot, "save_station_inventory_to_supabase",
+                                           return_value=SaveSummary()) as kaydet, \
+                contextlib.redirect_stdout(io.StringIO()):
+            return opet_station_bot.main(), kaydet.called
+
+    def test_403_kaynak_kapali_doner_ve_yazma_denenmez(self):
+        self.assertEqual(self._kos(403), (EXIT_SOURCE_GONE, False))
+
+    def test_baska_hata_kirmizi_kalir(self):
+        for durum in (401, 404, 500):
+            with self.subTest(durum=durum):
+                self.assertEqual(self._kos(durum)[0], 1)
 
 
 class SupabaseKeyRoleTest(unittest.TestCase):

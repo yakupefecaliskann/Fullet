@@ -35,11 +35,20 @@ Cozum: supheli bandi HIC GONDERME. Bot yalnizca iki uc grubu yazar:
 kesin ayni (<75 m, guncellenir) ve kesin farkli (>1 km, eklenir). Aradaki
 belirsizlik karantinada raporlanir ve F4-2'de elle karara baglanir.
 Belirsizlikte kopya uretmektense istasyon eklememek yeglenir.
+
+--- ERISIM (25 Aralik 2026) ---------------------------------------------------
+
+API, GitHub sunucularindan gelen istegi 403 ile reddediyor. Red dolanilmaz:
+bot 403'te EXIT_SOURCE_GONE doner ve known_outages.py kaydi sayesinde kosu
+kirmizi olmaz. Kayitli istasyonlar ve fiyatlari etkilenmez (fiyat EPDK'dan);
+yalnizca yeni acilan istasyonlar eklenmez. Bot her pazar yeniden yoklar.
 """
 from __future__ import annotations
 
 import sys
 from datetime import datetime
+
+import requests
 
 from http_utils import HTTP
 
@@ -61,8 +70,14 @@ HEADERS = {
     "Referer": "https://www.opet.com.tr/benzin-istasyonu-arama",
 }
 
+class ErisimReddedildi(Exception):
+    """API istegi 403 ile reddetti: kaynak ayakta ama bu sunucuya kapali."""
+
+
 def _fetch_stations():
     response = HTTP.post(API_URL, headers=HEADERS, json={}, timeout=(5, 60))
+    if response.status_code == requests.codes.forbidden:
+        raise ErisimReddedildi(f"{API_URL}: HTTP 403")
     response.raise_for_status()
     rows = response.json()
     if not isinstance(rows, list):
@@ -74,6 +89,8 @@ def scrape_data():
     print(f"[{datetime.now().strftime('%H:%M:%S')}] Opet station bot started.")
     try:
         rows = _fetch_stations()
+    except ErisimReddedildi:
+        raise
     except Exception as exc:
         print(f"[WARN] Opet station scrape failed: {exc}")
         return [], 0
@@ -91,12 +108,20 @@ def scrape_data():
     } for row in rows), BRAND)
 
 
-if __name__ == "__main__":
+def main() -> int:
     start_time = datetime.now()
-    data, quarantined = scrape_data()
+    try:
+        data, quarantined = scrape_data()
+    except ErisimReddedildi as exc:
+        print(f"[WARN] Opet station API erisimi reddetti: {exc}")
+        return finish_bot_run("opet_station_bot.py", scraped=0, source_gone=True)
     print(f"[INFO] Opet official station rows fetched: {len(data)} "
           f"(karantina: {quarantined})")
     summary = save_station_inventory_to_supabase(data, default_brand=BRAND)
     print(f"[OK] Opet station bot finished in "
           f"{(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("opet_station_bot.py", scraped=len(data), summary=summary))
+    return finish_bot_run("opet_station_bot.py", scraped=len(data), summary=summary)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

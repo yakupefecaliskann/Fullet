@@ -1,7 +1,8 @@
-"""Shell il fiyatları, EPDK'nın açık web servisinden (B9).
+"""Shell ve Opet il fiyatları, EPDK'nın açık web servisinden (B9).
 
 Shell'in kendi fiyat sayfası (turkiyeshell.com/pompatest) 9 Eylül 2026'da
-kapandı. EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka
+kapandı. Opet'in fiyat API'si 24 Aralık 2026'da GitHub sunucularını reddetmeye
+başladı (403). Red dolanılmaz; iki markanın fiyatı da resmî beyandan alınır. EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka
 marka, makinece okunur bir SOAP servisiyle yayımlıyor ("İllere Göre Akaryakıt
 Bayi Fiyatlarına İlişkin XML Web Servisi", sorgu 72). Bir il sorulunca o ildeki
 her markanın her yakıt için son bildirimi döner.
@@ -42,13 +43,16 @@ UC_NOKTA = (
 )
 SORGU_NO = 72
 
-# config.OFFICIAL_REGIONAL_SOURCES içinde olmalı. Yayındaki uygulama (1.0.7)
-# kaynak etiketini bu metinden çıkarır: "shell" geçtiği için "Shell resmi fiyat
-# listesi" yazar; bu, Shell'in EPDK'ya bildirdiği resmî fiyattır.
-KAYNAK = "epdk.gov.tr/bildirim/shell"
-
 # EPDK'daki marka adı → Fullet marka adı.
-MARKALAR = {"SHELL": "Shell"}
+MARKALAR = {"SHELL": "Shell", "OPET": "Opet"}
+
+# Hepsi config.OFFICIAL_REGIONAL_SOURCES içinde olmalı. Yayındaki uygulama (1.0.7)
+# kaynak etiketini bu metinden çıkarır: "opet" geçtiği için "Opet resmi fiyat
+# listesi" yazar; bu, markanın EPDK'ya bildirdiği resmî fiyattır.
+KAYNAKLAR = {
+    "Shell": "epdk.gov.tr/bildirim/shell",
+    "Opet": "epdk.gov.tr/bildirim/opet",
+}
 
 # EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
 # pompadaki standart ürün değildir, alınmaz.
@@ -90,17 +94,17 @@ AYKIRI_ORAN = 0.10
 
 # Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
 # sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
-# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 800 sn'lik
+# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 900 sn'lik
 # zaman aşımına kadar bekler, ikinci denemeyle koşuya ~20 dk eklerdi ve hiçbir şey
 # yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
 ARDISIK_HATA_SINIRI = 5
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
-# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 800 sn'de
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 900 sn'de
 # öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
 # bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
-# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma ~110 sn (PO ve Aytemiz'in
-# tam koşuları en çok 114 sn). 540 + 129 + 114 = 783 sn. 82 bölge yerelde 273 sn
+# okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma marka başına ~110 sn (PO ve
+# Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
 # olağan sürenin ~1,8 katı.
 SURE_BUTCESI_SN = 540
@@ -187,7 +191,7 @@ def il_kayitlari(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str,
             "il": il,
             "ilce": "",
             "fiyatlar": {},
-            "veri_kaynagi": KAYNAK,
+            "veri_kaynagi": KAYNAKLAR[marka],
         })
         kayit["fiyatlar"][yakit] = b.fiyat
     return list(kayitlar.values())
@@ -223,8 +227,8 @@ def tam_kayitlar(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Yakıtlarından biri eksik il kaydını bu koşuda bütünüyle atar.
 
     Yakıt eski bildirim ya da aykırı fiyat yüzünden düşmüş olabilir. Kalan yakıt
-    yazılsaydı yazma yolu eksik yakıtı o ilin bütün Shell istasyonlarında hemen
-    unknown'a çekerdi (İstanbul Avrupa'da 111 istasyon): önceki doğru fiyat
+    yazılsaydı yazma yolu eksik yakıtı markanın o ildeki bütün istasyonlarında hemen
+    unknown'a çekerdi (İstanbul Avrupa'da 111 Shell istasyonu): önceki doğru fiyat
     gizlenir, kapsam ise tam görünürdü. Atılan il kapsamda eksik görünür ve uyarı
     alarmı açar; önceki fiyatları tazelik kuralıyla bayatlar.
     """
@@ -261,7 +265,7 @@ def kazi(
     """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
 
     Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
-    Güncel fiyatı çıkmayan bölgeler uyarıyla listelenir ve kapsamda eksik
+    Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
     görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
     SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
     """
@@ -295,10 +299,11 @@ def kazi(
                 )
                 break
     kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
-    fiyatli_iller = {kayit["il"] for kayit in kayitlar}
-    eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
-    if eksik:
-        print(f"[WARN] EPDK: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
+    for marka in MARKALAR.values():
+        fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
+        eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
+        if eksik:
+            print(f"[WARN] EPDK {marka}: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
     return kayitlar, basarili, len(bolgeler)
 
 
@@ -308,18 +313,20 @@ def main() -> int:
     baslangic = datetime.now()
     print(f"[{baslangic:%H:%M:%S}] EPDK bot started ({len(BOLGE_KODLARI)} bölge).")
     kayitlar, yanit_veren, toplam = kazi()
-    # Kapsam, yanıt veren bölgeyi değil güncel fiyat veren bölgeyi sayar: bir
-    # ilde Shell'in bildirimi kesilir ya da eskirse servis yine yanıt verir, ama
-    # o il yazılmaz. Bu bot için tek bir eksik bölge bile DEGRADED ve uyarı
+    # Hedef marka × bölgedir ve yanıt veren değil güncel fiyat veren sayılır: bir
+    # ilde bir markanın bildirimi kesilir ya da eskirse servis yine yanıt verir,
+    # ama o il yazılmaz. Bölge sayılsaydı bir markanın tamamen kaybolması öbürünün
+    # arkasında görünmezdi. Bu bot için tek bir eksik hedef bile DEGRADED ve uyarı
     # alarmıdır (db_utils.MIN_TARGET_COVERAGE_BY_BOT).
-    fiyatli = len({kayit["il"] for kayit in kayitlar})
+    fiyatli = len({(kayit["marka"], kayit["il"]) for kayit in kayitlar})
+    hedef = toplam * len(MARKALAR)
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
-          f"{fiyatli} bölgede güncel fiyat var.")
-    ozet = save_to_supabase(kayitlar, default_brand="Shell")
+          f"{fiyatli}/{hedef} marka × bölgede güncel fiyat var.")
+    ozet = save_to_supabase(kayitlar)
     print(f"[OK] EPDK finished in {(datetime.now() - baslangic).total_seconds():.1f}s.")
     return finish_bot_run(
         "epdk_bot.py", scraped=len(kayitlar), summary=ozet,
-        targets_ok=fiyatli, targets_total=toplam,
+        targets_ok=fiyatli, targets_total=hedef,
     )
 
 

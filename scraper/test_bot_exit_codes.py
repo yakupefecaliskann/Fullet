@@ -130,7 +130,7 @@ class TargetCoverageTest(unittest.TestCase):
         # Bütün ülkeyi tek istekle okuyan botta kapsama alanları basılmamalı.
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
-            finish_bot_run("opet_bot.py", scraped=81, summary=SaveSummary(1, 1))
+            finish_bot_run("po_bot.py", scraped=81, summary=SaveSummary(1, 1))
         self.assertNotIn("targets_total", buffer.getvalue())
         self.assertNotIn("[COVERAGE]", buffer.getvalue())
 
@@ -203,7 +203,7 @@ class CoveragePersistedTest(unittest.TestCase):
         self.assertEqual(p.get("targets_total"), 150)
 
     def test_non_target_bot_omits_columns(self):
-        # Opet, PO ve Aytemiz tek istekle butun ulkeyi ceker; 0 ile karistirilmamali.
+        # PO ve Aytemiz tek istekle butun ulkeyi ceker; 0 ile karistirilmamali.
         p = self._payload_for()
         self.assertNotIn("targets_ok", p)
         self.assertNotIn("targets_total", p)
