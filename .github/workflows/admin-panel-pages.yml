@@ -75,7 +75,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.ilk_deneme.outputs.page_url || steps.ikinci_deneme.outputs.page_url }}
     outputs:
       adet: ${{ steps.kayit_denetimi.outputs.adet }}
       il_sayfalari: ${{ steps.il_sayfalari.outcome }}
@@ -202,11 +202,31 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
+          # Ad her denemede ayrı: aynı koşu yeniden denenince eski paket durur ve
+          # aynı adda iki paket yayını düşürür (25 Aralık 2026).
+          name: github-pages-${{ github.run_attempt }}
           path: admin_panel/dist
 
+      # GitHub yeni yüklenen paketi bazen hemen göremiyor ("No artifacts named",
+      # 25 Aralık 2026); ilk deneme düşerse kısa bir beklemeden sonra bir kez daha.
       - name: Deploy to GitHub Pages
-        id: deployment
+        id: ilk_deneme
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait before retrying the deploy
+        if: ${{ steps.ilk_deneme.outcome == 'failure' }}
+        shell: bash
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages (retry)
+        id: ikinci_deneme
+        if: ${{ steps.ilk_deneme.outcome == 'failure' }}
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       # Yalnızca yayınlanan veri kaydedilir: önbellek her an canlıdakiyle aynı.
       - name: Keep published data for the next run
