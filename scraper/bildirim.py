@@ -42,7 +42,7 @@ Android bildirim kanalı `KANAL`; mesajın `data` alanında `tur`, `kimlik` ve
 
 Kurallar:
 - Gerçekleşen: zam akışındaki şüpheli olmayan bir olay. Olay ya teyitlidir
-  (en az iki marka) ya da yakıtın tek kaynağı olan markanındır (bugün LPG
+  (en az iki bağımsız kaynak) ya da yakıtın tek kaynağı olan markanındır (bugün LPG
   yalnızca Petrol Ofisi'nden gelir). Olay son GERCEKLESEN_PENCERESI içinde
   başlamış olmalı. Aynı yakıt ve yönde, olay zamanları GERCEKLESEN_SOGUMA'dan
   yakın ikinci bir bildirim gitmez (zam_tespiti: aynı yakıtta iki ayrı olay
