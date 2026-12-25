@@ -1,10 +1,10 @@
 # Fullet
 
 Türkiye için Android akaryakıt fiyatı uygulaması. Yakındaki istasyonları
-haritada gösterir; Petrol Ofisi, Opet, TotalEnergies, TP ve Aytemiz için
-benzin ve motorin fiyatlarını (kaynağın yayımladığı yerde LPG'yi de)
-markaların resmî kaynaklarından, Shell'in benzin ve motorin fiyatını EPDK'nın
-resmî fiyat bildirimlerinden alır.
+haritada gösterir; Petrol Ofisi, TotalEnergies, TP ve Aytemiz için benzin ve
+motorin fiyatlarını (kaynağın yayımladığı yerde LPG'yi de) markaların resmî
+kaynaklarından, Shell ve Opet'in benzin ve motorin fiyatını EPDK'nın resmî
+fiyat bildirimlerinden alır.
 
 Fiyatlar **il bazlıdır**: markalar fiyatı il düzeyinde yayımlar (İstanbul'da
 yakaya, bazı markalarda ilçeye göre ayrılır) ve uygulama bunu istasyon kartında

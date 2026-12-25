@@ -88,7 +88,9 @@ def evaluate_bot_silence(
     detay = f"veri yazan son koşu {yas:.0f} saat önce ({son_kosu.date()})"
     etiket = f"bot silence {bot_name}"
 
-    if outage is not None and yas <= warn_hours:
+    # Arızadan önceki yakın başarı iyileşme değildir: haftalık botun son başarısı,
+    # kaynak kapandıktan sonra da günlerce warn_hours içinde kalır.
+    if outage is not None and yas <= warn_hours and son_kosu.date() > outage.since:
         return [
             (
                 "fail",
@@ -117,7 +119,7 @@ def son_calisan_kosu(service, bot_name: str) -> datetime | None:
     'degraded' da sayılır (telemetry.NON_FAILURE_STATUSES): veri yazıldı, yalnızca
     hedeflerin bir kısmı okunamadı ve bunun kendi uyarı alarmı var. Sayılmasaydı
     epdk_bot'un tek bir eksik bölgesi (eşik %100) 24 saat sonra bu taramayı
-    "bot sessiz" diye kırmızıya çevirirdi; bot oysa 81/82 bölgeyi yazıyor.
+    "bot sessiz" diye kırmızıya çevirirdi; bot oysa 164 hedefin 163'ünü yazıyor.
     """
     rows = (
         service.table("bot_runs")

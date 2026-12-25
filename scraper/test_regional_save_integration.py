@@ -325,7 +325,7 @@ class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
         self.assertAlmostEqual(prices[("mahalle", "Kursunsuz 95")], 74.9, places=2)
 
     def test_il_yolu(self):
-        """epdk_bot, PO, Opet ve Aytemiz bu yolu (save_to_supabase) kullanır."""
+        """epdk_bot, PO ve Aytemiz bu yolu (save_to_supabase) kullanır."""
         client = _RecordingClient()
 
         def targets(item):

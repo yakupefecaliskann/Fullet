@@ -67,7 +67,7 @@ def _apply_sanity_gate_for_brands(
 # okunması gereken hedef oranı. Altına düşen koşu başarısız DEĞİL 'degraded'
 # sayılır — gerekçe için bkz. finish_bot_run.
 MIN_TARGET_COVERAGE = 0.70
-# Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 82/82 bölge,
+# Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 2 marka × 82 bölge,
 # Total ve TP 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek
 # eksik il, markanın o ildeki bütün istasyonlarının fiyatı tazelenmedi demektir
 # (ör. İstanbul Avrupa'da 111 Shell istasyonu).
@@ -137,7 +137,7 @@ def finish_bot_run(
         # bilgisi kaynağın ölü olmasından bağımsız olarak doğrudur ve
         # telemetride görünmeye devam etmeli.
         print(
-            f"[KAYNAK-YOK] {bot_name}: kaynağın ayakta olmadığı DOĞRULANDI — "
+            f"[KAYNAK-YOK] {bot_name}: kaynağa erişilemediği DOĞRULANDI — "
             "hedefler denenmedi. Bu bir parser hatası değil."
         )
         return EXIT_SOURCE_GONE

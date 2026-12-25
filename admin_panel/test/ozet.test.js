@@ -248,13 +248,13 @@ describe('genelDurum', () => {
   it('kısmi ve başarısız botlar tonlarına göre ayrı satırda', () => {
     const fiyatKosusu = fiyatKosusuOzeti([
       kosu('po_bot.py', 'success', 1),
-      kosu('opet_bot.py', 'degraded', 1, { targets_ok: 74, targets_total: 81 }),
+      kosu('epdk_bot.py', 'degraded', 1, { targets_ok: 157, targets_total: 164 }),
       kosu('tp_bot.py', 'failed', 1),
       kosu('total_bot.py', 'timeout', 1),
     ], SIMDI);
     expect(genelDurum({ ...temiz, fiyatKosusu }, SIMDI).nedenler).toEqual([
       { ton: 'kotu', metin: 'TotalEnergies, Türkiye Petrolleri: son koşu sorunlu' },
-      { ton: 'uyari', metin: 'Opet: son koşu kısmi (74/81 hedef)' },
+      { ton: 'uyari', metin: 'Shell ve Opet (EPDK): son koşu kısmi (157/164 hedef)' },
     ]);
   });
 
