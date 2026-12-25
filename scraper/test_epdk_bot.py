@@ -357,10 +357,12 @@ class MainTest(unittest.TestCase):
         kayitlar = [{"marka": "Shell", "il": il, "ilce": "", "fiyatlar": {"Motorin": 87.1},
                      "veri_kaynagi": e.KAYNAKLAR["Shell"]} for il in ("ANKARA", "IZMIR")]
         with unittest.mock.patch.object(e, "kazi", return_value=(kayitlar, 3, 3)), \
+             unittest.mock.patch.object(e, "kayip_marka_alarmi") as alarm, \
              unittest.mock.patch.object(db_utils, "save_to_supabase") as kaydet, \
              unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=0) as bitir, \
              unittest.mock.patch("builtins.print"):
             self.assertEqual(e.main(), 0)
+        alarm.assert_called_once()
         kaydet.assert_called_once_with(kayitlar)
         self.assertEqual((bitir.call_args.kwargs["targets_ok"], bitir.call_args.kwargs["targets_total"]), (2, 6))
 
@@ -378,6 +380,24 @@ class KayitHattiTest(unittest.TestCase):
         sonuc = normalize_scraped_item(kayit)
         self.assertEqual((sonuc["il"], sonuc["ilce"], sonuc["veri_kaynagi"]),
                          ("ISTANBUL", "AVRUPA", e.KAYNAKLAR["Shell"]))
+
+    def test_hic_fiyati_gelmeyen_marka_kendi_hata_alarmini_acar(self):
+        acilan, kapanan = [], []
+        e.kayip_marka_alarmi([{"marka": "Shell"}], lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
+        self.assertEqual([(a["severity"], a["source"], a["title"]) for a in acilan],
+                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi")])
+        self.assertEqual(kapanan, [{"source": "epdk", "title": "Shell: EPDK'dan hiç fiyat gelmedi"}])
+
+    def test_servis_tumden_kapaliysa_marka_alarmi_acilmaz(self):
+        import db_utils
+
+        with unittest.mock.patch.object(e, "kazi", return_value=([], 0, 82)), \
+             unittest.mock.patch.object(e, "kayip_marka_alarmi") as alarm, \
+             unittest.mock.patch.object(db_utils, "save_to_supabase"), \
+             unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=1), \
+             unittest.mock.patch("builtins.print"):
+            e.main()
+        alarm.assert_not_called()
 
     def test_yayindaki_uygulama_kaynagi_markanin_adiyla_etiketler(self):
         # fullet_flutter station_bottom_sheet._sourceLabel sırayla bu parçaları arar;

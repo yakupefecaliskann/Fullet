@@ -110,11 +110,19 @@ SUPHELI_ORAN = 0.30
 # Ülke medyanında markalar arası olağan fark 0,13 TL'dir (19 Aralık ölçümü).
 DUZELTME_ESIGI_TL = 1.0
 
+# Aynı kaynaktan okunan markalar birbirini teyit etmez: EPDK servisindeki tek bir
+# bozukluk ikisini birden kaydırır (epdk_bot.KAYNAKLAR).
+ORTAK_KAYNAK = {"Shell": "EPDK", "Opet": "EPDK"}
+
 SAYFA_BOYUTU = 1000
 
 
 def _yuvarla(deger: float) -> float:
     return round(deger, 2)
+
+
+def _bagimsiz_kaynak_sayisi(markalar: Iterable[str]) -> int:
+    return len({ORTAK_KAYNAK.get(marka, marka) for marka in markalar})
 
 
 def _gorunur(istasyon: Mapping[str, Any]) -> bool:
@@ -172,7 +180,7 @@ class PiyasaOlayi:
 
     @property
     def teyitli(self) -> bool:
-        return len(self.marka_farklari) >= 2
+        return _bagimsiz_kaynak_sayisi(self.marka_farklari) >= 2
 
     @property
     def supheli(self) -> bool:
@@ -331,7 +339,7 @@ def piyasa_olaylari(olaylar: Iterable[MarkaOlayi]) -> list[PiyasaOlayi]:
     sonuc = []
     for (yakit, yon), gruplar in acik.items():
         for grup in gruplar:
-            tek_markali = len(grup.farklar) == 1
+            tek_kaynakli = _bagimsiz_kaynak_sayisi(grup.farklar) == 1
             asiri = any(abs(oran) > SUPHELI_ORAN for oran in grup.oranlar.values())
             sonuc.append(PiyasaOlayi(
                 yakit=yakit,
@@ -340,7 +348,7 @@ def piyasa_olaylari(olaylar: Iterable[MarkaOlayi]) -> list[PiyasaOlayi]:
                 zaman=grup.zaman,
                 marka_farklari=dict(sorted(grup.farklar.items())),
                 marka_baslangiclari=dict(sorted(grup.baslangiclar.items())),
-                supheli_neden="oran" if tek_markali and asiri else None,
+                supheli_neden="oran" if tek_kaynakli and asiri else None,
             ))
     return sorted(sonuc, key=lambda o: (o.zaman, o.yakit, o.yon))
 
@@ -408,11 +416,11 @@ def duzeltmeleri_isaretle(
     olaylar: Iterable[MarkaOlayi],
     seviye: SeviyeFonksiyonu,
 ) -> list[PiyasaOlayi]:
-    """Bir fiyat düzeltmesi olan tek markalı piyasa olayını şüpheli işaretler.
+    """Bir fiyat düzeltmesi olan tek kaynaklı piyasa olayını şüpheli işaretler.
 
-    Seviye diğer markalardan ölçülür. Zamı ilk uygulayan markada diğerlerinin
+    Seviye olayda olmayan markalardan ölçülür. Zamı ilk uygulayan markada diğerlerinin
     fiyatı onun eski fiyatına eşittir ve olay işaretlenmez. Teyitli (en az iki
-    markalı) olaya bu kural uygulanmaz: birbirinden bağımsız iki kaynağın aynı
+    kaynaklı) olaya bu kural uygulanmaz: birbirinden bağımsız iki kaynağın aynı
     yönde benzer tutarda değişmesi zaten teyittir, geri hesaplanan seviyenin
     hata payı ise gerçek bir zammı gizleyebilir (ilk denemede envanteri sonradan
     büyüyen TP yüzünden Kasım'ın beş gerçek indirimi böyle işaretlenmişti).
@@ -421,10 +429,10 @@ def duzeltmeleri_isaretle(
     sonuc = []
     for piyasa_olayi in piyasa:
         if not piyasa_olayi.supheli and not piyasa_olayi.teyitli:
-            [(marka, an)] = piyasa_olayi.marka_baslangiclari.items()
-            marka_olayi = dizin[(marka, piyasa_olayi.yakit, an)]
-            duzey = seviye(piyasa_olayi.yakit, piyasa_olayi.zaman, frozenset({marka}))
-            if duzey is not None and _duzeltme_mi(marka_olayi.eski, marka_olayi.eski + marka_olayi.fark, duzey):
+            baslangiclar = piyasa_olayi.marka_baslangiclari
+            duzey = seviye(piyasa_olayi.yakit, piyasa_olayi.zaman, frozenset(baslangiclar))
+            marka_olaylari_ = [dizin[(marka, piyasa_olayi.yakit, an)] for marka, an in baslangiclar.items()]
+            if duzey is not None and all(_duzeltme_mi(o.eski, o.eski + o.fark, duzey) for o in marka_olaylari_):
                 piyasa_olayi = replace(piyasa_olayi, supheli_neden="duzeltme")
         sonuc.append(piyasa_olayi)
     return sonuc

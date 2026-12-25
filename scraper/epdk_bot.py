@@ -311,8 +311,26 @@ def kazi(
     return kayitlar, basarili, len(bolgeler)
 
 
+def kayip_marka_alarmi(kayitlar: list[dict[str, Any]], alarm_ac: Callable[..., None],
+                       alarm_kapat: Callable[..., None]) -> None:
+    """Hiç fiyatı gelmeyen marka için kendi hata alarmını açar, gelince kapatır.
+
+    Kapsam uyarısı (run_all_bots) tek eksik ille bütün bir markanın kaybını aynı
+    başlıkla bildirir; o uyarı zaten açıksa Discord'a yeni mesaj gitmezdi.
+    """
+    gelen = {kayit["marka"] for kayit in kayitlar}
+    for marka in MARKALAR.values():
+        baslik = f"{marka}: EPDK'dan hiç fiyat gelmedi"
+        if marka in gelen:
+            alarm_kapat(source="epdk", title=baslik)
+        else:
+            alarm_ac(severity="error", source="epdk", title=baslik,
+                     message=f"{marka} için bir ilde bile güncel fiyat yok. Marka adı değişmiş ya da "
+                             "bildirim kesilmiş olabilir; fiyatlar 48 saat sonra gizlenir.")
+
+
 def main() -> int:
-    from db_utils import finish_bot_run, save_to_supabase
+    from db_utils import create_system_alert, finish_bot_run, resolve_system_alerts, save_to_supabase
 
     baslangic = datetime.now()
     print(f"[{baslangic:%H:%M:%S}] EPDK bot started ({len(BOLGE_KODLARI)} bölge).")
@@ -326,6 +344,8 @@ def main() -> int:
     hedef = toplam * len(MARKALAR)
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
           f"{fiyatli}/{hedef} marka × bölgede güncel fiyat var.")
+    if yanit_veren:  # servis tümden kapalıysa botun kendi alarmı yeter
+        kayip_marka_alarmi(kayitlar, create_system_alert, resolve_system_alerts)
     ozet = save_to_supabase(kayitlar)
     print(f"[OK] EPDK finished in {(datetime.now() - baslangic).total_seconds():.1f}s.")
     return finish_bot_run(

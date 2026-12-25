@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import sys
-from collections import Counter
+import statistics
+from collections import Counter, defaultdict
 from typing import NamedTuple
 
 from db_utils import (
@@ -75,6 +76,15 @@ EXPECTED_FUELS = {
 # satır da eşiği dolduruyordu.
 MIN_FUEL_COVERAGE = 0.90
 
+# Bir markanın ülke medyanı, bütün markaların ortancasından bu kadar uzaksa kaynağı
+# donmuş ya da bozuk olabilir. Kaynak yanıt verip eski fiyatı döndürürse satırlar
+# "fresh" kalır ve tazelik kontrolü bunu görmez. Olağan fark 0,13 TL (19 Aralık
+# 2026), en küçük gerçek zam 0,80 TL'dir.
+MAX_SEVIYE_FARKI_TL = 1.0
+# Karşılaştırma için gereken en az marka: EPDK'nın iki markası birlikte donsa da
+# ortanca sağlam markalarda kalmalı. LPG'yi yalnızca PO veriyor.
+MIN_KIYAS_MARKASI = 5
+
 # Tek tanım kaynağı: scraper/freshness.py (yol haritası S0-4).
 MAX_PRICE_AGE_HOURS = STALE_MAX_HOURS
 VERIFIED_SOURCES = OFFICIAL_REGIONAL_SOURCES | OFFICIAL_STATION_SOURCES
@@ -88,6 +98,8 @@ class ReportWarning(NamedTuple):
     brand: str
     kind: str
     message: str
+    # False: alarm açılır ama rapor kırmızı bitmez.
+    blocks: bool = True
 
     @property
     def title(self) -> str:
@@ -147,6 +159,28 @@ def _fuel_coverage_warnings(brand, active, prices):
     return warnings
 
 
+def _seviye_uyarilari(medyanlar):
+    """`medyanlar[yakit][marka]`: fiyatı piyasa seviyesinden kopan markaları uyarır.
+
+    Raporu kırmızıya çevirmez: markalar zammı en çok 37 saat arayla uyguluyor ve o
+    arada fark gerçektir. Seviye yakınlaşınca alarm sonraki raporda kapanır.
+    """
+    uyarilar = []
+    for yakit, markalar in medyanlar.items():
+        if len(markalar) < MIN_KIYAS_MARKASI:
+            continue
+        piyasa = statistics.median(markalar.values())
+        for marka, fiyat in markalar.items():
+            if abs(fiyat - piyasa) > MAX_SEVIYE_FARKI_TL:
+                uyarilar.append(ReportWarning(
+                    marka, f"{yakit} piyasadan kopuk",
+                    f"{marka}: {yakit} median {fiyat:.2f} TL, market {piyasa:.2f} TL "
+                    f"(> {MAX_SEVIYE_FARKI_TL:.2f} TL apart; source may be frozen)",
+                    blocks=False,
+                ))
+    return uyarilar
+
+
 def _age_text(value):
     hours = age_hours(value)
     if hours is None:
@@ -179,6 +213,7 @@ def main() -> int:
     total_visible = 0
     total_prices = 0
     warnings = []
+    medyanlar = defaultdict(dict)
 
     for brand in BRANDS:
         stations = _select_brand_stations(brand)
@@ -197,6 +232,10 @@ def main() -> int:
         # tabloda "LPG:2586" görünüyordu (Aralık 2026).
         shown_prices = [row for row in prices if is_shown_price(row)]
         fuels = Counter(row.get("yakit_tipi") for row in shown_prices)
+        for fuel in fuels:
+            medyanlar[fuel][brand] = statistics.median(
+                float(row["fiyat"]) for row in shown_prices if row.get("yakit_tipi") == fuel
+            )
         # Tazelik `son_dogrulama`'ya bakar, `son_guncelleme`'ye DEĞİL:
         # birincisi her başarılı kazımada, ikincisi yalnızca fiyat
         # değiştiğinde ilerler (bkz. freshness.py). Bu ayrım S0-4'te
@@ -264,6 +303,8 @@ def main() -> int:
             f"{_age_text(latest):>7}"
         )
 
+    warnings.extend(_seviye_uyarilari(medyanlar))
+
     print("-" * 85)
     print(f"User-visible stations: {total_visible}")
     print(f"Total active stations: {total_active}")
@@ -285,7 +326,10 @@ def main() -> int:
     # bu ayrıcalık kendiliğinden biter ve marka yeniden bloklayıcı olur.
     acknowledged = []
     blocking = []
+    informational = [warning for warning in warnings if not warning.blocks]
     for warning in warnings:
+        if not warning.blocks:
+            continue
         outage = active_outage_for_brand(warning.brand)
         (acknowledged if outage else blocking).append((warning, outage))
 
@@ -297,7 +341,7 @@ def main() -> int:
 
     if warnings:
         print("\nWarnings")
-        for warning, _ in blocking:
+        for warning in [w for w, _ in blocking] + informational:
             print(f"[WARN] {warning.message}")
             create_system_alert(
                 severity="warning",
@@ -322,8 +366,8 @@ def main() -> int:
         if blocking:
             return 1
         print(
-            "\n[OK] Bloklayıcı uyarı yok; kalanların tamamı known_outages.py'de "
-            "kayıtlı ve gözden geçirme tarihi henüz gelmedi."
+            "\n[OK] Bloklayıcı uyarı yok; kalanlar known_outages.py'de kayıtlı ve gözden "
+            "geçirme tarihi henüz gelmedi ya da yalnızca bilgi (piyasadan kopuk fiyat)."
         )
         return 0
 
