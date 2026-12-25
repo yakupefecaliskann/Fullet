@@ -144,6 +144,63 @@ class CalistirTest(unittest.TestCase):
         self.assertEqual((kod, [s for s, _ in acilan]), (1, ["error", "warning"]))
 
 
+class IkinciKaynakTest(unittest.TestCase):
+    BUGUN = date(2026, 12, 25)
+
+    def _uyusmuyor(self, fiyat, degisim, epdk=91.40, bildirim=date(2026, 12, 20)):
+        return y.uyusmuyor_mu({"fiyat": fiyat, "son_guncelleme": degisim}, epdk, bildirim, self.BUGUN)
+
+    def test_yakin_fiyat_uyusur(self):
+        self.assertFalse(self._uyusmuyor(91.70, "2026-12-20T03:30:00+00:00"))
+
+    def test_zam_gunundeki_fark_sayilmaz(self):
+        """Site ya da EPDK dün değiştiyse öbürü henüz yetişmemiş olabilir."""
+        self.assertFalse(self._uyusmuyor(93.50, "2026-12-24T03:30:00+00:00"))
+        self.assertFalse(self._uyusmuyor(93.50, "2026-12-20T03:30:00+00:00", bildirim=date(2026, 12, 24)))
+
+    def test_suren_fark_iki_yonde_de_sayilir(self):
+        self.assertTrue(self._uyusmuyor(93.50, "2026-12-22T03:30:00+00:00"))  # bot yanlış okuyor
+        self.assertTrue(self._uyusmuyor(89.00, "2026-12-10T03:30:00+00:00", bildirim=date(2026, 12, 23)))  # bot eskide
+
+    def _denetle(self, say, kayitlar=None):
+        acilan, kapanan = [], []
+        if kayitlar is None:
+            kayitlar = [_kayit(m, 78.40, 90.30) for m in ("Shell", "Opet", "Petrol Ofisi")]
+        with unittest.mock.patch("telemetry.create_system_alert", lambda **k: acilan.append((k["severity"], k["title"]))), \
+             unittest.mock.patch("telemetry.resolve_system_alerts", lambda **k: kapanan.append(k["title"])), \
+             unittest.mock.patch("builtins.print"):
+            return y.ikinci_kaynakla_denetle("Petrol Ofisi", kayitlar, say=say), acilan, kapanan
+
+    def test_tek_yakittaki_yaygin_fark_alarm_acar(self):
+        sonuc = self._denetle(lambda *_: {"Kursunsuz 95": (0, 100), "Motorin": (21, 100)})
+        self.assertEqual(sonuc, (True, [("error", "Petrol Ofisi fiyatı EPDK bildirimiyle uyuşmuyor")], []))
+
+    def test_tek_tuk_fark_alarmi_kapatir(self):
+        sonuc = self._denetle(lambda *_: {"Kursunsuz 95": (4, 100), "Motorin": (20, 100)})
+        self.assertEqual(sonuc, (True, [], ["Petrol Ofisi fiyatı EPDK bildirimiyle uyuşmuyor"]))
+
+    def test_epdk_okunamadiysa_alarm_durumu_degismez(self):
+        self.assertEqual(self._denetle(lambda *_: self.fail("sayılmamalı"), []), (True, [], []))
+        self.assertEqual(self._denetle(lambda *_: {}), (True, [], []))
+
+    def test_denetim_hatasi_kosuyu_kirmizi_yapar(self):
+        def say(*_):
+            raise ConnectionError("koptu")
+        self.assertEqual(self._denetle(say), (False, [], []))
+        with unittest.mock.patch("telemetry.resolve_system_alerts"), unittest.mock.patch("builtins.print"):
+            self.assertEqual(y.calistir([], [], denetle=lambda *_: False), 1)
+
+    def test_kayitli_fiyatlar_yakit_yakit_sayilir(self):
+        kayit = _kayit("Petrol Ofisi", 78.40, 90.30, gun="2026-01-05")
+        eski = "2026-01-02T03:30:00+00:00"
+        mevcut = {("a", "Kursunsuz 95"): {"fiyat": 78.40, "son_guncelleme": eski},
+                  ("a", "Motorin"): {"fiyat": 88.00, "son_guncelleme": eski}}
+        with unittest.mock.patch("database_writes._load_brand_stations", return_value=[]), \
+             unittest.mock.patch("matching._regional_targets_from_loaded", return_value=[{"id": "a"}, {"id": "b"}]), \
+             unittest.mock.patch.object(y, "_mevcut_fiyatlar", return_value=mevcut):
+            self.assertEqual(y.farklari_say("Petrol Ofisi", [kayit]), {"Kursunsuz 95": (0, 1), "Motorin": (1, 1)})
+
+
 class BaglantiTest(unittest.TestCase):
     def test_her_fiyat_botunun_ya_yedegi_var_ya_epdkdir(self):
         self.assertEqual(set(run_all_bots.PRICE_BOTS) - set(y.YEDEKLI_BOTLAR), {"epdk_bot.py"})
