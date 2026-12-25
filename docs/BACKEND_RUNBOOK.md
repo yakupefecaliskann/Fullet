@@ -536,8 +536,8 @@ uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazi
    "Yükseliyor" görünür. `arsiv` şeması Data API'de açık değil, anon ve
    authenticated'ın erişimi kaldırıldı.
 
-Bot, güncel fiyatı çıkmayan bölgeleri `[WARN] EPDK: güncel fiyatı olmayan ...`
-satırında listeler; tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
+Bot, güncel fiyatı çıkmayan bölgeleri marka marka listeler (`[WARN] EPDK Shell:
+güncel fiyatı olmayan ...`, `[WARN] EPDK Opet: ...`); tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
 uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
 iller medyanından %10'dan fazla saparsa (`AYKIRI_ORAN`) ya da bir yakıtın son
 bildirimi 21 günden eskiyse (`MAX_BILDIRIM_YASI`) o il bu koşuda hiç yazılmaz
@@ -550,7 +550,7 @@ koşusundan önceye değil. İlk koşudan sonra:
 
 | Ne | Beklenen |
 |---|---|
-| `bot_runs` epdk_bot.py | `success`, 82/82 hedef, ~300–350 sn |
+| `bot_runs` epdk_bot.py | `success`, 82/82 hedef, ~300–350 sn (Opet eklenince 164/164) |
 | Shell Kurşunsuz 95 ve Motorin | ikisinde de 1.326 `fresh` (1.296 güncelleme + 30 yeni satır) |
 | Shell LPG | 868 `unknown` (dokunulmaz) |
 | Shell'in yeni `fiyat_gecmisi` satırı | 0 (önceki fiyat `unknown`'dı) |
@@ -570,6 +570,33 @@ Migration `20261110130000`'daki `marka = 'Shell'` görünürlük istisnaları bi
 yerinde: Shell fiyat aldıkça zaten görünür; EPDK servisi düşerse Shell yine
 haritadan kaybolmaz, fiyatsız konum olarak kalır. Kaldırmak bir DB değişikliğidir
 ve ayrı onay ister.
+
+#### Opet de EPDK'da (25 Aralık 2026)
+
+Opet'in fiyat API'si (`api.opet.com.tr/api/fuelprices/allprices`) 24 Aralık 21:20
+UTC'den beri GitHub sunucularına 403 dönüyor; istasyon ucu da öyle. Red dolanılmaz
+(vekil sunucu, başka adres yok). `opet_bot.py` silindi, Opet'in benzin ve motorini
+aynı EPDK yanıtından okunuyor; kaynak etiketi `epdk.gov.tr/bildirim/opet`.
+
+Ölçüm (25 Ara 2026, 82 bölge, iki yakıt, Opet'in kendi il listesiyle): EPDK her
+bölgede var, hiçbir yerde listeden ucuz değil. 164 değerin 158'inde fark 0–5 kuruş;
+kalan 6 değer üç ilde: Muğla (benzin +26, motorin +18 kuruş), Balıkesir (+12, +22),
+Çanakkale (+13, +13). Bu illerde liste merkez ilçeyi verir, EPDK il fiyatını.
+Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya da bildirim
+çıkmaz; fiyat geçmişine kuruşluk bir satır düşer (günlük kıpırtı da öyle yazılır).
+
+- Hedef artık marka × bölge: 2 × 82 = 164. Bir marka EPDK'dan tamamen kaybolursa
+  kapsam %50'ye iner ve uyarı alarmı açılır.
+- `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
+  kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
+  istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.
+- Silinen botun açık alarmlarını kendi başarılı koşusu kapatırdı; artık kapatacak
+  koşu yok. Birleştirmeden sonra bir kez elle kapatılır (`FULLET_DRY_RUN=0` ile;
+  kuru modda işlev sessizce döner): `resolve_system_alerts(source="bot:opet_bot.py")`.
+- İlk koşuda beklenen: 164/164 hedef, ~440–525 sn; Opet'in iki yakıtında 1.286'şar
+  `fresh`; ~2.160 yeni kuruşluk `fiyat_gecmisi` satırı; yeni zam olayı yok.
+- Geri alma: `git revert`. Opet API'si yine 403 veriyorsa fiyatlar 48 saatte
+  gizlenir.
 
 Aşağıdaki metin 10 Kasım kararının kaydıdır.
 

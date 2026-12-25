@@ -251,9 +251,19 @@ class HealthCheckSilenceTest(unittest.TestCase):
         self.assertIn("GEÇTİ", rows[0][2])
 
     def test_recovered_bot_with_lingering_record_demands_cleanup(self):
-        levels, rows = self._levels(yas=1.0, outage=_outage())
+        levels, rows = self._levels(
+            yas=1.0, son_kosu=datetime(2026, 9, 10, tzinfo=timezone.utc), outage=_outage(since=date(2026, 9, 9))
+        )
         self.assertIn("fail", levels)
         self.assertIn("kaydı SİL", rows[0][2])
+
+    def test_success_before_the_outage_is_not_recovery(self):
+        """Haftalık botun son başarısı arızadan önce ama hâlâ eşik içinde: kayıt bayat değil."""
+        levels, _ = self._levels(
+            yas=100.0, warn_hours=192, fail_hours=216,
+            son_kosu=datetime(2026, 12, 20, 7, tzinfo=timezone.utc), outage=_outage(since=date(2026, 12, 24)),
+        )
+        self.assertEqual(levels, ["ok"])
 
     def test_healthy_bot_without_record_is_ok(self):
         levels, _ = self._levels(yas=1.0)
@@ -263,7 +273,7 @@ class HealthCheckSilenceTest(unittest.TestCase):
         """Kayıt bot adına bağlı; başka bir botun sessizliği etkilenmemeli."""
         with unittest.mock.patch.object(known_outages, "KNOWN_OUTAGES", (_outage(),)):
             self.assertIsNotNone(active_outage_for_bot("dummy_bot.py"))
-            self.assertIsNone(active_outage_for_bot("opet_bot.py"))
+            self.assertIsNone(active_outage_for_bot("po_bot.py"))
 
 
 class RegistryIntegrityTest(unittest.TestCase):
@@ -320,6 +330,47 @@ class ShellRotationTest(unittest.TestCase):
         self.assertNotIn("Shell", ops_report.LOCATION_ONLY_BRANDS)
         self.assertEqual(ops_report.EXPECTED_FUELS["Shell"], ("Kursunsuz 95", "Motorin"))
         self.assertIn("Shell", ops_report.BRANDS)
+
+
+class OpetRotationTest(unittest.TestCase):
+    """Opet API'si GitHub'ı reddediyor: fiyat EPDK'dan, envanter bilinen arıza."""
+
+    def test_opet_fiyati_epdk_botundan_gelir(self):
+        import epdk_bot
+        import ops_report
+
+        self.assertNotIn("opet_bot.py", run_all_bots.PRICE_BOTS)
+        self.assertIn("Opet", epdk_bot.MARKALAR.values())
+        self.assertEqual(ops_report.EXPECTED_FUELS["Opet"], ("Kursunsuz 95", "Motorin"))
+
+    def test_envanter_kaydi_fiyat_uyarilarini_susturmaz(self):
+        self.assertIsNotNone(outage_for_bot("opet_station_bot.py"))
+        self.assertIsNone(known_outages.outage_for_brand("Opet"))
+
+
+class OpetEnvanterErisimiTest(unittest.TestCase):
+    """403 "kaynak kapalı", başka her hata "bot kırık" sayılır."""
+
+    def _kos(self, durum):
+        import requests
+
+        import opet_station_bot
+
+        yanit = requests.Response()
+        yanit.status_code = durum
+        with unittest.mock.patch.object(opet_station_bot.HTTP, "post", return_value=yanit), \
+                unittest.mock.patch.object(opet_station_bot, "save_station_inventory_to_supabase",
+                                           return_value=SaveSummary()) as kaydet, \
+                contextlib.redirect_stdout(io.StringIO()):
+            return opet_station_bot.main(), kaydet.called
+
+    def test_403_kaynak_kapali_doner_ve_yazma_denenmez(self):
+        self.assertEqual(self._kos(403), (EXIT_SOURCE_GONE, False))
+
+    def test_baska_hata_kirmizi_kalir(self):
+        for durum in (401, 404, 500):
+            with self.subTest(durum=durum):
+                self.assertEqual(self._kos(durum)[0], 1)
 
 
 class SupabaseKeyRoleTest(unittest.TestCase):

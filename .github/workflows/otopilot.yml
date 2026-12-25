@@ -93,8 +93,8 @@ jobs:
     #
     # En kötü hâl (run_all_bots: bir gruptaki botlar paralel, gruplar sıralı,
     # her bot 1 + BOT_MAX_RETRIES deneme, arada 20 sn): istasyon grubu
-    # shell_station_bot 2 x 900 + 20 ≈ 30 dk; fiyat grubu epdk_bot 2 x 800 + 20
-    # ≈ 27 dk; haber 2 x 90 + 20 sn ≈ 3 dk. "all" modunda ~61 dk + kurulum.
+    # shell_station_bot 2 x 900 + 20 ≈ 30 dk; fiyat grubu epdk_bot 2 x 900 + 20
+    # ≈ 30 dk; haber 2 x 90 + 20 sn ≈ 3 dk. "all" modunda ~64 dk + kurulum.
     # 75 dk yeter.
     #
     # Geçmiş: tarayıcılı shell_bot (20 Ara 2026'da silindi) tek başına 2100 sn
@@ -118,7 +118,7 @@ jobs:
           pip install -r requirements.txt
           pip check
           # Chromium KURULMUYOR: tarayıcı isteyen tek bot eski shell_bot.py'ydi
-          # ve 20 Ara 2026'da silindi. Shell fiyatı artık EPDK'nın SOAP
+          # ve 20 Ara 2026'da silindi. Shell ve Opet fiyatı EPDK'nın SOAP
           # servisinden düz HTTP ile geliyor (epdk_bot.py).
 
       - name: Resolve bot mode

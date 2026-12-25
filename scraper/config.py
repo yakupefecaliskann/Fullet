@@ -22,14 +22,17 @@ VALID_BRANDS = {
 }
 
 OFFICIAL_REGIONAL_SOURCES = {
+    # 25 Ara 2026'ya kadarki Opet kaynağı. EPDK'dan yeniden yazılmamış satırlar hâlâ
+    # bunu taşır; resmî kaynak olduğu için listede kalır (Shell'in eski sitesi gibi).
     "api.opet.com.tr/api/fuelprices/allprices",
     "petrolofisi.com.tr/akaryakit-fiyatlari",
     "aytemiz.com.tr/akaryakit-fiyatlari",
     "turkiyeshell.com/pompatest/History.aspx",
     "apimobile.guzelenerji.com.tr/exapi/fuel_prices",
     "www.tppd.com.tr/akaryakit-fiyatlari",
-    # Shell, EPDK'ya bildirdiği il fiyatlarından (epdk_bot.KAYNAK).
+    # Shell ve Opet, EPDK'ya bildirdikleri il fiyatlarından (epdk_bot.KAYNAKLAR).
     "epdk.gov.tr/bildirim/shell",
+    "epdk.gov.tr/bildirim/opet",
 }
 
 OFFICIAL_STATION_SOURCES = {

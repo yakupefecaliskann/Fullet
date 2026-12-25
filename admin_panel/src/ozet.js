@@ -25,7 +25,7 @@ export const YAKIT_ADLARI = { 'Kursunsuz 95': 'Benzin', Motorin: 'Motorin', LPG:
 // yokluğu arıza değildir.
 export const BEKLENEN_YAKITLAR = {
   'Petrol Ofisi': ['Kursunsuz 95', 'Motorin', 'LPG'],
-  // EPDK'da Shell LPG'si var ama hangi istasyonun sattığı bilinmediği için yazılmıyor.
+  // EPDK'da Shell ve Opet LPG'si var ama hangi istasyonun sattığı bilinmediği için yazılmıyor.
   Shell: ['Kursunsuz 95', 'Motorin'],
   Opet: ['Kursunsuz 95', 'Motorin'],
   TotalEnergies: ['Kursunsuz 95', 'Motorin'],
@@ -86,7 +86,7 @@ export const KULLANIM_PENCERELERI = {
 export const GOSTERILEN_SURUM_SAYISI = 5;
 
 // run_all_bots.PRICE_BOTS.
-export const FIYAT_BOTLARI = ['po_bot.py', 'opet_bot.py', 'epdk_bot.py', 'total_bot.py', 'aytemiz_bot.py', 'tp_bot.py'];
+export const FIYAT_BOTLARI = ['po_bot.py', 'epdk_bot.py', 'total_bot.py', 'aytemiz_bot.py', 'tp_bot.py'];
 // run_all_bots.STATION_BOTS (pazar 01:40 UTC) ve haber botu (05:50, 17:50 UTC).
 export const DIGER_BOTLAR = [
   'news_bot.py',
@@ -104,8 +104,7 @@ export const ISTASYON_BOTU_UYARI_SAAT = 8 * 24;
 export const GECMIS_KOSU_SAYISI = 8;
 export const BOT_ADLARI = {
   'po_bot.py': 'Petrol Ofisi',
-  'opet_bot.py': 'Opet',
-  'epdk_bot.py': 'Shell (EPDK)',
+  'epdk_bot.py': 'Shell ve Opet (EPDK)',
   'total_bot.py': 'TotalEnergies',
   'aytemiz_bot.py': 'Aytemiz',
   'tp_bot.py': 'Türkiye Petrolleri',

@@ -83,9 +83,25 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-# Şu an kayıtlı arıza yok. Shell'in fiyatı EPDK bildirimlerinden geliyor
-# (epdk_bot.py); elenen kaynakların dökümü BACKEND_RUNBOOK §10.3'te.
-KNOWN_OUTAGES: tuple[KnownOutage, ...] = ()
+# Shell ve Opet'in fiyatı EPDK bildirimlerinden geliyor (epdk_bot.py); elenen
+# kaynakların dökümü BACKEND_RUNBOOK §10.3'te.
+KNOWN_OUTAGES: tuple[KnownOutage, ...] = (
+    KnownOutage(
+        bot="opet_station_bot.py",
+        # Marka bilerek boş: kayıt yalnızca haftalık envanteri kapsar. Marka
+        # yazılsaydı ops_report Opet'in fiyat uyarılarını da hoş görürdü.
+        brand=None,
+        url="https://api.opet.com.tr/api/stations/v2",
+        reason=(
+            "Opet API'si GitHub sunucularına 403 dönüyor (24 Ara 2026'dan beri fiyat ucu, "
+            "25 Ara'da istasyon ucu da doğrulandı). Red dolanılmaz. Kayıtlı 1.286 istasyon "
+            "ve EPDK'dan gelen fiyatları etkilenmez; yalnızca yeni istasyonlar eklenmez. "
+            "EPDK'nın bayi verisinde koordinat yok, yerine geçemez."
+        ),
+        since=date(2026, 12, 24),
+        review_by=date(2027, 2, 15),
+    ),
+)
 
 
 def outage_for_bot(bot: str) -> KnownOutage | None:
