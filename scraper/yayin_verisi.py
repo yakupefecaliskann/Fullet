@@ -16,11 +16,15 @@ Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
   kayıtları; alanları zam_tespiti.il_ozeti'nde). İl kimliği veritabanındaki
   ASCII büyük harf addır (`ISTANBUL`), dosya adı onun küçük harflisidir
   (`il/istanbul.json`).
+  `son_degisim` boşsa son `--gun` günde kayıtlı değişim yoktur; fiyatın aynı
+  kaldığını göstermez (kaynağı kesilip dönen markanın aradaki değişimi geçmişe
+  yazılmaz). Uygulama boş değeri yalnızca yayının gününden beri geçerli sayar.
 - `bildirimler.json`: bildirim akışı; biçimi bildirim modülünde.
 
 Sözleşme: var olan alan kaldırılmaz ya da anlamı değişmez. Uyumsuz bir
 değişiklik yeni bir sürüm klasörü (`v2`) açar, eski sürüm bir süre yayında
-kalır. Alan eklemek sürüm değiştirmez.
+kalır. Alan eklemek sürüm değiştirmez. yon, durum ya da tur alanına yeni bir
+değer eklemek de değiştirmez, ama eski uygulamalar o kaydı göstermez.
 
 Okuma yarım kalırsa (beklenenden az il) hiçbir şey yazılmaz ve çıkış kodu 1
 olur: Pages bir önceki yayını tutar, uygulama eski ama tutarlı veriyi görür.

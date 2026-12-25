@@ -1,92 +1,25 @@
 # Fullet — Google Play Yayın Checklist'i
 
-**Son güncelleme:** 11 Ağustos 2026
-**Kapsam:** Bu dosya Play yayınıyla ilgili TEK doğruluk kaynağıdır. (Eski
-`PLAY_STORE_READINESS.md` buraya birleştirildi; Data Safety tablosu aşağıdadır.)
+**Son güncelleme:** 23 Aralık 2026
+**Kapsam:** Play yayınının koşulları ve kontrolleri. Sürümlerin ne getirdiği
+`RELEASE_NOTES.md`'de.
 
 ---
 
-## 0. Durum Panosu — 24 Kasım 2026
+## 0. Durum — 23 Aralık 2026
 
-> ### 1.0.6 yayında, 1.0.7+10 incelemede (24 Kas 2026)
->
-> | # | İş | Durum | Not |
-> |---|---|---|---|
-> | 1 | 1.0.6+9 (Shell konum pinleri, alarm/saat dilimi düzeltmeleri) | ✅ yayında | 24 Kas'ta aynı gün onaylandı; Infinix X6528B'ye Play'den kurulup doğrulandı (harita, Shell pinleri, Şarj çipi yok) |
-> | 1b | 1.0.7+10 (hatırlatıcılar R8 yüzünden hiç kurulmuyordu, §H-K5) | ⏳ incelemede | 24 Kas'ta Üretim'e gönderildi; onayda otomatik yayına girer. Sonra cihazda `dumpsys alarm \| grep fullet` > 0 doğrula |
-> | 2 | Mağaza açıklaması ("elektrik" / "fiyatlar hareketlendiğinde" düzeltmesi) | ✅ yayında | Herkese açık sayfada doğrulandı |
-> | 2b | Politika uyarısı "Android 16 hedefle" | ✅ | Kaynağı Alpha'daki versionCode 5 (SDK 35); Alpha duraklatıldı |
-> | 2c | 2★ yorum ("sadece petrol ofisi") | ✅ yanıtlandı | 24 Kas 20:47 |
-> | 3 | **Hassas konum beyanı** (Politika → Uygulama içeriği) | 👤 | Son tarih **27 Ocak 2027** |
-> | 4 | Supabase yeni anahtarlar | ✅/🟡 | Uygulama, GitHub secret'ları ve admin panel 24 Kas'ta yeni anahtara geçti (sağlık kontrolü 33/33). Kalan: 1.0.5 kurulumları eriyince legacy anahtarları kapat |
-> | 5 | Sembol arşivi | ✅ | `C:\dev\Fullet-arsiv\1.0.6+9\` ve `\1.0.7+10\` (AAB + iki ABI sembolü + mapping). Buluta da kopyala |
-> | 7 | Kota + bütçe uyarısı | ✅ | "Fullet sifir maliyet", aylık ₺1, %50/90/100 |
-> | 6 | Bellek/DEX eşikleri (Şub 2027), Zero-Tap Sign-In (Nis 2027) | 👀 | Android vitals'tan izle |
-> | ✅ | Tacir beyanı | — | 10 Kas 2026 onaylandı ("Tacir olmayan") |
-> | ✅ | BP'siz açıklama | — | Yayında (23 Kas'ta public listede doğrulandı) |
-
-## Önceki pano — 14 Ekim 2026
-
-> ### ✅ 1.0.5 YAYINDA (10 Kasım 2026'da public liste ve `app_heartbeats` ile doğrulandı)
->
-> Aşağıdaki tablo yükleme öncesi kayıttır.
->
-> | | |
-> |---|---|
-> | Paket | `fullet_flutter/build/app/outputs/bundle/release/app-release.aab` |
-> | Boyut | 52,8 MB |
-> | Sürüm | versionName `1.0.5`, versionCode `8` (AAB manifest'inden doğrulandı) |
-> | İmza | ✅ beklenen upload sertifikası — SHA-1 `497B9CC2…CD67E2` birebir eşleşti |
-> | Doğrulama | `scripts/release_check.ps1 -BuildAab` **tam geçti** (canlı backend health + `ops_report`, backend birim testleri, `flutter analyze`, 50/50 Flutter testi, obfuscate'li AAB, imza kontrolü) |
-> | İçerik | Marka filtresi karartma düzeltmesi (`docs/KOD_DENETIM_ARSIVI.md` §F-K2) + kısıt içi 25 paket güncellemesi |
->
-> **Yükleme adımı sende:** Play Console → Üretim → Yeni sürüm oluştur → AAB'yi
-> yükle → "Yenilikler" metnini `RELEASE_NOTES.md` §1.0.5'ten yapıştır.
->
-> ⚠️ Yüklemeden önce `build/symbols/1.0.5+8` klasörünü (8,8 MB) güvenli bir yere
-> arşivle — `build/` git'te değil ve `flutter clean` onu siler. Silinirse bu
-> sürümün Crashlytics Dart stack trace'leri **kalıcı olarak** okunamaz hâle gelir.
->
-> ⚠️ `scraper/known_outages.py` Shell kaydı 15 Aralık'a uzatıldı; 1.0.5 bu
-> sürümde Shell fiyatlarını geri **getirmiyor** — yalnızca yokluğunu dürüstçe
-> gösteriyor. Ayrıntı: `BACKEND_RUNBOOK.md` §10.3.
-
-### Önceki pano — 11 Ağustos 2026
-
-**Uygulama Google Play'de CANLI.** İlk yayın süreci kapandı; aşağıdaki tablo artık
-"yayına çıkış" değil, **açık kalan operasyonel işleri** takip ediyor.
-
-### ✅ Kapananlar
-
-| İş | Kanıt / tarih |
+| İş | Durum |
 |---|---|
-| Kod denetimi — tüm bulgular (B1, B2, H1–H4, M1–M5, L1–L6) | `dart analyze` → *No issues found!* · `flutter test` → 45/45 · `docs/KOD_DENETIM_ARSIVI.md` §A |
-| Build zinciri: `targetSdk 36`, `minSdk 24`, AGP 8.11.1 / Gradle 8.14 / Kotlin 2.3.10 / NDK 27 | commit `ccd3bc7` |
-| Upload key reset | Google onayladı; AAB kabul edildi (§2.1) |
-| İlk yayın | Uygulama Play'de yayınlandı |
-| **1.0.4+7 (garaj düzeltmesi)** | 11 Ağu 2026 — **onaylandı, Üretim'de Etkin** |
-| Data Safety formu | §3'teki tabloya göre dolduruldu |
-| W2 / ASO: başlık, kısa + uzun açıklama, 6 yeni vitrin görseli | 11 Ağu 2026 — tek seferde incelemeye gönderildi (§2.4) |
+| Yayındaki sürüm | 1.0.7+10 (Kasım 2026'da onaylandı) |
+| Hazırlanan sürüm | 1.1.0+11; gönderilmedi |
+| Hassas konum beyanı (Politika → Uygulama içeriği) | Açık, son gün **27 Ocak 2027** |
+| Veri güvenliği formu | 1.1.0 ile birlikte güncellenecek (bildirim kimliği) |
+| Tablet görselleri | Mağazadakiler eski; 1.1.0 ile değişecek |
+| Supabase eski anahtarları | 1.0.5 ve öncesi kurulumlar eriyince kapatılacak (2026 sonu) |
+| Bellek ve DEX eşikleri | Şubat 2027; Android vitals'tan izlenir |
+| Tacir beyanı | 10 Kasım 2026'da onaylandı ("tacir olmayan") |
 
-### ⏳ Açık kalanlar
-
-| # | İş | Kim | Not |
-|---|---|---|---|
-| 1 | ~~Kota + bütçe uyarısı kur~~ | ✅ | 24 Kas'ta kurulu olduğu doğrulandı |
-| 2 | ~~W2 ASO incelemesinin sonucu~~ | ✅ | **18 Eyl 2026: YAYINDA**, public listede doğrulandı. Ölçülen etki: haftalık kurulum ~5 → ~17 (bkz. `docs/KOD_DENETIM_ARSIVI.md` §F-K3) |
-| 3 | Android 15/16 cihazda edge-to-edge doğrulaması | 👤 | Test cihazı API 33; API 36 davranışı orada tetiklenmiyor |
-| 4 | `build/symbols/1.0.4+7` arşivle | 👤 | Yoksa bu sürümün Crashlytics stack trace'leri okunamaz. §6 |
-| 5 | **`build/symbols/1.0.5+8` arşivle** | 👤 | Aynı gerekçe, yeni sürüm için. 8,8 MB |
-| 6 | ~~1.0.5+8 AAB'sini Play'e yükle~~ | ✅ | Yayında |
-| 7 | ~~Ölü tabloları düşür + `fiyat-push` sil~~ | ✅ | 10 Kas 2026'da kapatıldı |
-| 8 | ~~Shell fiyat kaynağı kararı~~ | ✅ | 10 Kas 2026: fiyatsız, konum olarak gösteriliyor. `BACKEND_RUNBOOK.md` §10.3 |
-| 9 | ~~Güncel açıklamanın yayına girmesi~~ | ✅ | Yayında |
-| 10 | ~~Tacir durumunu beyan et~~ | ✅ | 10 Kas 2026'da onaylandı |
-| 11 | "Android 16 hedefle" politika uyarısı | 👀 | Üretim `targetSdk 36`. Eski Alpha kodu 5 sebep olabilir, doğrulanmadı |
-
-> 🔥 **11 Ağustos 2026 — canlıda boş harita olayı çözüldü.** App signing SHA-1
-> Maps anahtarında eksikti, Play'den kuran herkeste harita boşdu. Eklendi; ayrıntı
-> ve alınan ders §2.2'de.
+Kapanan işlerin kaydı bu dosyanın git geçmişinde ve `KOD_DENETIM_ARSIVI.md`'de.
 
 ---
 
@@ -95,7 +28,7 @@
 | Alan | Değer |
 |---|---|
 | Paket adı | `com.fullet.app` |
-| Sürüm | `1.0.4+7` (versionName 1.0.4, versionCode 7) — 11 Ağustos 2026'da **onaylandı, Üretim'de Etkin**. AAB `android-arm,android-arm64` hedefleriyle üretildi (android-x64 bu makinedeki Uygulama Denetimi ilkesi tarafından engellendiği için dışlandı — bkz. `RELEASE_NOTES.md`). |
+| Sürüm | `fullet_flutter/pubspec.yaml`'daki `version` |
 | minSdkVersion | **24** (Android 7.0) — 4 Ağu 2026'da 21'den yükseltildi, Android 5.x desteği bilinçli olarak bırakıldı |
 | targetSdkVersion | **36** (Android 16) — Play'in 31 Ağustos 2026 eşiğini karşılar |
 | compileSdkVersion | 36 |
@@ -105,14 +38,11 @@
 | Kotlin | 2.3.10 |
 | Play'e yüklenecek dosya | `fullet_flutter/build/app/outputs/bundle/release/app-release.aab` |
 
-**Edge-to-edge:** Android 16'da opt-out kaldırıldı. Uygulama `SystemUiMode.edgeToEdge`
-ile açıkça edge-to-edge çalışıyor; alt panel, yan menü ve harita FAB'ları
-`viewPadding.bottom` kadar yukarı itiliyor. Android 13 cihazda doğrulandı;
-**API 35+ bir cihazda tekrar bakılmalı** (bkz. `RELEASE_QA_CHECKLIST.md`).
+**Edge-to-edge:** Android 16'da kapatılamıyor. Uygulama `SystemUiMode.edgeToEdge`
+ile her sürümde böyle çalışır; alt çubuk ve düğmeler sistem çubuğunun payını alır.
 
-**Kod sağlığı:** `dart analyze` → *No issues found!* · `flutter test` → 45/45 ·
-R8 küçültme + `--obfuscate` açık. Denetim raporu kapatıldı
-(`docs/KOD_DENETIM_ARSIVI.md` §A).
+**Kod sağlığı:** `flutter analyze` ve bütün testler her PR'da CI'da koşar. R8
+küçültme ve `--obfuscate` açık.
 
 ---
 
@@ -236,6 +166,26 @@ Kalan alt maddeler:
 
 ## 3. Data Safety Formu (kodla doğrulanmış)
 
+> **1.1.0 ile değişenler** (tablo 1.0.7'yi anlatır). Form, dağıtımdaki bütün
+> sürümlerin toplamını anlatmalıdır; bu yüzden eklenenler 1.1.0 gönderilirken,
+> kalkanlar ancak 1.0.7 dağıtımdan kalkınca (1.1.0 %100 olunca) işlenir.
+>
+> 1.1.0 gönderilirken:
+>
+> - **Device or other IDs:** Firebase Cloud Messaging bildirim kimliği eklenir
+>   (App functionality; bildirim açılmadan üretilmez). Tür "zorunlu" kalır:
+>   kurulum kimliği otomatik gönderilir.
+> - **Location:** aynı; ayrıca ili önermek için kullanılır (isteğe bağlı).
+>
+> 1.1.0 %100 olunca:
+>
+> - **Personal info (Name, Email) kalkar:** Google girişi yok. Hesap oluşturma
+>   sorusu "hesap oluşturulmuyor" olur; eski hesaplar için silme sayfası kalır.
+> - **App activity:** Search history kalkar (aranan metin analitiğe gitmez).
+>   App interactions kalır.
+> - **Reklam kimliği: Hayır.** `AD_ID` ve `ACCESS_ADSERVICES_*` izinlerini Firebase
+>   Analytics ekliyordu; 1.1.0 manifesti kaldırır (`test/android/izinler_test.dart`).
+
 **Genel:** Data shared with third parties = **No** (Firebase, hizmet sağlayıcı sıfatıyla
 işler) · Data encrypted in transit = **Yes** (HTTPS) · Users can request data deletion =
 **Yes** → `data-deletion.html` · Reklam SDK'sı / reklam kimliği = **Yok**.
@@ -289,8 +239,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release_check.ps1 -BuildAab
 ```
 
 Bu komut sırasıyla: backend health check → ops report → backend unit testleri →
-`flutter analyze --no-fatal-infos` → `flutter test` → obfuscated release AAB →
-**imza doğrulaması** çalıştırır. Herhangi bir adım kırmızıysa paket yüklenmez.
+`flutter analyze` → `flutter test` → obfuscate edilmiş release AAB → paketin
+imzası, işlemci türleri ve ayar dosyası (`scripts/verify_aab_*.ps1`) çalıştırır. Herhangi bir adım kırmızıysa paket yüklenmez.
 
 > **Sembol arşivi (zorunlu):** Release derlemesi `--obfuscate` kullanıyor.
 > Sembol dosyaları `fullet_flutter/build/symbols/<sürüm>` altına yazılır ve

@@ -42,7 +42,6 @@ void main() {
       final results = rankStationSearchResults(
         stations: stations,
         query: 'Shell',
-        selectedBrands: const {},
         favoriteStationIds: const {},
         recentStationIds: const [],
         latitude: _userLat,
@@ -57,13 +56,13 @@ void main() {
     test('sonuclar mesafeye gore artan sirada ve tavan asilmiyor', () {
       final stations = <Station>[
         for (var i = 0; i < 120; i++)
-          _station(id: 'st-$i', lat: _userLat + (120 - i) * 0.01, lng: _userLng),
+          _station(
+              id: 'st-$i', lat: _userLat + (120 - i) * 0.01, lng: _userLng),
       ];
 
       final results = rankStationSearchResults(
         stations: stations,
         query: 'Shell',
-        selectedBrands: const {},
         favoriteStationIds: const {},
         recentStationIds: const [],
         latitude: _userLat,
@@ -88,7 +87,6 @@ void main() {
       final results = rankStationSearchResults(
         stations: stations,
         query: 'Shell',
-        selectedBrands: const {},
         favoriteStationIds: const {},
         recentStationIds: const [],
         latitude: _userLat,
@@ -108,7 +106,6 @@ void main() {
       final results = rankStationSearchResults(
         stations: stations,
         query: 'Shell',
-        selectedBrands: const {},
         favoriteStationIds: const {'favori'},
         recentStationIds: const ['son-bakilan'],
         latitude: _userLat,
@@ -129,7 +126,6 @@ void main() {
       final results = rankStationSearchResults(
         stations: stations,
         query: '',
-        selectedBrands: const {},
         favoriteStationIds: const {'st-5'},
         recentStationIds: const ['st-9'],
         latitude: _userLat,
@@ -148,7 +144,6 @@ void main() {
       final results = rankStationSearchResults(
         stations: stations,
         query: 'izmit',
-        selectedBrands: const {},
         favoriteStationIds: const {},
         recentStationIds: const [],
         latitude: _userLat,
@@ -159,7 +154,8 @@ void main() {
       expect(results.first.station.id, 'izmit');
     });
 
-    test('M2: normalize edilmis arama metni istasyon basina BIR KEZ hesaplaniyor',
+    test(
+        'M2: normalize edilmis arama metni istasyon basina BIR KEZ hesaplaniyor',
         () {
       // Eskiden her tus vurusunda ~6.000 istasyonun 4 alani birlestirilip
       // normalizeTurkish() cagriliyordu (tus basina ~42.000 string islemi,
@@ -169,11 +165,9 @@ void main() {
       final station = _station(id: 'st-1', brand: 'Opet', name: 'İZMİT YOLU');
 
       expect(identical(station.searchHaystack, station.searchHaystack), isTrue);
-      expect(identical(station.normalizedBrand, station.normalizedBrand), isTrue);
       expect(
-          identical(
-              station.normalizedDisplayName, station.normalizedDisplayName),
-          isTrue);
+          identical(station.normalizedBrand, station.normalizedBrand), isTrue);
+      expect(identical(station.normalizedName, station.normalizedName), isTrue);
 
       // Icerik dogru olmali: dort alan da aranabilir kalmali.
       expect(station.searchHaystack.contains('izmit'), isTrue);
@@ -182,23 +176,26 @@ void main() {
       expect(station.searchHaystack.contains('kadikoy'), isTrue);
     });
 
-    test('marka filtresi aramayi suzuyor', () {
-      final stations = <Station>[
-        _station(id: 'shell-1', brand: 'Shell'),
-        _station(id: 'opet-1', brand: 'Opet'),
-      ];
+    test('cok sozcuklu sorguda sozcuklerin sirasi onemsiz, hepsi gecmeli', () {
+      List<String> ara(String sorgu) => [
+            for (final sonuc in rankStationSearchResults(
+              stations: [
+                _station(id: 'shell-1', brand: 'Shell'),
+                _station(id: 'opet-1', brand: 'Opet'),
+              ],
+              query: sorgu,
+              favoriteStationIds: const {},
+              recentStationIds: const [],
+              latitude: null,
+              longitude: null,
+            ))
+              sonuc.station.id,
+          ];
 
-      final results = rankStationSearchResults(
-        stations: stations,
-        query: 'ISTANBUL',
-        selectedBrands: const {'opet'},
-        favoriteStationIds: const {},
-        recentStationIds: const [],
-        latitude: _userLat,
-        longitude: _userLng,
-      );
-
-      expect(results.map((r) => r.station.id).toList(), ['opet-1']);
+      for (final sorgu in ['opet kadıköy', 'İstanbul  Opet', 'kadikoy opet']) {
+        expect(ara(sorgu), ['opet-1'], reason: sorgu);
+      }
+      expect(ara('opet izmir'), isEmpty);
     });
   });
 }

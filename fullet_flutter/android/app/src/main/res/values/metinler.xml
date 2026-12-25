@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_ad">Fullet fiyat</string>
+    <string name="widget_aciklama">İlindeki yakıt fiyatı ve son zam</string>
+    <string name="widget_il_sec">İlini uygulamada seç</string>
+    <string name="widget_okunamadi">Fiyat okunamadı</string>
+    <string name="widget_fiyat_yok">Bu ilde fiyat bulamadık</string>
+    <string name="widget_dogrulandi">%1$s doğrulandı</string>
+    <!-- Uyarı başta: satır kesilirse o kalsın. -->
+    <string name="widget_eski">Eski olabilir · %1$s doğrulandı</string>
+    <string name="widget_eski_baslik">Eski olabilir · %1$s</string>
+    <string name="widget_dogrulama_yok">Ne zaman doğrulandığı bilinmiyor</string>
+</resources>

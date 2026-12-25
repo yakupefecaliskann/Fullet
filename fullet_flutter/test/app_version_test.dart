@@ -1,27 +1,27 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/utils/app_version.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
-/// Yol haritası S3-9: sürüm numarası üç ayrı dosyada elle yazılıydı ve
-/// `app_heartbeats.app_version` kohort analizini besliyordu. Sabitlerden biri
-/// güncellenmeden sürüm yükseltilirse retention verisi sessizce yanlış
-/// kohorta yazılırdı.
 void main() {
-  setUp(AppVersion.resetForTest);
-
-  test('init cagrilmadan once fallback doner, patlamaz', () {
-    expect(AppVersion.current, AppVersion.fallback);
-    expect(AppVersion.isLoaded, isFalse);
-  });
-
-  test('platform kanali yoksa init sessizce fallbackte kalir', () async {
-    // Test ortaminda PackageInfo platform kanali kayitli degil; init()
-    // firlatmamali, cunku surum okunamadi diye uygulama acilmamazlik etmemeli.
+  test('sürüm okunamazsa boş kalır, atmaz; okununca saklanır', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final kanallar =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const kanal = MethodChannel('dev.fluttercommunity.plus/package_info');
+    kanallar.setMockMethodCallHandler(
+        kanal, (_) => throw PlatformException(code: 'yok'));
+    addTearDown(() => kanallar.setMockMethodCallHandler(kanal, null));
     await AppVersion.init();
-    expect(AppVersion.current, isNotEmpty);
-  });
+    expect(AppVersion.current, isNull);
 
-  test('fallback pubspec surumuyle ayni major.minor hattinda', () {
-    // Fallback'in tamamen alakasiz bir surume kaymasini engelleyen ucuz kilit.
-    expect(RegExp(r'^\d+\.\d+\.\d+$').hasMatch(AppVersion.fallback), isTrue);
+    PackageInfo.setMockInitialValues(
+        appName: 'Fullet',
+        packageName: 'com.fullet.app',
+        version: '1.1.0',
+        buildNumber: '11',
+        buildSignature: '');
+    await AppVersion.init();
+    expect(AppVersion.current, '1.1.0');
   });
 }

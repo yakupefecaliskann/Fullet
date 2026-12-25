@@ -1,0 +1,52 @@
+{
+ "surum": 1,
+ "olusturma": "2026-12-22T03:30:00Z",
+ "il": "ISTANBUL",
+ "ad": "İstanbul",
+ "yakitlar": {
+  "LPG": [
+   {
+    "marka": "Petrol Ofisi",
+    "fiyat": 46.8,
+    "istasyon": 1,
+    "durum": "fresh",
+    "son_dogrulama": "2026-12-21T07:30:00Z",
+    "son_degisim": null
+   }
+  ],
+  "Motorin": [
+   {
+    "marka": "Aytemiz",
+    "fiyat": 87.0,
+    "istasyon": 1,
+    "durum": "stale",
+    "son_dogrulama": null,
+    "son_degisim": null
+   },
+   {
+    "marka": "Opet",
+    "fiyat": 87.81,
+    "istasyon": 2,
+    "durum": "fresh",
+    "son_dogrulama": "2026-12-22T02:30:00Z",
+    "son_degisim": {
+     "fark": 2.1,
+     "tarih": "2026-12-21T21:30:00Z"
+    },
+    "en_dusuk": 87.81,
+    "en_yuksek": 87.95
+   },
+   {
+    "marka": "Petrol Ofisi",
+    "fiyat": 87.9,
+    "istasyon": 1,
+    "durum": "fresh",
+    "son_dogrulama": "2026-12-22T02:30:00Z",
+    "son_degisim": {
+     "fark": 2.1,
+     "tarih": "2026-12-21T21:30:00Z"
+    }
+   }
+  ]
+ }
+}

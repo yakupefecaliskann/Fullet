@@ -9,6 +9,11 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $FlutterDir = Join-Path $Root "fullet_flutter"
 $ScraperDir = Join-Path $Root "scraper"
+# PATH'teki Python'da botlarin paketleri olmayabilir.
+$Python = Join-Path $ScraperDir ".venv\Scripts\python.exe"
+if (-not (Test-Path $Python)) {
+    throw "scraper\.venv yok. Kurulum: python -m venv scraper\.venv; scraper\.venv\Scripts\pip install -r scraper\requirements.txt"
+}
 $PubspecPath = Join-Path $FlutterDir "pubspec.yaml"
 
 $PubspecVersionLine = Select-String -Path $PubspecPath -Pattern '^\s*version:\s*([0-9A-Za-z\.\-\+]+)\s*$' | Select-Object -First 1
@@ -28,12 +33,17 @@ $BuildNumber = $VersionParts[1]
 function Invoke-Step {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
-        [Parameter(Mandatory=$true)][scriptblock]$Command
+        [Parameter(Mandatory=$true)][scriptblock]$Command,
+        # Canliya baglanan adimlar: bu bilgisayarin ag hatasi canlida alarm
+        # acmasin. Birim testleri bu ayarla kosulmaz, davranisi degistirir.
+        [switch]$DryRun
     )
 
     Write-Host ""
     Write-Host "==> $Name" -ForegroundColor Cyan
-    & $Command
+    $Onceki = $env:FULLET_DRY_RUN
+    if ($DryRun) { $env:FULLET_DRY_RUN = "1" }
+    try { & $Command } finally { $env:FULLET_DRY_RUN = $Onceki }
     if ($LASTEXITCODE -ne 0) {
         throw "$Name failed with exit code $LASTEXITCODE"
     }
@@ -41,32 +51,37 @@ function Invoke-Step {
 
 Push-Location $Root
 try {
-    Invoke-Step "Backend health check" {
+    Invoke-Step "Backend health check" -DryRun {
         Push-Location $ScraperDir
-        try { python backend_health_check.py } finally { Pop-Location }
+        try { & $Python backend_health_check.py } finally { Pop-Location }
     }
 
-    Invoke-Step "Backend operations report" {
+    Invoke-Step "Backend operations report" -DryRun {
         Push-Location $ScraperDir
-        try { python ops_report.py } finally { Pop-Location }
+        try { & $Python ops_report.py } finally { Pop-Location }
     }
 
     Invoke-Step "Backend unit tests" {
         Push-Location $ScraperDir
         # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
         # CI ile ayni sekilde butun test modulleri kosulur.
-        try { python -m unittest discover -p "test_*.py" } finally { Pop-Location }
+        # Yerel .env'deki FULLET_DRY_RUN=1 yazma yolunu sinayan testleri dusururdu;
+        # testler sahte istemciyle calisir, canliya baglanmaz.
+        $env:FULLET_DRY_RUN = "0"
+        $env:FULLET_ALLOW_DB_WRITE = "0"
+        try { & $Python -m unittest discover -p "test_*.py" } finally {
+            Remove-Item Env:\FULLET_ALLOW_DB_WRITE -ErrorAction SilentlyContinue
+            Pop-Location
+        }
     }
 
     if ($RunBotsDryRun) {
-        Invoke-Step "Bot dry run" {
+        Invoke-Step "Bot dry run" -DryRun {
             Push-Location $ScraperDir
             try {
-                $env:FULLET_DRY_RUN = "1"
                 $env:FULLET_ALLOW_DB_WRITE = "0"
-                python run_all_bots.py
+                & $Python run_all_bots.py
             } finally {
-                Remove-Item Env:\FULLET_DRY_RUN -ErrorAction SilentlyContinue
                 Remove-Item Env:\FULLET_ALLOW_DB_WRITE -ErrorAction SilentlyContinue
                 Pop-Location
             }
@@ -110,6 +125,14 @@ try {
 
         Invoke-Step "AAB imza dogrulamasi" {
             & (Join-Path $PSScriptRoot "verify_aab_signature.ps1")
+        }
+
+        Invoke-Step "AAB islemci turleri" {
+            & (Join-Path $PSScriptRoot "verify_aab_abis.ps1")
+        }
+
+        Invoke-Step "AAB ayar dosyasi" {
+            & (Join-Path $PSScriptRoot "verify_aab_env.ps1")
         }
     }
 

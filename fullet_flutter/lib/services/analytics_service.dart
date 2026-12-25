@@ -1,28 +1,36 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:flutter/foundation.dart';
 
 import '../utils/app_log.dart';
+import 'firebase_servisi.dart';
+
+enum NotificationChoice { granted, denied, declined }
 
 class AnalyticsService {
-  static final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
+  /// Testler olayları burada görür; Firebase testte kurulu değildir.
+  @visibleForTesting
+  static void Function(String name, Map<String, Object>? parameters)? onEvent;
 
   static Future<void> _log(
     String name, [
     Map<String, Object>? parameters,
   ]) async {
+    onEvent?.call(name, parameters);
+    await _gonder((a) => a.logEvent(name: name, parameters: parameters));
+  }
+
+  /// Ölçüm hiçbir akışı düşürmez ve bekletmez.
+  static Future<void> _gonder(
+      Future<void> Function(FirebaseAnalytics) olay) async {
+    if (!await FirebaseServisi.hazir()) return;
     try {
-      await _analytics.logEvent(name: name, parameters: parameters);
+      await olay(FirebaseAnalytics.instance);
     } catch (e) {
-      appLog('Analytics event failed ($name): $e');
+      appLog('Analytics olayı gönderilemedi: $e');
     }
   }
 
-  static Future<void> logAppOpen() async {
-    try {
-      await _analytics.logAppOpen();
-    } catch (e) {
-      appLog('Analytics app_open failed: $e');
-    }
-  }
+  static Future<void> logAppOpen() => _gonder((a) => a.logAppOpen());
 
   static Future<void> logStationTapped({
     required String stationId,
@@ -49,22 +57,8 @@ class AnalyticsService {
         'brand': brand,
       });
 
-  static Future<void> logGarageOpened() => _log('garage_opened');
-
-  static Future<void> logGarageVehicleSet({
-    required String make,
-    required String model,
-  }) =>
-      _log('garage_vehicle_set', {
-        'make': make,
-        'model': model,
-      });
-
-  static Future<void> logGarageVehicleCleared() =>
-      _log('garage_vehicle_cleared');
-
-  static Future<void> logSearchPerformed(String query) =>
-      _log('search_performed', {'query': query});
+  /// Aranan metin gönderilmez: kişisel olabilir.
+  static Future<void> logSearchPerformed() => _log('search_performed');
 
   static Future<void> logFavoriteToggled({
     required String stationId,
@@ -81,18 +75,17 @@ class AnalyticsService {
         'count': brands.length,
       });
 
-  static Future<void> logFocusModeChanged(String mode) =>
-      _log('focus_mode_changed', {'mode': mode});
-
   static Future<void> logOnboardingCompleted() => _log('onboarding_completed');
 
-  static Future<void> logOnboardingSkipped(int step) =>
-      _log('onboarding_skipped', {'at_step': step});
+  static Future<void> logTabOpened(String tab) =>
+      _log('tab_opened', {'tab': tab});
 
-  static Future<void> logSmartSelectionSeen({
-    required String messageType,
-  }) =>
-      _log('smart_selection_seen', {'message_type': messageType});
+  /// Bildirim izni oranı. `declined`: kullanıcı istemedi, izin sorulmadı.
+  static Future<void> logNotificationChoice(NotificationChoice choice) =>
+      _log('notification_choice', {'choice': choice.name});
+
+  /// Dolumun içeriği (tutar, litre, marka) gönderilmez: Defter telefonda kalır.
+  static Future<void> logRefuelAdded() => _log('refuel_added');
 
   static Future<void> logNotificationOpened({
     required int notificationId,
@@ -102,12 +95,4 @@ class AnalyticsService {
         'notification_id': notificationId,
         'payload': payload,
       });
-
-  /// Gerçek ödeme entegrasyonu olmadan talep ölçümü — kullanıcı bir
-  /// premium hook'a (ör. fiyat alarmı bildirimindeki "İlgileniyorum"
-  /// butonu) tıkladığında tetiklenir.
-  static Future<void> logPremiumInterestClicked({
-    required String source,
-  }) =>
-      _log('premium_interest_clicked', {'source': source});
 }

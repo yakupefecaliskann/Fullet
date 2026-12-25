@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ana ekran widget'ının ölçüleri: yerleşim (layout/fiyat_widget.xml) ve
+     hangi satırın sığacağını hesaplayan WidgetYeri.kt aynı değerleri okur. -->
+<resources>
+    <dimen name="widget_yatay_bosluk">16dp</dimen>
+    <dimen name="widget_dikey_bosluk">8dp</dimen>
+    <dimen name="widget_satir_yazisi">13sp</dimen>
+    <dimen name="widget_dogrulama_yazisi">11sp</dimen>
+    <!-- Büyük yazıda dar widget'ta da sığsın diye fiyatın en küçüğü dp. -->
+    <dimen name="widget_fiyat_en_kucuk">12dp</dimen>
+    <!-- Fiyata ayrılan yer bu boydaki yazıya göre hesaplanır. -->
+    <dimen name="widget_fiyat_okunur">16dp</dimen>
+</resources>

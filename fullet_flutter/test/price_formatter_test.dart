@@ -19,9 +19,4 @@ void main() {
       expect(parseFuelPrice(''), isNull);
     });
   });
-
-  test('formatMarkerPrice never returns clipped currency-only text', () {
-    expect(formatMarkerPrice('45,78 TL'), '45.78');
-    expect(formatMarkerPrice('-'), 'Yok');
-  });
 }

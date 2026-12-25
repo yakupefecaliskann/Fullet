@@ -1,0 +1,13 @@
+{
+ "kanal": "zam_bildirimleri",
+ "il": {
+  "Kursunsuz 95": "il_istanbul_benzin",
+  "Motorin": "il_istanbul_motorin",
+  "LPG": "il_istanbul_lpg"
+ },
+ "beklenti": {
+  "Kursunsuz 95": "beklenti_benzin",
+  "Motorin": "beklenti_motorin",
+  "LPG": "beklenti_lpg"
+ }
+}

@@ -2,35 +2,49 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_log.dart';
 import '../utils/app_version.dart';
-import 'supabase_service.dart';
+import 'supabase_istemcisi.dart';
 
+/// Kullanım sayacı: uygulama ekrandayken açılışta, öne gelince ve 15 dakikada
+/// bir. Arka planda durur, yoksa uygulamayı açmayan telefon etkin sayılırdı.
 class AppHeartbeatService {
   static const _installIdKey = 'fullet_install_id';
   static const _heartbeatInterval = Duration(minutes: 15);
   static Timer? _timer;
+  static AppLifecycleListener? _yasam;
   static bool _isSending = false;
 
   static void start() {
+    _yasam ??=
+        AppLifecycleListener(onShow: _baslat, onHide: () => _timer?.cancel());
+    // Açılıştan hemen sonra arka plana alınmış olabilir.
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
+      _baslat();
+    }
+  }
+
+  static void _baslat() {
     unawaited(sendHeartbeat());
-    _timer ??= Timer.periodic(_heartbeatInterval, (_) {
-      unawaited(sendHeartbeat());
-    });
+    _timer?.cancel();
+    _timer =
+        Timer.periodic(_heartbeatInterval, (_) => unawaited(sendHeartbeat()));
   }
 
   static Future<void> sendHeartbeat() async {
     if (_isSending) return;
     _isSending = true;
     try {
-      final installId = await _installId();
-      await SupabaseService.client.rpc('record_app_heartbeat', params: {
-        'p_install_id': installId,
+      final istemci = await SupabaseIstemcisi.al();
+      await istemci.rpc('record_app_heartbeat', params: {
+        'p_install_id': await installId(),
         'p_app_version': AppVersion.current,
         'p_platform': defaultTargetPlatform.name,
-      });
+      }).timeout(const Duration(seconds: 10));
     } catch (error) {
       appLog('App heartbeat skipped: $error');
     } finally {
@@ -38,7 +52,9 @@ class AppHeartbeatService {
     }
   }
 
-  static Future<String> _installId() async {
+  /// Bu kurulumun anonim kimliği. Ayarlar'da görünür: kullanıcı kayıtlarının
+  /// silinmesini isterken bunu yazar.
+  static Future<String> installId() async {
     final prefs = await SharedPreferences.getInstance();
     final existing = prefs.getString(_installIdKey);
     if (existing != null && existing.isNotEmpty) {

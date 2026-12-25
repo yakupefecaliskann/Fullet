@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uyarlanabilir ikon ön katmanı. tool/ikon_uret.py üretir; elle düzenlemeyin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30.41,72.48C37.97,70.1 51.97,71.78 61.77,70.94C68.77,70.38 74.37,67.86 78.85,64.22"
+        android:strokeColor="#FFB000"
+        android:strokeWidth="3.92"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M43.43,31.32H59.81A5.32,5.32 0 0 1 65.13,36.64V67.02A5.32,5.32 0 0 1 59.81,72.34H43.43A5.32,5.32 0 0 1 38.11,67.02V36.64A5.32,5.32 0 0 1 43.43,31.32Z"
+        android:fillColor="#111111" />
+    <path
+        android:pathData="M63.87,39.02L73.25,45.18L71.99,48.4L63.87,46.3Z"
+        android:fillColor="#F5F5F2"
+        android:strokeColor="#F5F5F2"
+        android:strokeWidth="0.84"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M66.67,45.18C72.69,47 76.19,52.18 75.63,58.48C75.21,63.38 72.27,66.18 68.49,67.58"
+        android:strokeColor="#F5F5F2"
+        android:strokeWidth="4.34"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M43.57,32.58H59.67A4.2,4.2 0 0 1 63.87,36.78V66.88A4.2,4.2 0 0 1 59.67,71.08H43.57A4.2,4.2 0 0 1 39.37,66.88V36.78A4.2,4.2 0 0 1 43.57,32.58Z"
+        android:fillColor="#F5F5F2" />
+    <path
+        android:pathData="M46.51,38.04H56.73A1.82,1.82 0 0 1 58.55,39.86V47.14A1.82,1.82 0 0 1 56.73,48.96H46.51A1.82,1.82 0 0 1 44.69,47.14V39.86A1.82,1.82 0 0 1 46.51,38.04Z"
+        android:fillColor="#FFB000" />
+</vector>
