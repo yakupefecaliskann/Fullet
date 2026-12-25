@@ -18,6 +18,10 @@ Bildirim körlemesine yazılmaz (25 Aralık 2026, 82 bölge ölçümü):
 
 Sınırlar: LPG'nin yedeği yoktur (kayıtlı LPG'ye dokunulmaz, tazelik kuralıyla
 bayatlar). TP'nin EPDK'da yalnızca 29 bölgesi, istasyonlarının yarısı vardır.
+
+Botu çalışan markada aynı bildirim ikinci kaynaktır: kayıtlı fiyatlarla
+karşılaştırılır (`farklari_say`), hiçbir şey yazılmaz. Bot hatasız çalışıp yanlış ya
+da eski fiyat getirirse bunu yalnızca bu denetim görür.
 """
 from __future__ import annotations
 
@@ -26,7 +30,7 @@ import json
 import statistics
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -49,6 +53,12 @@ YEDEKLI_BOTLAR = {
 MAX_KIYAS_FARKI_TL = 0.30
 AYNI_FIYAT_TL = 0.30
 
+# İkinci kaynak: fark bu kadar gün sürmeden sayılmaz (zam gününde iki kaynak aynı anda
+# değişmez) ve markanın o yakıttaki satırlarının bu oranını aşmadan alarm açılmaz.
+# Olağan günde satırların %96-100'ü AYNI_FIYAT_TL içindeydi (25 Aralık 2026).
+FARK_GUNU = 1
+MAX_FARKLI_ORAN = 0.20
+
 ALARM_KAYNAGI = "yedek_fiyat"
 
 
@@ -58,6 +68,10 @@ def yedekte_basligi(marka: str) -> str:
 
 def yazilamadi_basligi(marka: str) -> str:
     return f"{marka}: yedek fiyat yazılamadı"
+
+
+def farkli_basligi(marka: str) -> str:
+    return f"{marka} fiyatı EPDK bildirimiyle uyuşmuyor"
 
 
 def ada_fiyatlarini_ayikla(kayitlar: Iterable[Mapping[str, Any]], marka: str) -> list[dict[str, Any]]:
@@ -116,14 +130,10 @@ def _mevcut_fiyatlar(istasyon_idleri: Iterable[str]) -> dict[tuple[str, str], di
     return mevcut
 
 
-def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
-    """Markanın yedek fiyatlarını yazar; satırların sayımını döndürür.
-
-    dogrulanan: kayıtlı fiyat korundu; degisen: EPDK fiyatı yazıldı; bekleyen:
-    bildirim kayıtlı fiyattan eski, satıra dokunulmadı.
-    """
-    from database_writes import _bulk_upsert_prices, _load_brand_stations
-    from db_utils import _prepare_prices, normalize_scraped_item
+def _eslesmeler(ogeler: Iterable[Mapping[str, Any]], marka: str, kayitlar: Iterable[Mapping[str, Any]]):
+    """(istasyon id, yakıt, EPDK fiyatı, bildirim günü, kayıtlı satır ya da None) dizisi."""
+    from database_writes import _load_brand_stations
+    from db_utils import normalize_scraped_item
     from matching import _regional_targets_from_loaded
 
     tarihler = {}
@@ -131,35 +141,72 @@ def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
         oge = normalize_scraped_item(kayit)
         if oge:
             tarihler[(oge["il"], oge["ilce"])] = kayit["tarihler"]
+    istasyonlar = _load_brand_stations([marka])
+    hedefler = [(oge, hedef["id"]) for oge in ogeler
+                for hedef in _regional_targets_from_loaded(oge, istasyonlar)]
+    mevcut = _mevcut_fiyatlar(istasyon_id for _, istasyon_id in hedefler)
+    return [
+        (istasyon_id, yakit, fiyat, date.fromisoformat(tarihler[(oge["il"], oge["ilce"])][yakit]),
+         mevcut.get((istasyon_id, yakit)))
+        for oge, istasyon_id in hedefler for yakit, fiyat in oge["fiyatlar"].items()
+    ]
+
+
+def uyusmuyor_mu(satir: Mapping[str, Any], epdk_fiyati: float, bildirim: date, bugun: date) -> bool:
+    """Kayıtlı fiyat EPDK'dan uzak ve iki kaynağın da değişimi FARK_GUNU'nden eski mi."""
+    if abs(float(satir["fiyat"]) - epdk_fiyati) <= AYNI_FIYAT_TL + 1e-9:
+        return False
+    son_degisim = parse_timestamp(satir.get("son_guncelleme"))
+    son = max(bildirim, son_degisim.astimezone(TSI).date()) if son_degisim else bildirim
+    return bugun - son > timedelta(days=FARK_GUNU)
+
+
+def farklari_say(marka: str, kayitlar: list[dict[str, Any]]) -> dict[str, tuple[int, int]]:
+    """Yakıt → (uyuşmayan, karşılaştırılan) kayıtlı fiyat sayısı. Salt okuma."""
+    from db_utils import normalize_scraped_item
+
+    bugun = datetime.now(TSI).date()
+    ogeler = [oge for oge in map(normalize_scraped_item, kayitlar) if oge]
+    toplam: Counter = Counter()
+    farkli: Counter = Counter()
+    for _, yakit, epdk_fiyati, bildirim, satir in _eslesmeler(ogeler, marka, kayitlar):
+        if satir is not None and satir.get("fiyat") is not None:
+            toplam[yakit] += 1
+            farkli[yakit] += uyusmuyor_mu(satir, epdk_fiyati, bildirim, bugun)
+    return {yakit: (farkli[yakit], toplam[yakit]) for yakit in toplam}
+
+
+def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
+    """Markanın yedek fiyatlarını yazar; satırların sayımını döndürür.
+
+    dogrulanan: kayıtlı fiyat korundu; degisen: EPDK fiyatı yazıldı; bekleyen:
+    bildirim kayıtlı fiyattan eski, satıra dokunulmadı.
+    """
+    from database_writes import _bulk_upsert_prices
+    from db_utils import _prepare_prices
+
     # Çapraz doğrulama kapısı burada da geçerli; reddedilen yakıt yazılmaz.
     ogeler, _, _ = _prepare_prices(kayitlar, marka, None)
     if not ogeler:
         return Counter()
 
-    istasyonlar = _load_brand_stations([marka])
-    hedefler = [(oge, hedef["id"]) for oge in ogeler
-                for hedef in _regional_targets_from_loaded(oge, istasyonlar)]
-    mevcut = _mevcut_fiyatlar(istasyon_id for _, istasyon_id in hedefler)
     an = now_utc().isoformat()
     sayim: Counter = Counter()
     satirlar = []
-    for oge, istasyon_id in hedefler:
-        for yakit, epdk_fiyati in oge["fiyatlar"].items():
-            satir = mevcut.get((istasyon_id, yakit))
-            bildirim = date.fromisoformat(tarihler[(oge["il"], oge["ilce"])][yakit])
-            fiyat = yazilacak_fiyat(satir, epdk_fiyati, bildirim)
-            if fiyat is None:
-                sayim["bekleyen"] += 1
-                continue
-            korundu = satir is not None and satir.get("fiyat") is not None and fiyat == float(satir["fiyat"])
-            sayim["dogrulanan" if korundu else "degisen"] += 1
-            satirlar.append({
-                "istasyon_id": istasyon_id,
-                "yakit_tipi": yakit,
-                "fiyat": fiyat,
-                "son_guncelleme": an,
-                "veri_kaynagi": YEDEK_KAYNAKLAR[marka],
-            })
+    for istasyon_id, yakit, epdk_fiyati, bildirim, satir in _eslesmeler(ogeler, marka, kayitlar):
+        fiyat = yazilacak_fiyat(satir, epdk_fiyati, bildirim)
+        if fiyat is None:
+            sayim["bekleyen"] += 1
+            continue
+        korundu = satir is not None and satir.get("fiyat") is not None and fiyat == float(satir["fiyat"])
+        sayim["dogrulanan" if korundu else "degisen"] += 1
+        satirlar.append({
+            "istasyon_id": istasyon_id,
+            "yakit_tipi": yakit,
+            "fiyat": fiyat,
+            "son_guncelleme": an,
+            "veri_kaynagi": YEDEK_KAYNAKLAR[marka],
+        })
     # Fiyatı değişmeyen satırda yalnızca doğrulama zamanı yenilenir.
     _bulk_upsert_prices(satirlar)
     return sayim
@@ -171,7 +218,34 @@ def _dosyayi_oku(dosya: Path | None) -> list[dict[str, Any]]:
     return json.loads(dosya.read_text(encoding="utf-8"))
 
 
-def calistir(dusen_botlar: Iterable[str], kayitlar: list[dict[str, Any]], *, yaz=markayi_yaz) -> int:
+def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=farklari_say) -> bool:
+    """Botu çalışan markanın fiyatını EPDK ile karşılaştırır; denetim çalışmadıysa False."""
+    from telemetry import create_system_alert, resolve_system_alerts
+
+    uygun = ada_fiyatlarini_ayikla(kayitlar, marka)
+    if not uygun:  # EPDK okunamadı: epdk_bot'un kendi alarmı var, buradaki alarm olduğu gibi kalır
+        return True
+    try:
+        sayimlar = say(marka, uygun)
+    except Exception as exc:  # bir markanın hatası öbürlerinin denetimini durdurmaz
+        print(f"[FAIL] {marka}: ikinci kaynak denetimi yapılamadı ({type(exc).__name__}: {exc}).")
+        return False
+    ozet = ", ".join(f"{yakit} {farkli}/{toplam}" for yakit, (farkli, toplam) in sorted(sayimlar.items()))
+    print(f"[IKINCI-KAYNAK] {marka}: EPDK'dan farklı fiyat {ozet}")
+    if any(farkli > MAX_FARKLI_ORAN * toplam for farkli, toplam in sayimlar.values()):
+        create_system_alert(
+            severity="error", source=ALARM_KAYNAGI, title=farkli_basligi(marka),
+            message=(f"{marka} botu çalışıyor ama fiyatı {FARK_GUNU} günden uzun süredir EPDK bildiriminden "
+                     f"{AYNI_FIYAT_TL:.2f} TL'den fazla farklı (farklı/karşılaştırılan istasyon: {ozet}). "
+                     "Bot yanlış ya da eski fiyat okuyor olabilir."),
+            metadata={yakit: list(sayi) for yakit, sayi in sayimlar.items()})
+    elif sayimlar:
+        resolve_system_alerts(source=ALARM_KAYNAGI, title=farkli_basligi(marka))
+    return True
+
+
+def calistir(dusen_botlar: Iterable[str], kayitlar: list[dict[str, Any]], *, yaz=markayi_yaz,
+             denetle=ikinci_kaynakla_denetle) -> int:
     from telemetry import create_system_alert, resolve_system_alerts
 
     dusen = set(dusen_botlar)
@@ -181,6 +255,7 @@ def calistir(dusen_botlar: Iterable[str], kayitlar: list[dict[str, Any]], *, yaz
         if bot not in dusen:
             for baslik in (yedekte, yazilamadi):
                 resolve_system_alerts(source=ALARM_KAYNAGI, title=baslik)
+            hata |= not denetle(marka, kayitlar)
             continue
         neden = "EPDK'dan bu marka için yazılabilir fiyat yok"
         try:

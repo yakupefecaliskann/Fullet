@@ -478,7 +478,7 @@ def main():
         _bakim_adimi(
             "yedek_fiyat.py", ["--dosya", yedek_dosyasi, "--dusen", *dusen],
             failures=failures, mode=args.mode,
-            hata_mesaji="Botu düşen markanın yedek fiyatı yazılamadı.",
+            hata_mesaji="Yedek fiyat yazılamadı ya da ikinci kaynak denetimi yapılamadı.",
         )
         _bakim_adimi(
             "quarantine_old_prices.py", [], failures=failures, mode=args.mode,
