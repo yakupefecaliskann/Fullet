@@ -33,11 +33,19 @@ internal class WidgetYeri(context: Context, private val genislik: Int, private v
         )
     }
 
-    /** Metnin en çok iki satırda kapladığı yükseklik. */
-    private fun boy(metin: String, yazi: Paint): Float {
-        val en = genislik * yogunluk - 2 * olcu(R.dimen.widget_yatay_bosluk)
-        return yazi.satirBoyu() * ceil(yazi.measureText(metin) / en).coerceIn(1f, 2f)
+    /** Değişim satırının kesilmeden sığan ilk yazılışı; [yazilislar] uzundan kısaya. */
+    fun degisimYazilisi(yazilislar: List<String>): String {
+        if (genislik <= 0) return yazilislar.first()
+        val yazi = yazi(R.dimen.widget_satir_yazisi, kalin = true)
+        return ilkSigan(en, yazilislar.map { it to yazi.measureText(it) })
     }
+
+    /** Metnin en çok iki satırda kapladığı yükseklik. */
+    private fun boy(metin: String, yazi: Paint) =
+        yazi.satirBoyu() * ceil(yazi.measureText(metin) / en).coerceIn(1f, 2f)
+
+    /** Bir satırın yazıya kalan eni. */
+    private val en get() = genislik * yogunluk - 2 * olcu(R.dimen.widget_yatay_bosluk)
 
     private fun olcu(kimlik: Int) = kaynak.getDimension(kimlik)
 
@@ -51,6 +59,10 @@ internal class WidgetYeri(context: Context, private val genislik: Int, private v
 
 /** Eski fiyat hiçbir boyda uyarısız durmaz: doğrulama satırı sığmadıysa uyarı başlığa geçer. */
 internal fun uyariBaslikta(taze: Boolean, siganlar: Set<AltSatir>) = !taze && AltSatir.DOGRULAMA !in siganlar
+
+/** [en] genişliğe sığan ilk aday; hiçbiri sığmazsa sonuncusu. */
+internal fun <T> ilkSigan(en: Float, adaylar: List<Pair<T, Float>>): T =
+    (adaylar.firstOrNull { (_, genislik) -> genislik <= en } ?: adaylar.last()).first
 
 /** [bos] yüksekliğe sığan satırlar; sığmayan atlanır, sonrakine bakılır. */
 internal fun <T> sigdir(bos: Float, satirlar: List<Pair<T, Float>>): Set<T> {

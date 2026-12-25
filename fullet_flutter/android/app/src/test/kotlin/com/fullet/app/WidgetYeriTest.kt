@@ -28,4 +28,12 @@ class WidgetYeriTest {
         assertEquals(true, uyariBaslikta(taze = false, emptySet()))
         assertEquals("taze fiyatta uyarı olmaz", false, uyariBaslikta(taze = true, emptySet()))
     }
+
+    @Test
+    fun `değişim satırı dar yerde kısa yazılışa geçer`() {
+        val yazilislar = listOf("uzun" to 130f, "kısa" to 100f)
+        assertEquals("uzun", ilkSigan(130f, yazilislar))
+        assertEquals("kısa", ilkSigan(129f, yazilislar))
+        assertEquals("kısa", ilkSigan(50f, yazilislar))
+    }
 }

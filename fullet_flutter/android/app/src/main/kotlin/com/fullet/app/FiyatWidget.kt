@@ -89,7 +89,7 @@ class FiyatWidget : AppWidgetProvider() {
 
         private fun gorunum(context: Context, icerik: Icerik, yer: WidgetYeri): RemoteViews {
             val siganlar = yer.siganlar(icerik.fiyat, icerik.altSatirlar)
-            val degisim = icerik.degisimMetni.takeIf { AltSatir.DEGISIM in siganlar }
+            val degisim = icerik.degisimYazilislari.takeIf { AltSatir.DEGISIM in siganlar }?.let(yer::degisimYazilisi)
             val zam = (icerik.degisim?.fark ?: 0.0) > 0
             return RemoteViews(context.packageName, R.layout.fiyat_widget).apply {
                 setOnClickPendingIntent(R.id.widget_kok, uygulamayiAc(context))
@@ -108,6 +108,10 @@ class FiyatWidget : AppWidgetProvider() {
                 yaz(R.id.widget_fiyat, icerik.fiyat)
                 yaz(R.id.widget_zam, degisim.takeIf { zam })
                 yaz(R.id.widget_indirim, degisim.takeIf { !zam })
+                // Kısa yazılışta sözcük yoktur; ekran okuyucu yine de tamamını okur.
+                val okunan = icerik.degisimYazilislari?.first()
+                setContentDescription(R.id.widget_zam, okunan)
+                setContentDescription(R.id.widget_indirim, okunan)
                 yaz(R.id.widget_dogrulama, icerik.dogrulama.takeIf { AltSatir.DOGRULAMA in siganlar })
             }
         }
@@ -130,14 +134,17 @@ private class Icerik(
     val dogrulama: String? = null,
     val taze: Boolean = true,
 ) {
-    val degisimMetni: String? = degisim?.takeIf { it.fark != 0.0 }?.let {
+    /** Uzundan kısaya: dar widget'ta tarih kesilmesin diye sözcük düşer, ok ve renk kalır. */
+    val degisimYazilislari: List<String>? = degisim?.takeIf { it.fark != 0.0 }?.let {
         val (ok, sozcuk) = if (it.fark > 0) "▲" to "zam" else "▼" to "indirim"
-        "$ok ${tlMetni(abs(it.fark))} TL $sozcuk · ${gunMetni(it.an)}"
+        val tutar = "$ok ${tlMetni(abs(it.fark))} TL"
+        val gun = gunMetni(it.an)
+        listOf("$tutar $sozcuk · $gun", "$tutar · $gun")
     }
 
     /** Önemlisi önce: fiyat eskiyse bunu söylemek son zamdan önemlidir. */
     val altSatirlar: List<Pair<AltSatir, String>> = listOfNotNull(
-        degisimMetni?.let { AltSatir.DEGISIM to it },
+        degisimYazilislari?.let { AltSatir.DEGISIM to it.first() },
         dogrulama?.let { AltSatir.DOGRULAMA to it },
     ).let { if (taze) it else it.reversed() }
 }
