@@ -46,11 +46,12 @@ ANKARA = _yanit(
 
 
 class YanitCozmeTest(unittest.TestCase):
-    def test_shell_ve_opet_benzin_ve_motorin_alinir(self):
+    def test_taninan_markalarin_benzin_ve_motorini_alinir(self):
         bildirimler = e.yaniti_coz(ANKARA)
         self.assertEqual(
             sorted((b.marka, b.yakit, b.fiyat, b.il) for b in bildirimler),
             [("Opet", "Kursunsuz 95", 75.9, "ANKARA"), ("Opet", "Motorin", 87.0, "ANKARA"),
+             ("Petrol Ofisi", "Kursunsuz 95", 76.0, "ANKARA"),
              ("Shell", "Kursunsuz 95", 76.0, "ANKARA"), ("Shell", "Motorin", 87.1, "ANKARA")],
         )
         self.assertEqual({b.tarih for b in bildirimler}, {date(2026, 12, 18)})
@@ -96,6 +97,7 @@ class IlKayitlariTest(unittest.TestCase):
                                    _b("Motorin", 87.1, date(2026, 12, 18))], BUGUN)
         self.assertEqual(kayitlar, [{"marka": "Shell", "il": "ANKARA", "ilce": "",
                                      "fiyatlar": {"Kursunsuz 95": 76.0, "Motorin": 87.1},
+                                     "tarihler": {"Kursunsuz 95": "2026-12-18", "Motorin": "2026-12-18"},
                                      "veri_kaynagi": e.KAYNAKLAR["Shell"]}])
 
     def test_ayni_yakitta_en_yeni_bildirim_alinir_sira_fark_etmez(self):

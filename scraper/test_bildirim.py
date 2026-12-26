@@ -580,7 +580,8 @@ class UctanUcaTest(unittest.TestCase):
         with open(onceki, "w", encoding="utf-8") as f:
             json.dump(BOS_AKIS, f)
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
-            self.assertEqual(yayin_verisi.main(["--gun", "14", "--klasor", os.path.join(kok, "v1")], istemci=istemci), 0)
+            self.assertEqual(yayin_verisi.main(["--gun", "14", "--klasor", os.path.join(kok, "v1")],
+                                               istemci=istemci, lpg_oku=lambda: ({}, [])), 0)
             self.assertEqual(b.main(["karar", "--klasor", kok, "--onceki-dosya", onceki, "--gonder"]), 0, cikti.getvalue())
         mesajlar = _oku(os.path.join(kok, "gonderilecek.json"))["mesajlar"]
         self.assertEqual(len(mesajlar), 81, cikti.getvalue())

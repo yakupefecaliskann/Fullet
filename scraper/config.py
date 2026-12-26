@@ -33,6 +33,11 @@ OFFICIAL_REGIONAL_SOURCES = {
     # Shell ve Opet, EPDK'ya bildirdikleri il fiyatlarından (epdk_bot.KAYNAKLAR).
     "epdk.gov.tr/bildirim/shell",
     "epdk.gov.tr/bildirim/opet",
+    # Öbür markaların yedeği (epdk_bot.YEDEK_KAYNAKLAR, yedek_fiyat.py).
+    "epdk.gov.tr/bildirim/petrolofisi",
+    "epdk.gov.tr/bildirim/totalenergies",
+    "epdk.gov.tr/bildirim/aytemiz",
+    "epdk.gov.tr/bildirim/tppd",
 }
 
 OFFICIAL_STATION_SOURCES = {

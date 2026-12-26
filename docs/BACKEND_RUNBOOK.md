@@ -152,6 +152,19 @@ Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
 Zamanlayıcıyı durdurmak:
 `select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
 
+**Bekçi** (migration `20261226120000`): öbür alarmları GitHub koşuları açar; GitHub
+hiç koşu başlatmazsa haber verecek kimse kalmazdı. pg_cron her yarım saatte
+`private.bekci()` ile son fiyat koşusunun yaşına bakar, 8 saati geçerse alarm açar.
+Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'da görünür:
+`select vault.create_secret('<webhook adresi>', 'discord_webhook_url');`
+
+```sql
+select private.bekci();   -- 'calisiyor' beklenir
+```
+
+Alarm açıldıysa GitHub Actions'ın açık olduğuna ve "Otopilot prices" koşularına bakın.
+Durdurmak: `select cron.unschedule('fullet-bekci');`
+
 GitHub Actions secrets:
 
 ```text
@@ -303,7 +316,7 @@ Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
 ```powershell
 cd scraper
-python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
+python yayin_verisi.py --gun 14 --klasor ..\yayin\v1  # --onceki <klasör>: okunamayan LPG'yi önceki yayından taşır
 # -f: canlıda akış yoksa 404 sayfası dosyaya yazılmaz, karar ilk kurulum olur
 curl.exe -sf -o ..\yayin\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
 python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\yayin\onceki.json
@@ -365,6 +378,28 @@ Bot rotasyondan ÇIKARILMAZ: rotasyonda kaldığı sürece her koşuda kaynağı
 yani "kaynak geri döndü mü?" tespiti de sürer. Kaynak dönerse
 `database/auto_price_staleness.sql` JOB 5b gizlenen istasyonları bir saat içinde
 kendiliğinden `visible` yapar.
+
+## 7.1.1 Fiyat kaynağı düşerse otomatik yedek — `scraper/yedek_fiyat.py`
+
+`epdk_bot.py` her koşuda Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye
+Petrolleri'nin EPDK bildirimlerini de okur. Bu markalardan birinin botu iki denemede
+de düşerse (ya da kaynağı `known_outages.py`'de kapalıysa) `run_all_bots.py` aynı
+koşuda benzin ve motorinini EPDK'dan sürdürür. Bot düzelince sonraki koşu kendi
+kaynağına döner; elle bir şey yapılmaz. Koşu yine kırmızı biter: yedek, arızayı gizlemez.
+
+Yazma kuralları modülün başındadır. 25 Aralık 2026 provası (dört bot birden düşmüş
+gibi, canlı veri, yazmadan): hiçbir fiyat değişmedi; taze kalan satır PO %96,
+TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
+
+- LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
+- PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
+  fiyatı ana karanınkinden yüksek, atlanır.
+- TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
+- Shell ve Opet: asıl kaynakları EPDK. EPDK 48 saat kapalı kalırsa fiyatları gizlenir.
+
+Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatlar her fiyat
+koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`), hiçbir şey
+yazılmaz. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
 
 ## 7.2 Dashboard "Database Webhooks" kullanmayın
 
@@ -688,10 +723,15 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
 | `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
 | `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Servis yanıt veriyor ama markanın hiçbir ilde güncel fiyatı yok: marka adı değişmiş (`epdk_bot.MARKALAR`) ya da bildirim kesilmiş olabilir. Fiyat gelince kapanır. |
+| `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
+| `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
+| `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Tek koşuluksa EPDK yavaştır, sürüyorsa dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
 | `zamanlayici` | `Otopilot zamanında başlatılamadı` | Koşuyu Supabase değil GitHub'ın yedek zamanlaması başlattı: §6. |
+| `bekci` | `Fiyat koşuları durdu` | 8 saattir hiç fiyat koşusu başlamadı (kritik): §6, "Bekçi". Koşu başlayınca kapanır. |
 
 Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
 kontrolü de çalışmaz ve alarm açılmaz; bunu yalnızca GitHub'ın e-postası bildirir.
