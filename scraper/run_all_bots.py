@@ -1,7 +1,9 @@
 import os
 import argparse
+import atexit
 import concurrent.futures
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -455,11 +457,12 @@ def main():
     if args.mode in ("stations", "all"):
         _run_bot_group(STATION_BOTS, failures=failures, outages=outages, mode=args.mode)
 
-    # epdk_bot bu dosyaya öbür markaların bildirimlerini de yazar (yedek_fiyat.py).
-    yedek_dosyasi = os.path.join(tempfile.mkdtemp(prefix="fullet-"), "epdk_yedek.json")
-    os.environ[YEDEK_DOSYASI_DEGISKENI] = yedek_dosyasi
-
+    yedek_dosyasi = ""
     if args.mode in ("prices", "all"):
+        # epdk_bot bu dosyaya öbür markaların bildirimlerini de yazar (yedek_fiyat.py).
+        gecici = tempfile.mkdtemp(prefix="fullet-")
+        atexit.register(shutil.rmtree, gecici, ignore_errors=True)
+        yedek_dosyasi = os.environ[YEDEK_DOSYASI_DEGISKENI] = os.path.join(gecici, "epdk_yedek.json")
         _run_bot_group(PRICE_BOTS, failures=failures, outages=outages, mode=args.mode)
 
     if args.mode in ("news", "all"):
