@@ -26,6 +26,9 @@ import {
 } from './ozet.js';
 import { gunluSaat, onceMetni, sonrakiZamanlama, sureMetni, tsiSaat } from './zaman.js';
 
+// Google hesabıyla açılır; proje adı uygulamanın içinde de yazan herkese açık bir addır.
+const COKME_ADRESI = 'https://console.firebase.google.com/project/fullet-d59c7/crashlytics/app/android:com.fullet.app/issues';
+
 function GenelKart({ genel }) {
   return (
     <section className={`genel genel-${genel.ton}`} aria-live="polite">
@@ -285,9 +288,6 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   );
 }
 
-// Google hesabıyla açılır; proje adı uygulamanın içinde de yazan herkese açık bir addır.
-const COKME_ADRESI = 'https://console.firebase.google.com/project/fullet-d59c7/crashlytics/app/android:com.fullet.app/issues';
-
 function akisMetni(akis) {
   if (!akis) return 'Bildirim akışı yok';
   if (!akis.toplam) return `${AKIS_GUN} günde bildirim yok`;
@@ -300,7 +300,7 @@ function akisMetni(akis) {
 function gonderimMetni(gonderim) {
   const { kabul, adet, gonderimSayisi, hataliSayisi } = gonderim;
   let sonuc = `Google ${sayiMetni(adet)} mesajın ${kabul === adet ? 'hepsini' : `${sayiMetni(kabul)} tanesini`} kabul etti`;
-  if (kabul === null) sonuc = `${sayiMetni(adet)} mesajlık gönderim yarıda kesildi`;
+  if (kabul === null) sonuc = `${sayiMetni(adet)} mesajlık son gönderimin sonucu bilinmiyor`;
   else if (kabul === 0) sonuc = `${sayiMetni(adet)} mesajın hiçbiri gönderilemedi`;
   return hataliSayisi ? `${sonuc}. Son ${gonderimSayisi} gönderimin ${hataliSayisi} tanesi sorunlu.` : `${sonuc}.`;
 }

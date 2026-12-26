@@ -132,7 +132,12 @@ class MainTest(unittest.TestCase):
                 kayit, = self.kayitlar
                 self.assertEqual((kayit["status"], kayit["targets_ok"]), beklenen)
                 self.assertEqual((kayit["bot_name"], kayit["targets_total"]), ("bildirim.py", 81))
+                self.assertEqual(kayit["mode"], "gonder")  # "prices" olsaydı SQL bekçisi fiyat koşusu sayardı
                 self.assertFalse(kayit["escalate_failures"])
+
+    def test_yeniden_calistirma_ilk_denemenin_kaydini_ezmez(self):
+        self._main(gonderim="failure", **{"bildirim-kabul": "yeniden"})
+        self.assertEqual(self.kayitlar, [])
 
     def test_gonderim_denenmediyse_kayit_yazilmaz(self):
         for gonderim in ("skipped", ""):

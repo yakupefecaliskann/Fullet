@@ -436,19 +436,18 @@ def karar_komutu(args: argparse.Namespace, simdi: datetime | None = None) -> int
     return 0
 
 
-def _denetle_ve_gonder(dosya: Mapping[str, Any], args: argparse.Namespace,
+# `kabul` çıktısı: yeniden çalıştırma reddedildi. İlk denemenin kaydı bot_runs'ta
+# duruyor, yayin_alarmi üstüne yanlış bir 0 yazmaz.
+YENIDEN = "yeniden"
+
+
+def _denetle_ve_gonder(mesajlar: list[dict[str, Any]], karar_ani: str,
                        belirtec_al: Callable[[Mapping[str, Any]], str], oturum: requests.Session | None,
                        simdi: datetime | None, saat: Callable[[], float]) -> int:
     """Google'ın kabul ettiği mesaj sayısı; gönderilemeyenin nedeni günlüğe yazılır."""
     # Süre belirteç isteğini de kapsar: ikisi birlikte gonder işinin sınırına sığmalı.
     son = saat() + GONDERIM_SURESI.total_seconds()
-    mesajlar = dosya["mesajlar"]
-    if dosya["deneme"] != args.deneme:
-        print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
-              f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {len(mesajlar)} mesaj "
-              "gönderilmedi.")
-        return 0
-    yas = (simdi or datetime.now(timezone.utc)) - parse_timestamp(dosya["olusturma"])
+    yas = (simdi or datetime.now(timezone.utc)) - parse_timestamp(karar_ani)
     if yas > GONDERIM_GECIKME_SINIRI:
         print(f"[FAIL] Karar {yas.total_seconds() / 3600:.1f} saat önce verilmiş (sınır "
               f"{GONDERIM_GECIKME_SINIRI.total_seconds() / 3600:.0f} sa); {len(mesajlar)} mesaj gönderilmedi.")
@@ -486,7 +485,13 @@ def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, 
     if not adet:
         print("[OK] Gönderilecek bildirim yok.")
         return 0
-    kabul = _denetle_ve_gonder(dosya, args, belirtec_al, oturum, simdi, saat)
+    if dosya["deneme"] != args.deneme:
+        print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
+              f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {adet} mesaj "
+              "gönderilmedi.")
+        kabul = YENIDEN
+    else:
+        kabul = _denetle_ve_gonder(dosya["mesajlar"], dosya["olusturma"], belirtec_al, oturum, simdi, saat)
     if cikti := os.environ.get("GITHUB_OUTPUT"):
         # yayin_alarmi işi bot_runs'a yazar: Supabase anahtarı bu işe girmez.
         with open(cikti, "a", encoding="utf-8") as adim_ciktisi:

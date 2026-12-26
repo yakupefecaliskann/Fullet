@@ -44,6 +44,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
+from bildirim import YENIDEN
+
 # system_alerts'te alarmın kimliği (source, title): açık alarm bunlarla bulunup
 # kapatılır. Değişirse canlıdaki açık alarm hiç kapanmaz; eskisini elle kapatın.
 KAYNAK = "yayin"
@@ -116,8 +118,8 @@ def denetle(kurallar_: list[Kural], kosu: str, alarm_ac: Callable[..., None],
 
 
 def gonderimi_kaydet(gonderim: str, adet: str, kabul: str, kosu: str, kaydet: Callable[..., None]) -> None:
-    """Denenen gönderimin sonucunu bot_runs'a yazar; `kabul` boşsa iş yarıda kesilmiştir, sayı bilinmez."""
-    if gonderim not in ("success", "failure", "cancelled"):
+    """Denenen gönderimin sonucunu bot_runs'a yazar; `kabul` boşsa iş yarıda düşmüştür, sayı bilinmez."""
+    if gonderim not in ("success", "failure", "cancelled") or kabul == YENIDEN:
         return
     simdi = datetime.now(timezone.utc)
     kaydet(bot_name="bildirim.py", mode="gonder", status="success" if gonderim == "success" else "failed",

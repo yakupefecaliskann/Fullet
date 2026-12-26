@@ -33,6 +33,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Workflow files parse
+        # Bozuk bir YAML otopilot'u hiç başlatmaz: fiyatlar durur, alarm da koşmaz.
+        # Python testleri bu dosyaları metin olarak okur. Ruby hazır görüntüde var.
+        run: ruby -ryaml -e 'ARGV.each { |f| YAML.load_file(f).fetch("jobs") }' .github/workflows/*.yml
+
       - name: Setup Python
         uses: actions/setup-python@v7
         with:

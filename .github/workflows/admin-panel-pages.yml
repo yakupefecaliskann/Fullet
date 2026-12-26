@@ -58,7 +58,7 @@ on:
         description: "Gönderilecek mesaj sayısı"
         value: ${{ jobs.deploy.outputs.adet }}
       bildirim_kabul:
-        description: "Google'ın kabul ettiği mesaj sayısı (gonder yarıda kesilirse boş)"
+        description: "Google'ın kabul ettiği mesaj sayısı (gonder yarıda düşerse boş, yeniden çalıştırmada 'yeniden')"
         value: ${{ jobs.gonder.outputs.kabul }}
 
 # otopilot.yml `pages` işinin izinlerini aşmamalı; aşarsa otopilot HİÇ
