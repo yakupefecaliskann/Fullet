@@ -416,7 +416,7 @@ Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür
 kendiliğinden açılsın isteniyorsa iki sütun birden doldurulur.
 
 ```sql
-UPDATE public.istasyonlar SET kapanma_tarihi = now() WHERE id = '...';  -- gizle
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = now() WHERE id = '...';  -- gizle
 -- geri al
 UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE id = '...';
 ```

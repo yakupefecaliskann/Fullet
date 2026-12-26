@@ -42,7 +42,7 @@ from config import ISTANBUL_REGION_DISTRICTS, is_dry_run, is_write_allowed, supa
 from db_utils import finish_bot_run, save_station_inventory_to_supabase
 from freshness import parse_timestamp
 from matching import StationProximityIndex, _haversine, station_coordinates
-from normalization import PROVINCES, normalize_city, normalize_province, parse_coordinate
+from normalization import PROVINCES, clean_text, normalize_city, normalize_province, parse_coordinate
 from sayfalama import tum_satirlar
 
 # Karantina bandinin ALT siniri envanter yazma yolunun yaricapiyla AYNI
@@ -226,7 +226,7 @@ def suzgecten_gecir(
 
 
 def _ad_anahtari(il: Any, isim: Any) -> tuple[str, str]:
-    return normalize_province(il), str(isim or "").strip().casefold()
+    return normalize_province(il), clean_text(isim).casefold()
 
 
 def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:

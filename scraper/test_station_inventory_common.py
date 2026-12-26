@@ -222,6 +222,11 @@ class KonumuTutanlarTest(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(ortak.konumu_tutanlar([kayit], "Opet", canli), [kayit] if kalir else [])
 
+    def test_yan_yana_baska_marka_komsu_sayilir(self):
+        canli = [*self.CANLI, istasyon("shell", 40.205, 31.60, marka="Shell"), istasyon("ankara", 40.21, 31.62, il="ANKARA")]
+        kayit = {"istasyon_adi": "X", "il": "Bolu", "enlem": 40.20, "boylam": 31.60}
+        self.assertEqual(ortak.konumu_tutanlar([kayit], "Opet", canli), [kayit])
+
     def test_ilde_baska_istasyon_yoksa_karar_verilmez(self):
         kayit = {"il": "Kars", "enlem": 40.6, "boylam": 43.1}
         self.assertEqual(ortak.konumu_tutanlar([kayit], "Opet", self.CANLI), [kayit])
@@ -272,7 +277,7 @@ class ListeDenetimiTest(unittest.TestCase):
 
     def test_konumu_bos_gelen_kayit_adiyla_listede_sayilir(self):
         canli, liste = self._dolu_liste(istasyon("Güney Petrol", 41.5, 30.0))
-        konumsuz = {"istasyon_adi": "Güney Petrol ", "il": "Bolu", "enlem": "", "boylam": None}
+        konumsuz = {"istasyon_adi": "Güney  Petrol ", "il": "Bolu", "enlem": "", "boylam": None}
         self.assertEqual(self._denetle(canli, listede=[*liste, konumsuz])[0], [])
 
     def test_eksik_liste_kimseyi_isaretlemez(self):
