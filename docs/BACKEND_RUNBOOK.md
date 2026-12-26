@@ -303,7 +303,7 @@ Yerelde (salt okuma; karar yerel klasöre yazar, hiçbir şey göndermez):
 
 ```powershell
 cd scraper
-python yayin_verisi.py --gun 14 --klasor ..\yayin\v1
+python yayin_verisi.py --gun 14 --klasor ..\yayin\v1  # --onceki <klasör>: okunamayan LPG'yi önceki yayından taşır
 # -f: canlıda akış yoksa 404 sayfası dosyaya yazılmaz, karar ilk kurulum olur
 curl.exe -sf -o ..\yayin\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
 python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\yayin\onceki.json
@@ -713,7 +713,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
-| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si il fiyatlarında görünmüyor; öbür fiyatlar etkilenmez. Tek koşuluksa EPDK yavaştır, sürüyorsa dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Tek koşuluksa EPDK yavaştır, sürüyorsa dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |

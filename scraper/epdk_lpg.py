@@ -9,19 +9,22 @@ unvanıyla döndürür. Doğrulama: Petrol Ofisi'nin buradaki fiyatı kendi site
 aynıydı (25 Aralık 2026, Ankara 46,59); Shell'inki, kapanan kendi sitesiyle İzmir,
 Antalya ve Van'da birebirdi (3 Eylül 2026). Opet, TotalEnergies ve Türkiye
 Petrolleri'nin 82 bölgenin hiçbirinde kendi adına otogaz tarifesi yok.
+
+Servis bazı geceler yanıt vermiyor (24-26 Aralık 2026, 00:20 koşuları). Okunamayan
+fiyatın yerine önceki yayındaki, kendi doğrulama zamanıyla taşınır (`eksikleri_tasi`).
 """
 from __future__ import annotations
 
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Mapping
 from xml.etree import ElementTree
 
 from config import ISTANBUL_REGION_DISTRICTS
 from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, TSI
-from freshness import iso_utc
+from freshness import FRESH_MAX_HOURS, STALE_MAX_HOURS, iso_utc, parse_timestamp
 from http_utils import build_session
 from il_adlari import IL_KODLARI
 from normalization import normalize_city
@@ -43,7 +46,7 @@ SURE_SINIRI_SN = 240
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
 # Shell 81, Aytemiz 82 bölgede tarife veriyor (25 Aralık 2026). Bunun altında okuma
-# yarım kalmıştır ya da unvan değişmiştir: marka bu yayında LPG'siz kalır, alarm açılır.
+# yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz, alarm açılır.
 MIN_BOLGE = 70
 
 Tarife = dict[tuple[str, str], float]  # (marka, bölge kodu) → TL/litre
@@ -124,7 +127,7 @@ def tarifeyi_oku(
         orta = statistics.median(fiyatlar.values()) if fiyatlar else 0.0
         saglam = {kod: f for kod, f in fiyatlar.items() if abs(f - orta) <= AYKIRI_ORAN * orta}
         if len(saglam) < MIN_BOLGE:
-            print(f"[WARN] EPDK LPG {marka}: {len(saglam)} bölge (en az {MIN_BOLGE}); bu yayında yok.")
+            print(f"[WARN] EPDK LPG {marka}: {len(saglam)} bölge (en az {MIN_BOLGE}); yeni tarife alınmadı.")
             sorunlu.append(marka)
             continue
         tarife.update({(marka, kod): f for kod, f in saglam.items()})
@@ -161,13 +164,44 @@ def il_satirlari(
     return satirlar
 
 
+def eksikleri_tasi(
+    iller: Mapping[str, dict[str, list[dict[str, Any]]]],
+    onceki: Mapping[str, Mapping[str, list[dict[str, Any]]]],
+    simdi: datetime,
+) -> int:
+    """Bu yayında LPG'si olmayan marka × ile önceki yayının kaydını ekler; eklenen sayısı döner.
+
+    Yalnızca buradan gelen kayıtlar (`degisim_izlenmez`) taşınır; istasyona yazılan
+    fiyatların tazeliğini veritabanı yönetir. Doğrulama zamanı değişmez, bu yüzden
+    kayıt aynı eşiklerle önce bayatlar, sonra düşer.
+    """
+    tasinan = 0
+    for il, yakitlar in iller.items():
+        kayitlar = yakitlar.get("LPG", [])
+        var = {kayit["marka"] for kayit in kayitlar}
+        eklenen = []
+        for kayit in onceki.get(il, {}).get("LPG", []):
+            dogrulama = parse_timestamp(kayit.get("son_dogrulama"))
+            if not kayit.get("degisim_izlenmez") or kayit["marka"] in var or dogrulama is None:
+                continue
+            yas = simdi - dogrulama
+            if yas <= timedelta(hours=STALE_MAX_HOURS):
+                durum = "fresh" if yas <= timedelta(hours=FRESH_MAX_HOURS) else "stale"
+                eklenen.append({**kayit, "durum": durum})
+        if eklenen:
+            yakitlar["LPG"] = sorted(kayitlar + eklenen, key=lambda kayit: kayit["marka"])
+            tasinan += len(eklenen)
+    return tasinan
+
+
 def alarmlari_guncelle(sorunlu: Iterable[str], alarm_ac: Callable[..., None],
                        alarm_kapat: Callable[..., None]) -> None:
     for marka in UNVANLAR.values():
         baslik = f"{marka}: EPDK'dan LPG fiyatı gelmedi"
         if marka in sorunlu:
             alarm_ac(severity="warning", source="epdk_lpg", title=baslik,
-                     message=f"{marka} LPG'si bu yayında yok (en az {MIN_BOLGE} bölge gerekli). Servis yanıt "
-                             "vermiyor ya da dağıtıcı unvanı değişmiş olabilir (epdk_lpg.UNVANLAR).")
+                     message=f"{marka} LPG'si yenilenemedi (en az {MIN_BOLGE} bölge gerekli). Son bilinen fiyat en çok "
+                             f"{STALE_MAX_HOURS} saat gösterilir. Servis yanıt vermiyor ya da dağıtıcı unvanı "
+                             "değişmiş olabilir (epdk_lpg.UNVANLAR).")
         else:
             alarm_kapat(source="epdk_lpg", title=baslik)

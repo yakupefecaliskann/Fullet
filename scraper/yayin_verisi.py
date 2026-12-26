@@ -2,7 +2,8 @@
 
 zam_tespiti'nin özetini (gerçekleşen zam/indirim akışı, haberden beklenen
 değişimler, il × marka × yakıt fiyatı) GitHub Pages'te durağan dosyalara böler.
-Shell ve Aytemiz'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg). Uygulama ve web
+Shell ve Aytemiz'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg); okunamazsa önceki
+yayındaki (`--onceki`) kendi doğrulama zamanıyla taşınır. Uygulama ve web
 sayfaları veritabanına gitmeden okur; veritabanına alarm dışında bir şey
 yazılmaz. Otopilot her fiyat ve haber koşusundan sonra üretir, Pages iş akışı
 yayınlar.
@@ -36,10 +37,12 @@ import shutil
 import sys
 import tempfile
 from functools import partial
+from pathlib import Path
 from typing import Any, Mapping
 
 import epdk_lpg
 import zam_tespiti
+from freshness import parse_timestamp
 from il_adlari import il_adi
 
 SURUM = 1
@@ -101,6 +104,18 @@ def yaz(dosyalar: Mapping[str, Mapping[str, Any]], klasor: str) -> int:
     return toplam
 
 
+def onceki_iller(klasor: str | None) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Önceki yayının il → yakıt → kayıt özeti; yoksa ya da bozuksa boş (yayını durdurmaz)."""
+    if klasor is None:
+        return {}
+    try:
+        dosyalar = [json.loads(yol.read_text(encoding="utf-8")) for yol in sorted(Path(klasor, "il").glob("*.json"))]
+        return {dosya["il"]: dosya["yakitlar"] for dosya in dosyalar}
+    except (OSError, ValueError, KeyError, TypeError) as hata:
+        print(f"[WARN] Önceki yayın okunamadı: {hata!r}")
+        return {}
+
+
 def _lpg_satirlari(lpg_oku, istasyonlar, simdi):
     """İl özetine eklenecek LPG satırları; alarm yalnızca yazma izni varken güncellenir."""
     from config import is_write_allowed
@@ -116,11 +131,15 @@ def main(argv: list[str] | None = None, istemci=None, lpg_oku=epdk_lpg.tarifeyi_
     parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti yayın dosyaları (salt okuma).")
     zam_tespiti.gun_argumani(parser)
     parser.add_argument("--klasor", required=True, help="yayın dosyalarının yazılacağı klasör (ör. yayin/v1)")
+    parser.add_argument("--onceki", help="önceki yayının klasörü (ör. yayin-son/v1); okunamayan LPG oradan taşınır")
     args = parser.parse_args(argv)
 
     ozet = zam_tespiti.ozet_oku(istemci, args.gun, partial(_lpg_satirlari, lpg_oku))
     if ozet is None:
         return 1
+    tasinan = epdk_lpg.eksikleri_tasi(ozet["iller"], onceki_iller(args.onceki), parse_timestamp(ozet["olusturma"]))
+    if tasinan:
+        print(f"[INFO] {tasinan} il × marka LPG fiyatı önceki yayından taşındı.")
     try:
         dosyalar = dosyalara_bol(ozet)
     except ValueError as hata:

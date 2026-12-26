@@ -94,9 +94,9 @@ class MainTest(unittest.TestCase):
         fiyatlar = [{"id": i, **_fiyat(f"s{i}", "Motorin", 87.8)} for i in range(il_sayisi)]
         return {"istasyonlar": istasyonlar, "fiyatlar": fiyatlar}
 
-    def _calistir(self, il_sayisi):
+    def _calistir(self, il_sayisi, *ek):
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
-            sonuc = y.main(["--gun", "14", "--klasor", self.klasor],
+            sonuc = y.main(["--gun", "14", "--klasor", self.klasor, *ek],
                            istemci=_SahteIstemci(self._tablolar(il_sayisi)), lpg_oku=lambda: ({}, []))
         return sonuc, cikti.getvalue()
 
@@ -106,6 +106,32 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(self.klasor, "il", "ilaa.json"), encoding="utf-8") as dosya:
             self.assertEqual(json.load(dosya)["yakitlar"]["Motorin"][0]["fiyat"], 87.8)
         self.assertEqual(len(os.listdir(os.path.join(self.klasor, "il"))), 81)
+
+    def test_okunamayan_lpg_onceki_yayindan_tasinir(self):
+        self._calistir(81)
+        onceki = self.klasor + "-son"
+        os.rename(self.klasor, onceki)
+        yol = os.path.join(onceki, "il", "ilaa.json")
+        with open(yol, encoding="utf-8") as dosya:
+            il = json.load(dosya)
+        il["yakitlar"]["LPG"] = [{"marka": "Shell", "fiyat": 48.12, "durum": "fresh", "degisim_izlenmez": True,
+                                  "son_dogrulama": il["olusturma"]}]
+        with open(yol, "w", encoding="utf-8") as dosya:
+            json.dump(il, dosya)
+        sonuc, metin = self._calistir(81, "--onceki", onceki)
+        self.assertEqual(sonuc, 0, metin)
+        self.assertIn("1 il × marka LPG fiyatı önceki yayından taşındı", metin)
+        with open(os.path.join(self.klasor, "il", "ilaa.json"), encoding="utf-8") as dosya:
+            self.assertEqual(json.load(dosya)["yakitlar"]["LPG"][0]["fiyat"], 48.12)
+
+    def test_onceki_yayin_yoksa_ya_da_bozuksa_yayin_surer(self):
+        self.assertEqual(self._calistir(81, "--onceki", self.klasor + "-yok")[0], 0)
+        os.makedirs(os.path.join(self.klasor + "-bozuk", "il"))
+        with open(os.path.join(self.klasor + "-bozuk", "il", "x.json"), "w", encoding="utf-8") as dosya:
+            dosya.write("{")
+        sonuc, metin = self._calistir(81, "--onceki", self.klasor + "-bozuk")
+        self.assertEqual(sonuc, 0, metin)
+        self.assertIn("[WARN] Önceki yayın okunamadı", metin)
 
     def test_eksik_okumada_hicbir_sey_yazilmaz(self):
         sonuc, metin = self._calistir(40)
