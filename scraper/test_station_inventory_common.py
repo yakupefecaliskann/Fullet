@@ -240,6 +240,8 @@ class ListeDenetimiTest(unittest.TestCase):
         cikti = io.StringIO()
         ortam = {"FULLET_ALLOW_DB_WRITE": "1" if yazma else "0", "FULLET_DRY_RUN": "0"}
         with unittest.mock.patch.object(ortak, "supabase", istemci), unittest.mock.patch.dict("os.environ", ortam), \
+                unittest.mock.patch.object(ortak, "create_system_alert") as self.alarm, \
+                unittest.mock.patch.object(ortak, "resolve_system_alerts") as self.kapat, \
                 contextlib.redirect_stdout(cikti):
             ortak.listeyi_denetle([e if isinstance(e, dict) else {"enlem": str(e), "boylam": "30.0"} for e in listede],
                                   "Opet", canli)
@@ -260,9 +262,9 @@ class ListeDenetimiTest(unittest.TestCase):
         (degisen, idler), = self._denetle(canli, listede=liste)[0]
         self.assertEqual((list(degisen), idler), (["listede_yok_ilk"], ["yok"]))
 
-    def test_ikinci_hafta_kapanir_ayni_gun_ikinci_kosu_kapatmaz(self):
+    def test_ikinci_hafta_kapanir_alti_gun_dolmadan_kapanmaz(self):
         canli, liste = self._dolu_liste(istasyon("eski", 41.5, 30.0, yok_ilk=self._gun_once(7)),
-                                        istasyon("bugun", 41.7, 30.0, yok_ilk=self._gun_once(0)))
+                                        istasyon("yeni", 41.7, 30.0, yok_ilk=self._gun_once(5)))
         (degisen, idler), = self._denetle(canli, listede=liste)[0]
         self.assertEqual((list(degisen), idler), (["kapanma_tarihi"], ["eski"]))
 
@@ -285,6 +287,17 @@ class ListeDenetimiTest(unittest.TestCase):
         yazilan, cikti = self._denetle(canli, listede=liste[:17])
         self.assertEqual(yazilan, [])
         self.assertIn("[WARN]", cikti)
+        self.alarm.assert_called_once()
+        self.kapat.assert_not_called()
+
+    def test_toplu_kapanma_alarm_acar_olagan_kosu_kapatir(self):
+        for sayi, alarm in ((ortak.OLAGAN_KAPANMA, False), (ortak.OLAGAN_KAPANMA + 1, True)):
+            with self.subTest(sayi=sayi):
+                canli = [istasyon(f"i{n}", 36 + n / 50, 30.0) for n in range(200)]
+                eski = [istasyon(f"e{n}", 41 + n / 50, 33.0, yok_ilk=self._gun_once(7)) for n in range(sayi)]
+                (_, idler), = self._denetle(canli + eski, listede=[s["enlem"] for s in canli])[0]
+                self.assertEqual(len(idler), sayi)
+                self.assertEqual((self.alarm.called, self.kapat.called), (alarm, not alarm))
 
     def test_kapanmis_istasyonlar_listeyi_eksik_gostermez(self):
         kapali = [istasyon(f"k{n}", 41 + n / 10, 30.0, yok_ilk=self._gun_once(30), kapanma=self._gun_once(20)) for n in range(9)]

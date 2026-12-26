@@ -278,15 +278,18 @@ def _ham_kayitlari_topla():
 
     scraped = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [
-            executor.submit(_parse_station_detail, station)
+        futures = {
+            executor.submit(_parse_station_detail, station): station
             for station in stations_by_url.values()
-        ]
+        }
         for index, future in enumerate(as_completed(futures), start=1):
             try:
                 scraped.append(future.result())
             except Exception as exc:
                 print(f"[WARN] Shell istasyon detayı atlandı: {exc}")
+                # Konumsuz kayıt yazılmaz ama istasyonu listede gösterir (listeyi_denetle).
+                il, ilce = _city_district_from_text(futures[future]["group_name"])
+                scraped.append({"istasyon_adi": futures[future]["list_name"], "il": il, "ilce": ilce})
             if index % 200 == 0:
                 print(f"[INFO] Shell detay ayrıştırıldı: {index}/{len(futures)}")
     return scraped

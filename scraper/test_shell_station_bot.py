@@ -176,6 +176,17 @@ class DizinKapsamasiTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             return bot._ham_kayitlari_topla()
 
+    def test_detayi_okunamayan_istasyon_listede_konumsuz_kalir(self):
+        """Tamamen atlansaydi iki hafta ust uste ayni sayfa dustugunde istasyon kapanmis sayilirdi."""
+        link = {"group_name": "MERKEZ ADIYAMAN", "url": "s1", "list_name": "X", "list_address": ""}
+        with unittest.mock.patch.object(bot, "_locations_index", return_value=[{"name": "A", "url": "u", "count": 1}]), \
+                unittest.mock.patch.object(bot, "_station_links", return_value=[link]), \
+                unittest.mock.patch.object(bot, "_parse_station_detail", side_effect=RuntimeError("500")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            kayit, = bot._ham_kayitlari_topla()
+        self.assertEqual((kayit["istasyon_adi"], kayit["il"]), ("X", "ADIYAMAN"))
+        self.assertIsNone(kayit.get("enlem"))
+
     @staticmethod
     def _baglantilar(adet):
         return [{"group_name": "A", "url": f"s{i}", "list_name": "X", "list_address": ""}

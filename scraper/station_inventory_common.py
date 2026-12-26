@@ -44,6 +44,7 @@ from freshness import parse_timestamp
 from matching import StationProximityIndex, _haversine, station_coordinates
 from normalization import PROVINCES, clean_text, normalize_city, normalize_province, parse_coordinate
 from sayfalama import tum_satirlar
+from telemetry import create_system_alert, resolve_system_alerts
 
 # Karantina bandinin ALT siniri envanter yazma yolunun yaricapiyla AYNI
 # olmali (matching.STATION_MATCH_RADIUS_METERS = 75 m). Ayrisirlarsa arada
@@ -61,6 +62,11 @@ IL_DISI_KAT = 5.0
 KAPANMA_SURESI = timedelta(days=6)
 # Markanin istasyonlarinin bundan azi listede bulunursa liste eksik sayilir.
 EN_AZ_LISTE_ORANI = 0.9
+# Bir kosuda bundan cok istasyon kapanirsa alarm acilir; gizleme durmaz, geri alinabilir.
+OLAGAN_KAPANMA = 15
+
+ALARM_KAYNAGI = "istasyon_listesi"
+ALARM_BASLIGI = "{}: istasyon listesi beklenenden farklı"
 
 ISTANBUL_ILCELERI = frozenset(
     ilce for bolge in ISTANBUL_REGION_DISTRICTS.values() for ilce in bolge
@@ -229,6 +235,11 @@ def _ad_anahtari(il: Any, isim: Any) -> tuple[str, str]:
     return normalize_province(il), clean_text(isim).casefold()
 
 
+def _liste_alarmi(marka: str, mesaj: str) -> None:
+    print(f"[WARN] {marka}: {mesaj}")
+    create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka), message=mesaj)
+
+
 def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:
     """Markanin listesinde olmayan istasyonlari isaretler, ikinci haftada kapanmis sayar.
 
@@ -251,8 +262,8 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
     yok = [satir for satir in istasyonlar if satir["id"] not in var_idleri]
     acik_yok = [satir for satir in yok if not satir["kapanma_tarihi"]]
     if len(var) < EN_AZ_LISTE_ORANI * (len(var) + len(acik_yok)):
-        print(f"[WARN] {marka}: istasyonlarin yalnizca {len(var)}/{len(var) + len(acik_yok)} kadari listede; "
-              f"liste eksik sayildi, hicbir istasyon isaretlenmedi.")
+        _liste_alarmi(marka, f"İstasyonların yalnızca {len(var)}/{len(var) + len(acik_yok)} kadarı markanın listesinde. "
+                             "Liste eksik sayıldı, hiçbir istasyon işaretlenmedi.")
         return
 
     simdi = datetime.now(timezone.utc)
@@ -264,6 +275,11 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
           f"{len(kapanan)} istasyon kapandi, {len(donen)} istasyon geri dondu.")
     if is_dry_run() or not is_write_allowed():
         return
+    if len(kapanan) > OLAGAN_KAPANMA:
+        _liste_alarmi(marka, f"Tek koşuda {len(kapanan)} istasyon kapanmış sayılıp gizlendi. "
+                             "Marka listesi eksikse geri alma: BACKEND_RUNBOOK 7.1.2.")
+    else:
+        resolve_system_alerts(source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka))
     for idler, degisen in ((donen, {"listede_yok_ilk": None, "kapanma_tarihi": None}),
                            (yeni_yok, {"listede_yok_ilk": simdi.isoformat()}),
                            (kapanan, {"kapanma_tarihi": simdi.isoformat()})):

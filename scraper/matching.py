@@ -51,10 +51,11 @@ def _station_targets(item: dict[str, Any]) -> list[dict[str, Any]]:
         station_ids = [target["id"] for target in targets]
         from database_writes import _chunks
         for batch in _chunks(station_ids):
+            # Görünürlük yazılmaz: sahibi JOB 5'tir. Burada `visible` yazılsaydı kapanmış
+            # istasyon her fiyat koşusunda bir saatliğine geri açılırdı.
             supabase.table("istasyonlar").update({
                 "veri_kaynagi": item["veri_kaynagi"],
                 "aktif": True, # Keep for backward compatibility
-                "visibility_status": "visible",
                 "guncellenme_tarihi": datetime.now(timezone.utc).isoformat(),
             }).in_("id", batch).execute()
     return targets

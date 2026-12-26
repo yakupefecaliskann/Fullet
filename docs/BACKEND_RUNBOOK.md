@@ -409,7 +409,8 @@ olmayan istasyon ilk hafta işaretlenir (`listede_yok_ilk`), sonraki hafta da yo
 kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede yokmuş gibi işlenir.
 
 Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
-işaretlenmez ve günlüğe `[WARN]` yazılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
+işaretlenmez ve alarm açılır (kaynak `istasyon_listesi`). Tek koşuda 15'ten çok istasyon kapanırsa da aynı
+alarm açılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
 
 Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlenende yalnız
 `kapanma_tarihi` doldurulur: kural ona dokunmaz, istasyon listede dursa da gizli kalır. Listeye dönünce
@@ -419,6 +420,12 @@ kendiliğinden açılsın isteniyorsa iki sütun birden doldurulur.
 UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = now() WHERE id = '...';  -- gizle
 -- geri al
 UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE id = '...';
+```
+
+Kuralın bütün kararlarını geri almak (elle gizlenenlere dokunmaz; kod geri alınırsa bu da çalıştırılır):
+
+```sql
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE listede_yok_ilk IS NOT NULL;
 ```
 
 Migration `20261227120000`, bot kodundan önce uygulanmalıdır: botlar bu iki sütunu okur.
