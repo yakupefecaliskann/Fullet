@@ -130,7 +130,9 @@ def _mevcut_fiyatlar(istasyon_idleri: Iterable[str]) -> dict[tuple[str, str], di
     return mevcut
 
 
-def _eslesmeler(ogeler: Iterable[Mapping[str, Any]], marka: str, kayitlar: Iterable[Mapping[str, Any]]):
+def _eslesmeler(
+    ogeler: Iterable[Mapping[str, Any]], marka: str, kayitlar: Iterable[Mapping[str, Any]],
+) -> list[tuple[str, str, float, date, dict[str, Any] | None]]:
     """(istasyon id, yakıt, EPDK fiyatı, bildirim günü, kayıtlı satır ya da None) dizisi."""
     from database_writes import _load_brand_stations
     from db_utils import normalize_scraped_item
@@ -223,7 +225,9 @@ def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=f
     from telemetry import create_system_alert, resolve_system_alerts
 
     uygun = ada_fiyatlarini_ayikla(kayitlar, marka)
-    if not uygun:  # EPDK okunamadı: epdk_bot'un kendi alarmı var, buradaki alarm olduğu gibi kalır
+    if not uygun:
+        # Servis kapalıysa ya da marka kayıpsa epdk_bot haber verir; buradaki alarm olduğu gibi kalır.
+        print(f"[WARN] {marka}: karşılaştırılabilir EPDK bildirimi yok, ikinci kaynak denetimi yapılmadı.")
         return True
     try:
         sayimlar = say(marka, uygun)

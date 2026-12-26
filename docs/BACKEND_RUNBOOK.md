@@ -152,7 +152,7 @@ Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
 Zamanlayıcıyı durdurmak:
 `select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
 
-**Bekçi** (migration `20261226120000`): öbür alarmları GitHub koşuları açar; GitHub
+**Bekçi** (migration `20261226120000`, son hâli `20261226230000`): öbür alarmları GitHub koşuları açar; GitHub
 hiç koşu başlatmazsa haber verecek kimse kalmazdı. pg_cron her yarım saatte
 `private.bekci()` ile son fiyat koşusunun yaşına bakar, 8 saati geçerse alarm açar.
 Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'da görünür:
@@ -160,6 +160,18 @@ Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'd
 
 ```sql
 select private.bekci();   -- 'calisiyor' beklenir
+
+-- Bekçi ya da Discord adresi değişirse: koşular durmuş gibi dene. Hata vererek biter, bu yüzden
+-- her şey geri alınır (alarm kalmaz, mesaj gitmez). Beklenen: "alarm açıldı, Discord'a gönderildi";
+-- "gönderilemedi" Vault'taki adresin bozuk olduğunu söyler. "Gönderildi" yalnızca kuyruğa
+-- alındı demektir; gerçek bir alarmdan sonra Discord'un yanıtı (204 olmalı;
+-- yanıtlar birkaç saat sonra silinir). Bekçi alarmı zaten açıksa deneme adresi sınamaz:
+--   select status_code, error_msg, created from net._http_response order by created desc limit 5;
+do $$
+begin
+  update public.bot_runs set started_at = started_at - interval '1 day' where started_at > now() - interval '1 day';
+  raise exception 'deneme sonucu: %', private.bekci();
+end $$;
 ```
 
 Alarm açıldıysa GitHub Actions'ın açık olduğuna ve "Otopilot prices" koşularına bakın.
@@ -199,8 +211,9 @@ python scraper\run_all_bots.py --mode all
 ### Yayın verisi (B8): zam akışı ve il fiyat özeti
 
 Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
-yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları
-üretir (alan tanımları modülün başında):
+okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları üretir (alan
+tanımları modülün başında). Shell ve Aytemiz'in il LPG fiyatını EPDK'dan ekler
+(`epdk_lpg.py`); veritabanına yalnızca bu okumanın alarmını yazar:
 
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
@@ -285,14 +298,15 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
 
 Bilinen sınırlar:
 
-- LPG tek kaynaktan (Petrol Ofisi) gelir: o kaynağın tek koşuluk bir hatası
+- LPG zammı yalnızca Petrol Ofisi'nden izlenir: o kaynağın tek koşuluk bir hatası
   81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
   büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
 - İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
-- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
-  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir. Koşuyu Supabase pg_cron
+- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz. Fiyat koşuları
+  8 saat durursa Bekçi alarm açar; kaçan haber ve istasyon koşusu alarm açmaz,
+  `/veri/v1` tazeliğini Fullet Durum gösterir. Koşuyu Supabase pg_cron
   başlatır, otopilot.yml'deki cron'lar 40 dakika sonraki yedektir.
 - `deploy` işinin zaman aşımı GitHub'da "cancelled" görünürse sırada
   değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
@@ -385,13 +399,14 @@ kendiliğinden `visible` yapar.
 Petrolleri'nin EPDK bildirimlerini de okur. Bu markalardan birinin botu iki denemede
 de düşerse (ya da kaynağı `known_outages.py`'de kapalıysa) `run_all_bots.py` aynı
 koşuda benzin ve motorinini EPDK'dan sürdürür. Bot düzelince sonraki koşu kendi
-kaynağına döner; elle bir şey yapılmaz. Koşu yine kırmızı biter: yedek, arızayı gizlemez.
+kaynağına döner; elle bir şey yapılmaz. Bot düştüyse koşu yine kırmızı biter: yedek,
+arızayı gizlemez (`known_outages.py`'deki bilinen arıza koşuyu kırmızı yapmaz).
 
 Yazma kuralları modülün başındadır. 25 Aralık 2026 provası (dört bot birden düşmüş
 gibi, canlı veri, yazmadan): hiçbir fiyat değişmedi; taze kalan satır PO %96,
 TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 
-- LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
+- İstasyona yazılan LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
 - PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
   fiyatı ana karanınkinden yüksek, atlanır.
 - TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
@@ -755,11 +770,11 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı; marka o koşuda hiç yazılmadı. Sonraki başarılı okumada kapanır. |
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
 | `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
-| `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Servis yanıt veriyor ama markanın hiçbir ilde güncel fiyatı yok: marka adı değişmiş (`epdk_bot.MARKALAR`) ya da bildirim kesilmiş olabilir. Fiyat gelince kapanır. |
+| `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Shell ve Opet'te hata: fiyatları 48 saat sonra gizlenir. Öbür markalarda uyarı: fiyat kendi sitesinden gelir ama yedeği ve ikinci kaynağı yoktur. EPDK'daki marka adına bakın (`epdk_bot.MARKALAR`, `YEDEK_MARKALAR`). |
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
-| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Tek koşuluksa EPDK yavaştır, sürüyorsa dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
@@ -768,7 +783,8 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `istasyon_listesi` | `<marka>: istasyon listesi beklenenden farklı` | Marka listesi eksik geldi ya da tek koşuda 15'ten çok istasyon gizlendi: §7.1.2. Türkiye Petrolleri'nde ilk istasyon temizliğine kadar açık kalması beklenir (listede 161/212). |
 
 Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
-kontrolü de çalışmaz ve alarm açılmaz; bunu yalnızca GitHub'ın e-postası bildirir.
+kontrolü de çalışmaz ve alarm açılmaz; bunu GitHub'ın e-postası, sürerse 8 saat sonra
+fiyat koşuları için Bekçi bildirir.
 
 ### 10.7 Eski Supabase anahtarlarından geçiş
 
