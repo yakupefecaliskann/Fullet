@@ -20,8 +20,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Mapping
-from xml.etree import ElementTree
 
+import epdk_soap
 from config import ISTANBUL_REGION_DISTRICTS
 from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, TSI
 from freshness import FRESH_MAX_HOURS, STALE_MAX_HOURS, iso_utc, parse_timestamp
@@ -52,26 +52,10 @@ MIN_BOLGE = 70
 Tarife = dict[tuple[str, str], float]  # (marka, bölge kodu) → TL/litre
 
 
-def istek_govdesi(bolge_kodu: str, gun: date) -> str:
-    return (
-        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
-        'xmlns:gen="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
-        "<soapenv:Header/><soapenv:Body><gen:genelSorgu>"
-        f"<sorguNo>{SORGU_NO}</sorguNo><parametreler>{gun:%d/%m/%Y}</parametreler>"
-        f"<parametreler>{int(bolge_kodu)}</parametreler>"
-        "</gen:genelSorgu></soapenv:Body></soapenv:Envelope>"
-    )
-
-
 def yaniti_coz(soap_metni: str) -> dict[str, float]:
     """Tanınan markaların otogaz fiyatı. Satır: c1 ürün, c2 dağıtıcı unvanı, c3 fiyat."""
-    zarf = ElementTree.fromstring(soap_metni)
-    donus = next((e for e in zarf.iter() if e.tag.rsplit("}", 1)[-1] == "return"), None)
-    if donus is None or not (donus.text or "").strip():
-        return {}
     fiyatlar = {}
-    for satir in ElementTree.fromstring(donus.text.strip()).iter("Row"):
-        alan = {c.tag: (c.text or "").strip() for c in satir}
+    for alan in epdk_soap.satirlar(soap_metni, "Row"):
         marka = UNVANLAR.get(alan.get("c2", ""))
         if marka is None or alan.get("c1") != URUN:
             continue
@@ -85,14 +69,7 @@ def yaniti_coz(soap_metni: str) -> dict[str, float]:
 
 
 def bolgeyi_sor(bolge_kodu: str, gun: date) -> dict[str, float]:
-    yanit = _OTURUM.post(
-        UC_NOKTA,
-        data=istek_govdesi(bolge_kodu, gun).encode("utf-8"),
-        headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"},
-        timeout=ZAMAN_ASIMI,
-    )
-    yanit.raise_for_status()
-    return yaniti_coz(yanit.text)
+    return yaniti_coz(epdk_soap.sor(_OTURUM, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, f"{gun:%d/%m/%Y}", int(bolge_kodu)))
 
 
 def tarifeyi_oku(

@@ -504,6 +504,7 @@ class _SahteSorgu:
         return self
 
     def select(self, kolonlar):
+        self.kolonlar = kolonlar.split(",")
         return self._kaydet("select", kolonlar)
 
     def gte(self, kolon, deger):
@@ -523,7 +524,8 @@ class _SahteSorgu:
     def execute(self):
         uygun = sorted((s for s in self.satirlar if self.alt_sinir is None or s["id"] > self.alt_sinir),
                        key=lambda s: s["id"])
-        veri = uygun[:self.sinir]
+        # Canlıdaki gibi yalnız istenen kolonlar döner: sorgudan düşen kolon testte de eksik kalır.
+        veri = [{k: s[k] for k in self.kolonlar if k in s} for s in uygun[:self.sinir]]
         self.istemci.sayfa_sonrasi()
         return SimpleNamespace(data=veri)
 

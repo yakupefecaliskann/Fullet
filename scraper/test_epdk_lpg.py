@@ -31,7 +31,10 @@ class CozmeTest(unittest.TestCase):
         self.assertEqual(l.yaniti_coz(metin), {"Shell": 48.12})
 
     def test_istek_gunu_ve_il_kodunu_ayri_parametreyle_yollar(self):
-        govde = l.istek_govdesi("06", date(2026, 12, 25))
+        with unittest.mock.patch.object(l, "_OTURUM") as oturum:
+            oturum.post.return_value.text = _yanit(("Otogaz", SHELL, "48.12"))
+            self.assertEqual(l.bolgeyi_sor("06", date(2026, 12, 25)), {"Shell": 48.12})
+        govde = oturum.post.call_args.kwargs["data"].decode("utf-8")
         self.assertIn("<sorguNo>54</sorguNo><parametreler>25/12/2026</parametreler><parametreler>6</parametreler>",
                       govde)
 

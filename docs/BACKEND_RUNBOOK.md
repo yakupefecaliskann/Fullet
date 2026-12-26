@@ -152,7 +152,7 @@ Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
 Zamanlayıcıyı durdurmak:
 `select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
 
-**Bekçi** (migration `20261226120000`): öbür alarmları GitHub koşuları açar; GitHub
+**Bekçi** (migration `20261226120000`, son hâli `20261226230000`): öbür alarmları GitHub koşuları açar; GitHub
 hiç koşu başlatmazsa haber verecek kimse kalmazdı. pg_cron her yarım saatte
 `private.bekci()` ile son fiyat koşusunun yaşına bakar, 8 saati geçerse alarm açar.
 Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'da görünür:
@@ -160,6 +160,15 @@ Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'd
 
 ```sql
 select private.bekci();   -- 'calisiyor' beklenir
+
+-- Bekçi ya da Discord adresi değişirse: koşular durmuş gibi dene. Hata vererek biter, bu yüzden
+-- her şey geri alınır (alarm kalmaz, mesaj gitmez). Beklenen: "alarm açıldı, Discord'a gönderildi";
+-- "gönderilemedi" Vault'taki adresin bozuk olduğunu söyler.
+do $$
+begin
+  update public.bot_runs set started_at = started_at - interval '1 day' where started_at > now() - interval '1 day';
+  raise exception 'deneme sonucu: %', private.bekci();
+end $$;
 ```
 
 Alarm açıldıysa GitHub Actions'ın açık olduğuna ve "Otopilot prices" koşularına bakın.
@@ -199,8 +208,9 @@ python scraper\run_all_bots.py --mode all
 ### Yayın verisi (B8): zam akışı ve il fiyat özeti
 
 Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
-yalnızca okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları
-üretir (alan tanımları modülün başında):
+okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları üretir (alan
+tanımları modülün başında). Shell ve Aytemiz'in il LPG fiyatını EPDK'dan ekler
+(`epdk_lpg.py`); veritabanına yalnızca bu okumanın alarmını yazar:
 
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
@@ -285,14 +295,15 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
 
 Bilinen sınırlar:
 
-- LPG tek kaynaktan (Petrol Ofisi) gelir: o kaynağın tek koşuluk bir hatası
+- LPG zammı yalnızca Petrol Ofisi'nden izlenir: o kaynağın tek koşuluk bir hatası
   81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
   büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
 - İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
-- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz, alarm da
-  açılmaz: `/veri/v1` tazeliğini Fullet Durum gösterir. Koşuyu Supabase pg_cron
+- Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz. Fiyat koşuları
+  8 saat durursa Bekçi alarm açar; kaçan haber ve istasyon koşusu alarm açmaz,
+  `/veri/v1` tazeliğini Fullet Durum gösterir. Koşuyu Supabase pg_cron
   başlatır, otopilot.yml'deki cron'lar 40 dakika sonraki yedektir.
 - `deploy` işinin zaman aşımı GitHub'da "cancelled" görünürse sırada
   değiştirilen yayından ayırt edilemez: alarm açılmaz, tazelik gösterir.
@@ -391,7 +402,7 @@ Yazma kuralları modülün başındadır. 25 Aralık 2026 provası (dört bot bi
 gibi, canlı veri, yazmadan): hiçbir fiyat değişmedi; taze kalan satır PO %96,
 TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 
-- LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
+- İstasyona yazılan LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
 - PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
   fiyatı ana karanınkinden yüksek, atlanır.
 - TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).

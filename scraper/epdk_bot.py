@@ -34,8 +34,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from xml.etree import ElementTree
 
+import epdk_soap
 from http_utils import HTTP
 
 try:
@@ -48,6 +48,7 @@ UC_NOKTA = (
     ".bildirimPetrolAkaryakitFiyatlariHttpSoap11Endpoint"
 )
 SORGU_NO = 72
+SATIR_ETIKETI = "PetrolPiyasasiIllereGoreAkaryakitFiyatlari"
 
 # EPDK'daki marka adı → Fullet marka adı.
 MARKALAR = {"SHELL": "Shell", "OPET": "Opet"}
@@ -145,30 +146,13 @@ class Bildirim:
     tarih: date
 
 
-def istek_govdesi(bolge_kodu: str) -> str:
-    return (
-        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
-        'xmlns:gen="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
-        "<soapenv:Header/><soapenv:Body><gen:genelSorgu>"
-        f"<sorguNo>{SORGU_NO}</sorguNo><parametreler>{bolge_kodu}</parametreler>"
-        "</gen:genelSorgu></soapenv:Body></soapenv:Envelope>"
-    )
-
-
 def yaniti_coz(soap_metni: str) -> list[Bildirim]:
     """SOAP yanıtındaki bildirimlerden tanınan marka ve yakıtları döndürür.
 
-    Sonuç XML'i `<return>` öğesinin içinde metin olarak gelir (kaçışlı ya da
-    CDATA); XML ayrıştırıcısı ikisini de aynı metne çevirir. Fiyatı ya da
-    tarihi okunamayan satır atlanır.
+    Fiyatı ya da tarihi okunamayan satır atlanır.
     """
-    zarf = ElementTree.fromstring(soap_metni)
-    donus = next((e for e in zarf.iter() if e.tag.rsplit("}", 1)[-1] == "return"), None)
-    if donus is None or not (donus.text or "").strip():
-        return []
     bildirimler = []
-    for satir in ElementTree.fromstring(donus.text.strip()):
-        alan = {c.tag: (c.text or "").strip() for c in satir}
+    for alan in epdk_soap.satirlar(soap_metni, SATIR_ETIKETI):
         firma = alan.get("FirmaMarkasi", "")
         marka = MARKALAR.get(firma) or YEDEK_MARKALAR.get(firma)
         yakit = YAKITLAR.get(alan.get("YakitTipi", ""))
@@ -244,7 +228,7 @@ def aykirilari_ayikla(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
             orta = medyan[(kayit["marka"], yakit)]
             if abs(fiyat - orta) > AYKIRI_ORAN * orta:
                 print(f"[WARN] EPDK {kayit['marka']} {kayit['il']} {yakit}: {fiyat} TL, iller "
-                      f"medyanı {orta:.2f} TL; aykırı, yazılmadı.")
+                      f"medyanı {orta:.2f} TL; aykırı, alınmadı.")
             else:
                 fiyatlar[yakit] = fiyat
         if fiyatlar:
@@ -267,21 +251,14 @@ def tam_kayitlar(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
         eksik = sorted(beklenen - set(kayit["fiyatlar"]))
         if eksik:
             print(f"[WARN] EPDK {kayit['marka']} {kayit['il']}: güncel {', '.join(eksik)} yok; "
-                  "il bu koşuda yazılmadı.")
+                  "il bu koşuda alınmadı.")
         else:
             tam.append(kayit)
     return tam
 
 
 def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
-    yanit = oturum.post(
-        UC_NOKTA,
-        data=istek_govdesi(bolge_kodu).encode("utf-8"),
-        headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"},
-        timeout=ZAMAN_ASIMI,
-    )
-    yanit.raise_for_status()
-    return yaniti_coz(yanit.text)
+    return yaniti_coz(epdk_soap.sor(oturum, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, bolge_kodu))
 
 
 def kazi(
@@ -336,22 +313,27 @@ def kazi(
     return kayitlar, basarili, len(bolgeler)
 
 
-def kayip_marka_alarmi(kayitlar: list[dict[str, Any]], alarm_ac: Callable[..., None],
+def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[..., None],
                        alarm_kapat: Callable[..., None]) -> None:
-    """Hiç fiyatı gelmeyen marka için kendi hata alarmını açar, gelince kapatır.
+    """Hiç fiyatı gelmeyen marka için kendi alarmını açar, gelince kapatır.
 
     Kapsam uyarısı (run_all_bots) tek eksik ille bütün bir markanın kaybını aynı
-    başlıkla bildirir; o uyarı zaten açıksa Discord'a yeni mesaj gitmezdi.
+    başlıkla bildirir; o uyarı zaten açıksa Discord'a yeni mesaj gitmezdi. Yedek
+    markaların kaybını ise başka hiçbir denetim görmez: fiyatları kendi sitelerinden
+    gelmeye devam eder, yalnızca yedekleri ve ikinci kaynakları kalmaz.
     """
-    gelen = {kayit["marka"] for kayit in kayitlar}
-    for marka in MARKALAR.values():
+    gelen = {kayit["marka"] for kayit in bildirimler}
+    for marka in [*MARKALAR.values(), *YEDEK_MARKALAR.values()]:
         baslik = f"{marka}: EPDK'dan hiç fiyat gelmedi"
         if marka in gelen:
             alarm_kapat(source="epdk", title=baslik)
-        else:
-            alarm_ac(severity="error", source="epdk", title=baslik,
-                     message=f"{marka} için bir ilde bile güncel fiyat yok. Marka adı değişmiş ya da "
-                             "bildirim kesilmiş olabilir; fiyatlar 48 saat sonra gizlenir.")
+            continue
+        asil = marka in KAYNAKLAR
+        sonuc = ("fiyatlar 48 saat sonra gizlenir" if asil else
+                 "fiyatı kendi sitesinden geliyor ama yedeği ve ikinci kaynak denetimi yok")
+        alarm_ac(severity="error" if asil else "warning", source="epdk", title=baslik,
+                 message=f"{marka} için bir ilde bile güncel fiyat yok. EPDK'daki marka adı değişmiş ya da "
+                         f"bildirim kesilmiş olabilir; {sonuc}.")
 
 
 def yedegi_kaydet(kayitlar: list[dict[str, Any]]) -> None:
@@ -379,7 +361,7 @@ def main() -> int:
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
           f"{fiyatli}/{hedef} marka × bölgede güncel fiyat var.")
     if yanit_veren:  # servis tümden kapalıysa botun kendi alarmı yeter
-        kayip_marka_alarmi(kayitlar, create_system_alert, resolve_system_alerts)
+        kayip_marka_alarmi(bildirimler, create_system_alert, resolve_system_alerts)
     ozet = save_to_supabase(kayitlar)
     print(f"[OK] EPDK finished in {(datetime.now() - baslangic).total_seconds():.1f}s.")
     return finish_bot_run(

@@ -36,9 +36,10 @@ import re
 import shutil
 import sys
 import tempfile
+from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import epdk_lpg
 import zam_tespiti
@@ -116,7 +117,11 @@ def onceki_iller(klasor: str | None) -> dict[str, dict[str, list[dict[str, Any]]
         return {}
 
 
-def _lpg_satirlari(lpg_oku, istasyonlar, simdi):
+def _lpg_satirlari(
+    lpg_oku: Callable[[], tuple[epdk_lpg.Tarife, list[str]]],
+    istasyonlar: list[dict[str, Any]],
+    simdi: datetime,
+) -> list[dict[str, Any]]:
     """İl özetine eklenecek LPG satırları; alarm yalnızca yazma izni varken güncellenir."""
     from config import is_write_allowed
     from telemetry import create_system_alert, resolve_system_alerts
