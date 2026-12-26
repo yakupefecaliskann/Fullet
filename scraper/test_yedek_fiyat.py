@@ -216,7 +216,7 @@ class BaglantiTest(unittest.TestCase):
             dosya = Path(klasor) / "yedek.json"
             with unittest.mock.patch.dict(os.environ, {epdk_bot.YEDEK_DOSYASI_DEGISKENI: str(dosya)}), \
                  unittest.mock.patch.object(epdk_bot, "kazi", return_value=(hepsi, 1, 1)), \
-                 unittest.mock.patch.object(epdk_bot, "kayip_marka_alarmi"), \
+                 unittest.mock.patch.object(epdk_bot, "kayip_marka_alarmi") as alarm, \
                  unittest.mock.patch.object(db_utils, "save_to_supabase") as kaydet, \
                  unittest.mock.patch.object(db_utils, "finish_bot_run", return_value=0), \
                  unittest.mock.patch("builtins.print"):
@@ -224,6 +224,7 @@ class BaglantiTest(unittest.TestCase):
             self.assertEqual(y._dosyayi_oku(dosya), json.loads(json.dumps(hepsi)))
             self.assertEqual(y._dosyayi_oku(Path(klasor) / "yok.json"), [])
         kaydet.assert_called_once_with(hepsi[:1])
+        self.assertEqual(alarm.call_args.args[0], hepsi)  # yedek markanın kaybı da görülür
 
     def test_kosucu_dusen_ve_kapali_botlari_yedege_bakimdan_once_verir(self):
         """po_bot düştü, tp_bot'un kaynağı bilinen arıza; news_bot'un yedeği yok."""

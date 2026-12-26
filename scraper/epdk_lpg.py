@@ -20,8 +20,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Mapping
-from xml.etree import ElementTree
 
+import epdk_soap
 from config import ISTANBUL_REGION_DISTRICTS
 from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, TSI
 from freshness import FRESH_MAX_HOURS, STALE_MAX_HOURS, iso_utc, parse_timestamp
@@ -46,32 +46,18 @@ SURE_SINIRI_SN = 240
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
 # Shell 81, Aytemiz 82 bölgede tarife veriyor (25 Aralık 2026). Bunun altında okuma
-# yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz, alarm açılır.
+# yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz.
 MIN_BOLGE = 70
+
+ISTANBUL_YAKALARI = {"341": "ANADOLU", "342": "AVRUPA"}
 
 Tarife = dict[tuple[str, str], float]  # (marka, bölge kodu) → TL/litre
 
 
-def istek_govdesi(bolge_kodu: str, gun: date) -> str:
-    return (
-        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
-        'xmlns:gen="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
-        "<soapenv:Header/><soapenv:Body><gen:genelSorgu>"
-        f"<sorguNo>{SORGU_NO}</sorguNo><parametreler>{gun:%d/%m/%Y}</parametreler>"
-        f"<parametreler>{int(bolge_kodu)}</parametreler>"
-        "</gen:genelSorgu></soapenv:Body></soapenv:Envelope>"
-    )
-
-
 def yaniti_coz(soap_metni: str) -> dict[str, float]:
     """Tanınan markaların otogaz fiyatı. Satır: c1 ürün, c2 dağıtıcı unvanı, c3 fiyat."""
-    zarf = ElementTree.fromstring(soap_metni)
-    donus = next((e for e in zarf.iter() if e.tag.rsplit("}", 1)[-1] == "return"), None)
-    if donus is None or not (donus.text or "").strip():
-        return {}
     fiyatlar = {}
-    for satir in ElementTree.fromstring(donus.text.strip()).iter("Row"):
-        alan = {c.tag: (c.text or "").strip() for c in satir}
+    for alan in epdk_soap.satirlar(soap_metni, "Row"):
         marka = UNVANLAR.get(alan.get("c2", ""))
         if marka is None or alan.get("c1") != URUN:
             continue
@@ -85,14 +71,7 @@ def yaniti_coz(soap_metni: str) -> dict[str, float]:
 
 
 def bolgeyi_sor(bolge_kodu: str, gun: date) -> dict[str, float]:
-    yanit = _OTURUM.post(
-        UC_NOKTA,
-        data=istek_govdesi(bolge_kodu, gun).encode("utf-8"),
-        headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"},
-        timeout=ZAMAN_ASIMI,
-    )
-    yanit.raise_for_status()
-    return yaniti_coz(yanit.text)
+    return yaniti_coz(epdk_soap.sor(_OTURUM, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, f"{gun:%d/%m/%Y}", int(bolge_kodu)))
 
 
 def tarifeyi_oku(
@@ -105,6 +84,7 @@ def tarifeyi_oku(
 
     Markanın iller medyanından AYKIRI_ORAN'dan fazla sapan bölge atılır; MIN_BOLGE'den
     az bölgesi kalan markanın tarifesi hiç alınmaz ve marka sorunlu sayılır.
+    İstanbul'un bir yakası eksikse ikisi de alınmaz (önceki yayından taşınır).
     """
     gun = gun or datetime.now(TSI).date()
     bitis = saat() + SURE_SINIRI_SN
@@ -130,6 +110,10 @@ def tarifeyi_oku(
             print(f"[WARN] EPDK LPG {marka}: {len(saglam)} bölge (en az {MIN_BOLGE}); yeni tarife alınmadı.")
             sorunlu.append(marka)
             continue
+        # İstanbul tek kayıttır: bir yakası eksikse öbürü bütün ilin fiyatı gibi görünürdü.
+        if any(yaka not in saglam for yaka in ISTANBUL_YAKALARI):
+            print(f"[WARN] EPDK LPG {marka}: İstanbul'un en az bir yakası eksik; İstanbul alınmadı.")
+            saglam = {kod: f for kod, f in saglam.items() if kod not in ISTANBUL_YAKALARI}
         tarife.update({(marka, kod): f for kod, f in saglam.items()})
     return tarife, sorunlu
 
@@ -138,7 +122,7 @@ def _bolge_kodu(istasyon: Mapping[str, Any]) -> str | None:
     if istasyon.get("il") != "ISTANBUL":
         return IL_KODLARI.get(istasyon.get("il") or "")
     ilce = normalize_city(istasyon.get("ilce"))
-    for kod, yaka in (("341", "ANADOLU"), ("342", "AVRUPA")):
+    for kod, yaka in ISTANBUL_YAKALARI.items():
         if ilce in ISTANBUL_REGION_DISTRICTS[yaka]:
             return kod
     return None
@@ -194,11 +178,23 @@ def eksikleri_tasi(
     return tasinan
 
 
-def alarmlari_guncelle(sorunlu: Iterable[str], alarm_ac: Callable[..., None],
-                       alarm_kapat: Callable[..., None]) -> None:
+def alarmlari_guncelle(
+    sorunlu: Iterable[str],
+    iller: Mapping[str, Mapping[str, list[dict[str, Any]]]],
+    alarm_ac: Callable[..., None],
+    alarm_kapat: Callable[..., None],
+) -> None:
+    """Tarifesi okunan markanın alarmını kapatır; okunamayanınkini yayında taze fiyatı kalmayınca açar.
+
+    Servisin birkaç saatlik gece kesintisi taşınan fiyatla atlatılır, haber verilecek bir şey yoktur.
+    """
+    taze = {kayit["marka"] for yakitlar in iller.values() for kayit in yakitlar.get("LPG", [])
+            if kayit.get("degisim_izlenmez") and kayit["durum"] == "fresh"}
     for marka in UNVANLAR.values():
         baslik = f"{marka}: EPDK'dan LPG fiyatı gelmedi"
         if marka in sorunlu:
+            if marka in taze:
+                continue
             alarm_ac(severity="warning", source="epdk_lpg", title=baslik,
                      message=f"{marka} LPG'si yenilenemedi (en az {MIN_BOLGE} bölge gerekli). Son bilinen fiyat en çok "
                              f"{STALE_MAX_HOURS} saat gösterilir. Servis yanıt vermiyor ya da dağıtıcı unvanı "

@@ -56,6 +56,13 @@ class YanitCozmeTest(unittest.TestCase):
         )
         self.assertEqual({b.tarih for b in bildirimler}, {date(2026, 12, 18)})
 
+    def test_yedek_markalar_servisteki_adlariyla_taninir(self):
+        """Adlar 26 Aralık 2026 Ankara yanıtından; modülden okunursa yanlış ad yakalanmaz."""
+        servis = {"PO": "Petrol Ofisi", "TOTALENERGİES": "TotalEnergies", "AYTEMİZ": "Aytemiz",
+                  "T": "Türkiye Petrolleri"}
+        yanit = _yanit(*(_satir(ad, "Motorin", "87.1") for ad in servis))
+        self.assertEqual([b.marka for b in e.yaniti_coz(yanit)], list(servis.values()))
+
     def test_cdata_bicimi_de_okunur(self):
         cdata = _yanit(_satir("SHELL", "Motorin", "87.1"), cdata=True)
         self.assertEqual([(b.yakit, b.fiyat) for b in e.yaniti_coz(cdata)], [("Motorin", 87.1)])
@@ -347,9 +354,14 @@ class KaziTest(unittest.TestCase):
         self.assertNotIn("34", e.BOLGE_KODLARI)
         # İstanbul önce: bütçe dolarsa en büyük bölge kesilmez.
         self.assertEqual(e.BOLGE_KODLARI[:2], ("341", "342"))
-        self.assertIn("<parametreler>06</parametreler>", e.istek_govdesi("06"))
+
+    def test_istek_sorgu_numarasi_ve_bolge_koduyla_gider(self):
+        oturum = unittest.mock.Mock()
+        oturum.post.return_value.text = ANKARA
+        self.assertEqual(len(e.bolgeyi_sor("06", oturum)), 5)
         # EPDK belgesindeki sorgu numarası; modülden okunursa değişikliği yakalamaz.
-        self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
+        self.assertIn("<sorguNo>72</sorguNo><parametreler>06</parametreler>",
+                      oturum.post.call_args.kwargs["data"].decode("utf-8"))
 
 
 class KayipMarkaAlarmiTest(unittest.TestCase):
@@ -359,10 +371,14 @@ class KayipMarkaAlarmiTest(unittest.TestCase):
 
     def test_hic_fiyati_gelmeyen_marka_kendi_hata_alarmini_acar(self):
         acilan, kapanan = [], []
-        e.kayip_marka_alarmi([{"marka": "Shell"}], lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
+        gelen = [{"marka": marka} for marka in ("Shell", "Petrol Ofisi", "TotalEnergies", "Aytemiz")]
+        e.kayip_marka_alarmi(gelen, lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
         self.assertEqual([(a["severity"], a["source"], a["title"]) for a in acilan],
-                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi")])
-        self.assertEqual(kapanan, [{"source": "epdk", "title": "Shell: EPDK'dan hiç fiyat gelmedi"}])
+                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi"),
+                          ("warning", "epdk", "Türkiye Petrolleri: EPDK'dan hiç fiyat gelmedi")])
+        self.assertIn("48 saat sonra gizlenir", acilan[0]["message"])
+        self.assertIn("yedeği ve ikinci kaynak denetimi yok", acilan[1]["message"])
+        self.assertEqual([k["title"].split(":")[0] for k in kapanan], [k["marka"] for k in gelen])
 
     def test_servis_tumden_kapaliysa_marka_alarmi_acilmaz(self):
         import db_utils
