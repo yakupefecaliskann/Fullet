@@ -306,6 +306,18 @@ jobs:
             --baslatildi "${{ github.event_name == 'workflow_dispatch' && 'evet' || needs.yedek.outputs.baslatildi }}" \
             --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+      # Son yayının verisi (Pages iş akışı her yayından sonra kaydeder). Canlı
+      # siteden okunmaz: Pages CDN'i 10 dk önbelleğe alır, sorgu dizesini yok
+      # sayar; arka arkaya iki koşuda aynı bildirim ikinci kez gidebilirdi.
+      # Yayın verisi de okunamayan LPG fiyatını buradan taşır.
+      - name: Restore last published data
+        if: always() && steps.mode.outputs.dry_run == '0' && contains(fromJSON('["prices", "news", "all"]'), steps.mode.outputs.mode)
+        uses: actions/cache/restore@v6
+        with:
+          path: yayin-son
+          key: yayin-v1-s1-${{ github.run_id }}
+          restore-keys: yayin-v1-s1-
+
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # (scraper/yayin_verisi.py; alarm dışında yalnızca okur). Haber koşusu da üretir:
       # beklentiler haberden gelir. Yayın aşağıdaki `pages` işinde; service
@@ -328,18 +340,7 @@ jobs:
         run: |
           SERVICE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_KEY:-${SUPABASE_KEY:-}}}"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_KEY"
-          python yayin_verisi.py --gun 14 --klasor ../yayin/v1
-
-      # Son yayının verisi (Pages iş akışı her yayından sonra kaydeder). Canlı
-      # siteden okunmaz: Pages CDN'i 10 dk önbelleğe alır, sorgu dizesini yok
-      # sayar; arka arkaya iki koşuda aynı bildirim ikinci kez gidebilirdi.
-      - name: Restore last published data
-        if: always() && steps.yayin.outcome == 'success'
-        uses: actions/cache/restore@v6
-        with:
-          path: yayin-son
-          key: yayin-v1-s1-${{ github.run_id }}
-          restore-keys: yayin-v1-s1-
+          python yayin_verisi.py --gun 14 --klasor ../yayin/v1 --onceki ../yayin-son/v1
 
       # Bildirim kararı (scraper/bildirim.py; kurallar modülün başında). Önceki
       # yayın yoksa ilk kurulumdur: kararlar gönderilmeden yazılır. Firebase

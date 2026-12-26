@@ -1,6 +1,6 @@
 import unittest
 import unittest.mock
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 
 import bildirim
@@ -107,6 +107,37 @@ class IlOzetiTest(unittest.TestCase):
         self.assertEqual(tek_kaynak.get("LPG"), "Petrol Ofisi")
         olay = {"supheli": False, "yakit": "LPG", "teyitli": False, "markalar": {"Petrol Ofisi": 1.5}}
         self.assertTrue(bildirim.bildirilebilir_mi(olay, tek_kaynak))
+
+
+class TasimaTest(unittest.TestCase):
+    def _tasi(self, yas_saat, simdiki=(), **alanlar):
+        onceki = {"marka": "Shell", "fiyat": 48.12, "durum": "fresh", "degisim_izlenmez": True,
+                  "son_dogrulama": l.iso_utc(SIMDI - timedelta(hours=yas_saat)), **alanlar}
+        iller = {"ANKARA": {"LPG": [{"marka": m, "fiyat": 47.0} for m in simdiki]} if simdiki else {}}
+        sayi = l.eksikleri_tasi(iller, {"ANKARA": {"LPG": [onceki]}, "VAN": {"LPG": [onceki]}}, SIMDI)
+        self.assertEqual(set(iller), {"ANKARA"})
+        return sayi, iller["ANKARA"].get("LPG", [])
+
+    def test_eksik_marka_eski_dogrulama_zamaniyla_eklenir(self):
+        sayi, kayitlar = self._tasi(6, ["Aytemiz", "TotalEnergies"])
+        self.assertEqual((sayi, [k["marka"] for k in kayitlar]), (1, ["Aytemiz", "Shell", "TotalEnergies"]))
+        self.assertEqual((kayitlar[1]["durum"], kayitlar[1]["son_dogrulama"]), ("fresh", "2026-12-25T12:00:00Z"))
+
+    def test_hic_lpg_okunamayan_il(self):
+        self.assertEqual(self._tasi(6)[0], 1)
+
+    def test_yaslanan_fiyat_once_bayatlar_sonra_duser(self):
+        self.assertEqual(self._tasi(18)[1][0]["durum"], "fresh")
+        self.assertEqual(self._tasi(19)[1][0]["durum"], "stale")
+        self.assertEqual(self._tasi(48)[0], 1)
+        self.assertEqual(self._tasi(49), (0, []))
+
+    def test_yeni_fiyatin_yerine_gecmez(self):
+        self.assertEqual(self._tasi(6, ["Shell"]), (0, [{"marka": "Shell", "fiyat": 47.0}]))
+
+    def test_istasyon_fiyati_ve_zamansiz_kayit_tasinmaz(self):
+        self.assertEqual(self._tasi(6, degisim_izlenmez=False)[0], 0)
+        self.assertEqual(self._tasi(6, son_dogrulama=None)[0], 0)
 
 
 class IlKoduTest(unittest.TestCase):
