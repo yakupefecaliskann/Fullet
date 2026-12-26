@@ -309,7 +309,7 @@ class KaziTest(unittest.TestCase):
             return _iki(87.1, BUGUN, il=kod)
 
         with unittest.mock.patch("builtins.print"):
-            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
         self.assertEqual(sorulan, bolgeler)
         self.assertEqual((basarili, toplam), (2, len(bolgeler)))
 
