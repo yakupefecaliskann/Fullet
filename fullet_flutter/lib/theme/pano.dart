@@ -3,15 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 /// Pano tasarım dili (F2): istasyondaki fiyat panosu gibi önce rakam, yüksek
-/// kontrast, güneş altında da okunur. Kehribar dikkati çeker; zam turuncu,
-/// indirim mavi.
+/// kontrast, güneş altında da okunur. Marka mavi, zam turuncu, indirim yeşil.
 ///
 /// Renkler, yazı tipleri ve ölçüler yalnızca buradan okunur:
 /// `context.pano.zam`, `PanoYazi.rakam(32)`, `PanoOlcu.kose`. Durum (iyi, uyarı,
 /// kötü) hiçbir yerde yalnızca renkle anlatılmaz: ikon ve yazıyla birlikte
 /// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) ve
 /// iki ikon üreticisinde (fullet_flutter/tool/ikon_uret.py,
-/// admin_panel/scripts/ikon_uret.py: MUREKKEP, KEHRIBAR) da kullanılır; biri
+/// admin_panel/scripts/ikon_uret.py: MAVI_UST, MAVI_ALT, NANE) da kullanılır; biri
 /// değişirse öbürleri de değişmeli. [su] ve [hata] yalnızca uygulamada var.
 @immutable
 class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
@@ -22,8 +21,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     required this.murekkep,
     required this.soluk,
     required this.cizgi,
-    required this.kehribar,
-    required this.kehribarUstu,
+    required this.marka,
+    required this.markaUstu,
     required this.zam,
     required this.indirim,
     required this.indirimZemin,
@@ -54,9 +53,9 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
   /// Ayraç ve kenar çizgisi (yazı için değil).
   final Color cizgi;
 
-  /// Marka rengi ve dikkat; üstündeki yazı [kehribarUstu].
-  final Color kehribar;
-  final Color kehribarUstu;
+  /// Marka rengi: ana eylem ve seçili öğe zemini; üstündeki yazı [markaUstu].
+  final Color marka;
+  final Color markaUstu;
 
   /// Zam (fiyat arttı). Yazı olarak zemin ve yüzey üstünde okunur.
   final Color zam;
@@ -86,11 +85,11 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     murekkep: Color(0xFF111111),
     soluk: Color(0xFF5C5C57),
     cizgi: Color(0xFFDEDED8),
-    kehribar: Color(0xFFFFB000),
-    kehribarUstu: Color(0xFF111111),
+    marka: Color(0xFF1748D6),
+    markaUstu: Color(0xFFFFFFFF),
     zam: Color(0xFFB83E0B), // #C2410C bölüm zemininde 4,25:1 kalıyordu
-    indirim: Color(0xFF1D4ED8),
-    indirimZemin: Color(0xFFE3EAFD),
+    indirim: Color(0xFF14703A),
+    indirimZemin: Color(0xFFE0F3E6),
     harita: Color(0xFFECECE6),
     yol: Color(0xFFFFFFFF),
     su: Color(0xFFBCD3E6),
@@ -107,11 +106,11 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     murekkep: Color(0xFFF5F5F2),
     soluk: Color(0xFFA1A19A),
     cizgi: Color(0xFF2A2A2E),
-    kehribar: Color(0xFFFFB000),
-    kehribarUstu: Color(0xFF111111),
+    marka: Color(0xFF7AA2FF),
+    markaUstu: Color(0xFF111111),
     zam: Color(0xFFFB923C),
-    indirim: Color(0xFF60A5FA),
-    indirimZemin: Color(0xFF16243B),
+    indirim: Color(0xFF4ADE80),
+    indirimZemin: Color(0xFF12301D),
     harita: Color(0xFF131315),
     yol: Color(0xFF26262A),
     su: Color(0xFF152B42),
@@ -132,8 +131,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
     Color? murekkep,
     Color? soluk,
     Color? cizgi,
-    Color? kehribar,
-    Color? kehribarUstu,
+    Color? marka,
+    Color? markaUstu,
     Color? zam,
     Color? indirim,
     Color? indirimZemin,
@@ -152,8 +151,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
       murekkep: murekkep ?? this.murekkep,
       soluk: soluk ?? this.soluk,
       cizgi: cizgi ?? this.cizgi,
-      kehribar: kehribar ?? this.kehribar,
-      kehribarUstu: kehribarUstu ?? this.kehribarUstu,
+      marka: marka ?? this.marka,
+      markaUstu: markaUstu ?? this.markaUstu,
       zam: zam ?? this.zam,
       indirim: indirim ?? this.indirim,
       indirimZemin: indirimZemin ?? this.indirimZemin,
@@ -178,8 +177,8 @@ class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
       murekkep: ara(murekkep, other.murekkep),
       soluk: ara(soluk, other.soluk),
       cizgi: ara(cizgi, other.cizgi),
-      kehribar: ara(kehribar, other.kehribar),
-      kehribarUstu: ara(kehribarUstu, other.kehribarUstu),
+      marka: ara(marka, other.marka),
+      markaUstu: ara(markaUstu, other.markaUstu),
       zam: ara(zam, other.zam),
       indirim: ara(indirim, other.indirim),
       indirimZemin: ara(indirimZemin, other.indirimZemin),
@@ -255,9 +254,9 @@ extension PanoBaglam on BuildContext {
 }
 
 /// Uygulamanın açık ve koyu teması; Material bileşenleri de Pano renklerini
-/// kullanır. Ana eylem kehribar zeminde siyah yazı (iki temada da 10:1);
-/// metin düğmeleri ve ikonlar mürekkep rengindedir: kehribar açık zeminde
-/// yazı olarak okunmaz (1,8:1). Temanın bileşenlere atadığı yazı/zemin
+/// kullanır. Ana eylem marka zemininde (iki temada da en az 7:1); metin
+/// düğmeleri ve ikonlar mürekkep rengindedir: mavi yalnızca ana eylemi ve
+/// seçimi gösterir. Temanın bileşenlere atadığı yazı/zemin
 /// çiftleri test/theme/pano_test.dart'ta ölçülür.
 abstract final class PanoTema {
   static ThemeData acik() => _tema(PanoRenkleri.acik, Brightness.light);
@@ -269,8 +268,8 @@ abstract final class PanoTema {
       brightness: parlaklik,
       primary: r.murekkep,
       onPrimary: r.zemin,
-      secondary: r.kehribar,
-      onSecondary: r.kehribarUstu,
+      secondary: r.marka,
+      onSecondary: r.markaUstu,
       error: r.hata,
       onError: r.zemin,
       surface: r.yuzey,
@@ -337,7 +336,7 @@ abstract final class PanoTema {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: r.yuzey,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: r.kehribar,
+        indicatorColor: r.marka,
         height: 68, // Material varsayılanı 80; üç sekme ve etiketi 68'e sığar.
         labelTextStyle: WidgetStateProperty.resolveWith(
           (d) => yazilar.labelMedium?.copyWith(
@@ -350,14 +349,14 @@ abstract final class PanoTema {
         iconTheme: WidgetStateProperty.resolveWith(
           (d) => IconThemeData(
               color: d.contains(WidgetState.selected)
-                  ? r.kehribarUstu
+                  ? r.markaUstu
                   : r.murekkep),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: r.kehribar,
-          foregroundColor: r.kehribarUstu,
+          backgroundColor: r.marka,
+          foregroundColor: r.markaUstu,
           minimumSize: enAz,
           textStyle: dugmeYazisi,
           shape: kucukKose,
@@ -384,30 +383,30 @@ abstract final class PanoTema {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: r.bolum,
-        selectedColor: r.kehribar,
+        selectedColor: r.marka,
         // FilterChip seçiliyken de labelStyle'ı kullanır, secondaryLabelStyle'ı
-        // değil: koyu temada kehribar üstünde beyaz yazı kalırdı.
+        // değil: koyu temada açık mavi üstünde beyaz yazı kalırdı.
         labelStyle: yazilar.labelLarge?.copyWith(
           color: WidgetStateColor.resolveWith(
             (d) =>
-                d.contains(WidgetState.selected) ? r.kehribarUstu : r.murekkep,
+                d.contains(WidgetState.selected) ? r.markaUstu : r.murekkep,
           ),
         ),
         secondaryLabelStyle:
-            yazilar.labelLarge?.copyWith(color: r.kehribarUstu),
+            yazilar.labelLarge?.copyWith(color: r.markaUstu),
         side: BorderSide.none,
         shape: kucukKose,
-        checkmarkColor: r.kehribarUstu,
+        checkmarkColor: r.markaUstu,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (d) => d.contains(WidgetState.selected) ? r.kehribarUstu : r.soluk,
+          (d) => d.contains(WidgetState.selected) ? r.markaUstu : r.soluk,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (d) => d.contains(WidgetState.selected) ? r.kehribar : r.bolum,
+          (d) => d.contains(WidgetState.selected) ? r.marka : r.bolum,
         ),
         trackOutlineColor: WidgetStateProperty.resolveWith(
-          (d) => d.contains(WidgetState.selected) ? r.kehribar : r.soluk,
+          (d) => d.contains(WidgetState.selected) ? r.marka : r.soluk,
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -430,13 +429,13 @@ abstract final class PanoTema {
         ),
         errorStyle: yazilar.bodySmall?.copyWith(color: r.hata),
       ),
-      // Açıkta mürekkep, koyuda bölüm zemini: kehribar eylem iki temada da
-      // koyu zeminde kalır (10,3:1 ve 8,6:1); açık zeminde 1,7:1'e düşerdi.
+      // Açıkta mürekkep, koyuda bölüm zemini: iki temada da koyu zemin, bu
+      // yüzden eylem iki temada da koyu temanın açık mavisi (7,6:1 ve 6,3:1).
       snackBarTheme: SnackBarThemeData(
         backgroundColor: koyu ? r.bolum : r.murekkep,
         contentTextStyle:
             yazilar.bodyMedium?.copyWith(color: koyu ? r.murekkep : r.zemin),
-        actionTextColor: r.kehribar,
+        actionTextColor: PanoRenkleri.koyu.marka,
         behavior: SnackBarBehavior.floating,
         shape: kucukKose,
       ),

@@ -57,10 +57,10 @@ class SurusSeridi extends StatelessWidget {
           ].join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
-      color: pano.kehribar,
+      color: pano.marka,
       clipBehavior: Clip.antiAlias,
       child: IconTheme.merge(
-        data: IconThemeData(color: pano.kehribarUstu),
+        data: IconThemeData(color: pano.markaUstu),
         child: Row(
           children: [
             Expanded(
@@ -76,10 +76,10 @@ class SurusSeridi extends StatelessWidget {
                               ? 'Sürüş takibi açık · konumun yaklaşık'
                               : 'Sürüş takibi açık',
                           style: yazilar.bodySmall
-                              ?.copyWith(color: pano.kehribarUstu)),
+                              ?.copyWith(color: pano.markaUstu)),
                       Text(satir,
                           style: yazilar.titleMedium
-                              ?.copyWith(color: pano.kehribarUstu)),
+                              ?.copyWith(color: pano.markaUstu)),
                     ],
                   ),
                 ),
@@ -88,13 +88,13 @@ class SurusSeridi extends StatelessWidget {
             if (station != null)
               IconButton(
                 tooltip: 'Yol tarifi',
-                color: pano.kehribarUstu,
+                color: pano.markaUstu,
                 icon: const Icon(Icons.directions_outlined),
                 onPressed: () => onDirections(station),
               ),
             IconButton(
               tooltip: 'Sürüş takibini kapat',
-              color: pano.kehribarUstu,
+              color: pano.markaUstu,
               icon: const Icon(Icons.close),
               onPressed: onClose,
             ),

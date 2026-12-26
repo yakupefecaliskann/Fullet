@@ -40,8 +40,8 @@ void main() {
         }
       }
 
-      test('kehribar üstü yazı ≥ 7 (ana eylem düğmesi)', () {
-        expect(kontrast(r.kehribarUstu, r.kehribar), greaterThanOrEqualTo(7));
+      test('marka üstü yazı ≥ 7 (ana eylem düğmesi)', () {
+        expect(kontrast(r.markaUstu, r.marka), greaterThanOrEqualTo(7));
       });
 
       test('indirim, kendi zemininde ≥ 4,5', () {
@@ -50,6 +50,12 @@ void main() {
 
       test('su karadan ayrılır (≥ 1,25)', () {
         expect(kontrast(r.su, r.harita), greaterThanOrEqualTo(1.25));
+      });
+
+      test('marka zeminden ayrılır (≥ 3: düğme ve seçili sekme)', () {
+        for (final zemin in [r.zemin, r.yuzey, r.bolum]) {
+          expect(kontrast(r.marka, zemin), greaterThanOrEqualTo(3));
+        }
       });
 
       test('fark rengi: artış zam, düşüş indirim, sıfır soluk', () {
@@ -128,15 +134,13 @@ void main() {
   }
 
   test(
-      'kehribar açık zeminde yazı olarak okunmaz: tema düğme yazısını mürekkep yapar',
+      'ana eylem marka zemininde, metin düğmesi mürekkep: mavi yalnızca ana eylem',
       () {
-    expect(kontrast(PanoRenkleri.acik.kehribar, PanoRenkleri.acik.zemin),
-        lessThan(3));
     final tema = PanoTema.acik();
     expect(tema.colorScheme.primary, PanoRenkleri.acik.murekkep);
     final dolu = tema.filledButtonTheme.style!;
-    expect(dolu.backgroundColor!.resolve({}), PanoRenkleri.acik.kehribar);
-    expect(dolu.foregroundColor!.resolve({}), PanoRenkleri.acik.kehribarUstu);
+    expect(dolu.backgroundColor!.resolve({}), PanoRenkleri.acik.marka);
+    expect(dolu.foregroundColor!.resolve({}), PanoRenkleri.acik.markaUstu);
     expect(tema.textButtonTheme.style!.foregroundColor!.resolve({}),
         PanoRenkleri.acik.murekkep);
   });
@@ -218,8 +222,8 @@ void main() {
 }
 
 List<Color> _renkler(PanoRenkleri r) => [
-      r.zemin, r.yuzey, r.bolum, r.murekkep, r.soluk, r.cizgi, r.kehribar,
-      r.kehribarUstu, r.zam, //
+      r.zemin, r.yuzey, r.bolum, r.murekkep, r.soluk, r.cizgi, r.marka,
+      r.markaUstu, r.zam, //
       r.indirim, r.indirimZemin, r.harita, r.yol, r.su, r.hata, r.iyi, r.uyari,
       r.kotu,
     ];

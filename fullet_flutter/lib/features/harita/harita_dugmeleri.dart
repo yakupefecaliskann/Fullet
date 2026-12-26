@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/pano.dart';
 
-/// Haritanın sağındaki yuvarlak düğme (konumum, sürüş). [acik] iken kehribar;
+/// Haritanın sağındaki yuvarlak düğme (konumum, sürüş). [acik] iken mavi;
 /// [bekliyor] iken ikon yerine gösterge döner.
 class HaritaDugmesi extends StatelessWidget {
   const HaritaDugmesi({
@@ -29,8 +29,8 @@ class HaritaDugmesi extends StatelessWidget {
       onPressed: basildi,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(PanoOlcu.dokunma),
-        backgroundColor: acik ? pano.kehribar : pano.yuzey,
-        foregroundColor: acik ? pano.kehribarUstu : pano.murekkep,
+        backgroundColor: acik ? pano.marka : pano.yuzey,
+        foregroundColor: acik ? pano.markaUstu : pano.murekkep,
         side: BorderSide(color: pano.cizgi),
         elevation: 2,
         shadowColor: Colors.black,

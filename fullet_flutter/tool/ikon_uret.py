@@ -1,26 +1,24 @@
-"""Fullet uygulama ikonları: "Beyaz pompa", Pano renkleri.
+"""Fullet uygulama ikonları: mavi zeminde beyaz pompa (1B, 26 Aralık 2026 seçimi).
 
-Bugünkü (1.0.x) ikonun pompası, aynı geometriyle; petrol yeşili yerine mürekkep
-siyahı, yeşil vurgular yerine kehribar. Üretilenler (fullet_flutter köküne göre):
+Hortumu ve tabancasıyla gerçek bir pompa; ekranında iki fiyat satırı. Üretilenler
+(fullet_flutter köküne göre):
 
   android/app/src/main/res/
+    drawable/ic_launcher_background.xml   uyarlanabilir ikonun zemini (mavi geçiş)
     drawable/ic_launcher_foreground.xml   uyarlanabilir ikonun ön katmanı (vektör)
     drawable/ic_launcher_monochrome.xml   Android 13+ temalı ikon (tek renk)
     drawable/ic_stat_fullet.xml           bildirim küçük ikonu (beyaz siluet)
-    values/ic_launcher_background.xml     arka katman rengi
     mipmap-anydpi-v26/ic_launcher.xml     katmanlar (Android 8+)
     mipmap-*/ic_launcher.png              Android 7 (API 24-25) için PNG
   assets/brand/fullet_play_icon_512.png   Play mağaza ikonu, uygulama içi marka görseli
 
 Ölçüler Android uyarlanabilir ikon ızgarasında: 108 birimlik tuval, görünen alan
-ortadaki 72x72, güvenli alan merkezden 33 birim yarıçaplı daire. Pompa 512 px'lik
-eski ikondan ölçüldü (gövde x 150–325, y 100–375; ekran x 188–287, y 139–217) ve
-0,14 ölçekle ortalanır. Bütün koordinatlar önceden dönüştürülür: vektör XML'de
-grup dönüşümü yok. Renkli katmanlar tek listeden (renkli_parcalar) hem vektöre
-hem PNG'ye çizilen SVG'ye yazılır.
+ortadaki 72x72, güvenli alan merkezden 33 birim yarıçaplı daire. Bütün koordinatlar
+önceden dönüştürülür: vektör XML'de grup dönüşümü yok. Renkli katmanlar tek listeden
+(renkli_parcalar) hem vektöre hem PNG'ye çizilen SVG'ye yazılır.
 
 Aynı pompa durum uygulamasının ikonlarında da var (admin_panel/scripts/ikon_uret.py);
-renkler lib/theme/pano.dart ile aynı. Biri değişirse öbürleri de değişmeli.
+biri değişirse öbürü de değişmeli.
 
 Kullanım (fullet_flutter klasöründe): python tool/ikon_uret.py
 Gerekenler: PNG'ler için başsız Chrome (--chrome ile yolu verilebilir) ve Pillow
@@ -40,38 +38,45 @@ from PIL import Image
 KOK = pathlib.Path(__file__).resolve().parent.parent
 RES = KOK / "android" / "app" / "src" / "main" / "res"
 
-MUREKKEP = "#111111"
-MUREKKEP_ACIK = "#F5F5F2"
-KEHRIBAR = "#FFB000"
+# Zemin geçişi, yukarıdan aşağı.
+MAVI_UST = "#3676FF"
+MAVI_ALT = "#0D35BA"
+BEYAZ = "#FFFFFF"
+GOLGE = "#DCE6FF"      # gövdenin sağ kenarı
+LACIVERT = "#0F2F94"   # ekran
+NANE = "#7CF0C8"       # fiyat satırları ve tabanca
 
 GUVENLI_YARICAP = 33.0
-KAYNAK_MERKEZ = (254.5, 253.0)  # 512 px'lik kaynakta pompanın ortası
-OLCEK = 0.14
+KAYNAK_MERKEZ = (54.15, 54.5)  # aşağıdaki çizimin ortası
+OLCEK = 0.98
 
-# 512 px'lik kaynaktaki parçalar.
-KIVRIM = [(86, 385), (140, 368), (240, 380), (310, 374), (360, 370), (400, 352), (432, 326)]
-KIVRIM_KALINLIK = 28
-HORTUM = [(345, 190), (388, 203), (413, 240), (409, 285), (406, 320), (385, 340), (358, 350)]
-HORTUM_KALINLIK = 31
-KOL = [(325, 146), (392, 190), (383, 213), (325, 198)]
-KOL_KENAR = 6
-GOVDE = (150, 100, 175, 275, 30)          # x, y, genişlik, yükseklik, köşe
-EKRAN = (188, 139, 99, 78, 13)
-# Kıvrım gövdenin altından geçer; gövdenin çevresinde 9 px boşluk ikisini ayırır.
-BOSLUK = (141, 91, 193, 293, 38)
+# Çizim (108'lik ızgarada; Donusum ortalar). Dikdörtgen: x, y, genişlik, yükseklik, köşe.
+GOVDE = (34, 30, 26, 46, 5.5)
+GOLGE_X = 55.3
+TABAN = (30.5, 73, 33, 6, 3)
+EKRAN = (38.5, 35, 14.5, 13, 2.6)
+SATIRLAR = [(41, 38.2, 9.5, 2.5, 1.25), (41, 42.6, 6, 2.5, 1.25)]
+# Hortum gövdeden çıkar, aşağı sarkar, tabancaya yükselir. Yay: (yarıçap, saat yönü mü, uç).
+HORTUM = [("M", (59, 52)), ("L", (61.5, 52)), ("A", 4, 1, (65.5, 56)), ("L", (65.5, 66)),
+          ("A", 5, 0, (75.5, 66)), ("L", (75.5, 46.5)), ("C", (75.5, 44), (74.6, 42.4), (73, 40.8)),
+          ("L", (65.5, 33.5))]
+HORTUM_KALINLIK = 4.6
+TABANCA = [("M", (69.6, 40.5)), ("L", (75.5, 44.5)), ("L", (75.5, 52.5)), ("L", (73, 52.5)),
+           ("A", 4.5, 1, (68.5, 48)), ("Z",)]
+TABANCA_KENAR = 2
 
 TUVAL = 108.0  # uyarlanabilir ikon ızgarası
 ESKI_ANDROID_BOYUTLARI = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
-# Bildirim küçük ikonu: 24 dp tuval, siluet genişliği 22 dp (durum çubuğu
+# Bildirim küçük ikonu: 24 dp tuval, siluet yüksekliği 22 dp (durum çubuğu
 # ikonlarının canlı alanı).
 BILDIRIM_TUVAL = 24.0
-BILDIRIM_GENISLIK = 22.0
+BILDIRIM_YUKSEKLIK = 22.0
 
 
 @dataclass(frozen=True)
 class Donusum:
-    """512 px'lik kaynaktan hedef tuvale: p' = merkez + (p - kaynak merkezi) * ölçek."""
+    """Çizimden hedef tuvale: p' = merkez + (p - kaynak merkezi) * ölçek."""
     olcek: float
     mx: float
     my: float
@@ -91,54 +96,41 @@ def _xy(p: tuple[float, float]) -> str:
     return f"{_s(p[0])},{_s(p[1])}"
 
 
-def egri(d: Donusum, noktalar) -> str:
-    """Başlangıç + üçlü kontrol noktası grupları: M p0 C p1 p2 p3 C ..."""
-    t = [d.nokta(*p) for p in noktalar]
-    parca = [f"M{_xy(t[0])}"]
-    for i in range(1, len(t), 3):
-        parca.append("C" + " ".join(_xy(p) for p in t[i:i + 3]))
+def yol(d: Donusum, komutlar) -> str:
+    """Komut listesini (M, L, C, A, Z) dönüştürülmüş yol verisine yazar."""
+    parca = []
+    for ad, *deger in komutlar:
+        if ad == "A":
+            r, saat_yonu, uc = deger
+            r = _s(d.uzunluk(r))
+            parca.append(f"A{r},{r} 0 0 {saat_yonu} {_xy(d.nokta(*uc))}")
+        else:
+            parca.append(ad + " ".join(_xy(d.nokta(*p)) for p in deger))
     return "".join(parca)
 
 
-def cokgen(d: Donusum, noktalar) -> str:
-    t = [d.nokta(*p) for p in noktalar]
-    return "M" + "L".join(_xy(p) for p in t) + "Z"
-
-
-def yuvarlak_dikdortgen(d: Donusum, kutu, saat_yonu: bool = True) -> str:
-    """Saat yönünde (ekranda) ya da tersine çizilen yuvarlak köşeli dikdörtgen.
-
-    Ters yönlü olan, saat yönündeki bir dış çerçevenin içinde sıfırdan farklı
-    (nonzero) dolgu kuralıyla delik açar: VectorDrawable'ın clip-path'i yalnızca
-    bu kuralı bilir.
-    """
+def yuvarlak_dikdortgen(d: Donusum, kutu) -> str:
     x, y, w, h, r = kutu
-    (x, y), w, h, r = d.nokta(x, y), d.uzunluk(w), d.uzunluk(h), d.uzunluk(r)
-
-    def a(px: float, py: float) -> str:
-        return f"A{_s(r)},{_s(r)} 0 0 {1 if saat_yonu else 0} {_s(px)},{_s(py)}"
-
-    if saat_yonu:
-        return (f"M{_s(x + r)},{_s(y)}H{_s(x + w - r)}{a(x + w, y + r)}V{_s(y + h - r)}{a(x + w - r, y + h)}"
-                f"H{_s(x + r)}{a(x, y + h - r)}V{_s(y + r)}{a(x + r, y)}Z")
-    return (f"M{_s(x + r)},{_s(y)}{a(x, y + r)}V{_s(y + h - r)}{a(x + r, y + h)}"
-            f"H{_s(x + w - r)}{a(x + w, y + h - r)}V{_s(y + r)}{a(x + w - r, y)}H{_s(x + r)}Z")
+    return yol(d, [("M", (x + r, y)), ("L", (x + w - r, y)), ("A", r, 1, (x + w, y + r)), ("L", (x + w, y + h - r)),
+                   ("A", r, 1, (x + w - r, y + h)), ("L", (x + r, y + h)), ("A", r, 1, (x, y + h - r)),
+                   ("L", (x, y + r)), ("A", r, 1, (x + r, y)), ("Z",)])
 
 
-def _egri_noktalari(noktalar, adim: int = 64):
-    """Kübik Bézier parçalarının üstünden örnekler (kaynak koordinatlarında)."""
-    for i in range(0, len(noktalar) - 1, 3):
-        p0, p1, p2, p3 = noktalar[i:i + 4]
-        for k in range(adim + 1):
-            t = k / adim
-            u = 1 - t
-            yield (u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
-                   u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
+def golge(d: Donusum) -> str:
+    """Gövdenin sağ kenarındaki şerit; gövdenin köşelerini izler."""
+    x, y, w, h, r = GOVDE
+    return yol(d, [("M", (GOLGE_X - 0.8, y)), ("L", (x + w - r, y)), ("A", r, 1, (x + w, y + r)),
+                   ("L", (x + w, y + h - r)), ("A", r, 1, (x + w - r, y + h)), ("L", (GOLGE_X - 0.8, y + h)), ("Z",)])
 
 
 def _kose_merkezleri(kutu):
     x, y, w, h, r = kutu
     return [(x + r, y + r), (x + w - r, y + r), (x + r, y + h - r), (x + w - r, y + h - r)]
+
+
+def _uclar(komutlar):
+    """Komutların uç ve kontrol noktaları; yayın uçları arası için yarıçap ayrıca eklenir."""
+    return [n for _, *deger in komutlar for n in deger if isinstance(n, tuple)]
 
 
 def guvenli_alan_denetimi(d: Donusum) -> list[str]:
@@ -149,10 +141,11 @@ def guvenli_alan_denetimi(d: Donusum) -> list[str]:
         return max(math.dist(merkez, d.nokta(*p)) for p in noktalar)
 
     olcumler = {
-        "kıvrım": (uzak(_egri_noktalari(KIVRIM)), KIVRIM_KALINLIK / 2),
-        "hortum": (uzak(_egri_noktalari(HORTUM)), HORTUM_KALINLIK / 2),
-        "kol": (uzak(KOL), KOL_KENAR / 2),
+        # Alttaki yarım daire (merkez 70.5,66; yarıçap 5) uçlarından aşağı sarkar.
+        "hortum": (max(uzak(_uclar(HORTUM)), uzak([(70.5, 66)]) + d.uzunluk(5)), HORTUM_KALINLIK / 2),
+        "tabanca": (uzak(_uclar(TABANCA)), TABANCA_KENAR / 2),
         "gövde": (uzak(_kose_merkezleri(GOVDE)), GOVDE[4]),
+        "taban": (uzak(_kose_merkezleri(TABAN)), TABAN[4]),
     }
     tasan = []
     for ad, (uzaklik, pay) in olcumler.items():
@@ -171,15 +164,15 @@ class Parca:
 
 
 def renkli_parcalar(d: Donusum) -> list[Parca]:
-    """Ön katman, alttan üste; zemin (mürekkep) arka katmanda."""
+    """Ön katman, alttan üste; mavi zemin arka katmanda."""
     return [
-        Parca(egri(d, KIVRIM), cizgi=KEHRIBAR, kalinlik=d.uzunluk(KIVRIM_KALINLIK)),
-        # Boşluk arka katmanla aynı renkte: kıvrımı gövdenin çevresinde keser.
-        Parca(yuvarlak_dikdortgen(d, BOSLUK), dolgu=MUREKKEP),
-        Parca(cokgen(d, KOL), dolgu=MUREKKEP_ACIK, cizgi=MUREKKEP_ACIK, kalinlik=d.uzunluk(KOL_KENAR)),
-        Parca(egri(d, HORTUM), cizgi=MUREKKEP_ACIK, kalinlik=d.uzunluk(HORTUM_KALINLIK)),
-        Parca(yuvarlak_dikdortgen(d, GOVDE), dolgu=MUREKKEP_ACIK),
-        Parca(yuvarlak_dikdortgen(d, EKRAN), dolgu=KEHRIBAR),
+        Parca(yol(d, HORTUM), cizgi=BEYAZ, kalinlik=d.uzunluk(HORTUM_KALINLIK)),
+        Parca(yol(d, TABANCA), dolgu=NANE, cizgi=NANE, kalinlik=d.uzunluk(TABANCA_KENAR)),
+        Parca(yuvarlak_dikdortgen(d, GOVDE), dolgu=BEYAZ),
+        Parca(golge(d), dolgu=GOLGE),
+        Parca(yuvarlak_dikdortgen(d, TABAN), dolgu=BEYAZ),
+        Parca(yuvarlak_dikdortgen(d, EKRAN), dolgu=LACIVERT),
+        *(Parca(yuvarlak_dikdortgen(d, s), dolgu=NANE) for s in SATIRLAR),
     ]
 
 
@@ -211,23 +204,19 @@ def on_katman(d: Donusum) -> str:
     return "".join(_yol(p) for p in renkli_parcalar(d))
 
 
-def tek_renk(d: Donusum, tuval: float, renk: str = "#FFFFFF") -> str:
-    """Saydam zeminde tek renk siluet: ekran gövdede delik, kıvrım gövdenin çevresinde kesik.
+def tek_renk(d: Donusum, satirlar: bool, renk: str = "#FFFFFF") -> str:
+    """Saydam zeminde tek renk siluet; ekran gövdede delik.
 
-    Temalı ikon ve bildirim ikonu yalnızca alfa kanalını kullanır; boşluğu zemin
-    rengiyle boyamak işe yaramaz, gerçekten delik açılmalı.
+    Temalı ikon ve bildirim ikonu yalnızca alfa kanalını kullanır. Fiyat satırları
+    24 dp'lik bildirim ikonunda bulanıklaşır, orada çizilmez.
     """
-    dis = f"M0,0H{_s(tuval)}V{_s(tuval)}H0Z"
-    kesik = dis + yuvarlak_dikdortgen(d, BOSLUK, saat_yonu=False)
     govde_delikli = yuvarlak_dikdortgen(d, GOVDE) + yuvarlak_dikdortgen(d, EKRAN)
     return "".join([
-        "    <group>\n",
-        f'        <clip-path android:pathData="{kesik}" />\n',
-        _yol(Parca(egri(d, KIVRIM), cizgi=renk, kalinlik=d.uzunluk(KIVRIM_KALINLIK)), girinti="        "),
-        "    </group>\n",
-        _yol(Parca(cokgen(d, KOL), dolgu=renk, cizgi=renk, kalinlik=d.uzunluk(KOL_KENAR))),
-        _yol(Parca(egri(d, HORTUM), cizgi=renk, kalinlik=d.uzunluk(HORTUM_KALINLIK))),
+        _yol(Parca(yol(d, HORTUM), cizgi=renk, kalinlik=d.uzunluk(HORTUM_KALINLIK))),
+        _yol(Parca(yol(d, TABANCA), dolgu=renk, cizgi=renk, kalinlik=d.uzunluk(TABANCA_KENAR))),
         _yol(Parca(govde_delikli, dolgu=renk), dolgu_kurali="evenOdd"),
+        _yol(Parca(yuvarlak_dikdortgen(d, TABAN), dolgu=renk)),
+        *(_yol(Parca(yuvarlak_dikdortgen(d, s), dolgu=renk)) for s in SATIRLAR if satirlar),
     ])
 
 
@@ -242,9 +231,11 @@ def _svg_yol(p: Parca) -> str:
 
 
 def svg_tam(d: Donusum, kutu: tuple[float, float, float, float], yaricap: float = 0) -> str:
-    """Tam renkli ikon: mürekkep zemin + ön katman, isteğe bağlı yuvarlak köşeli kırpma."""
+    """Tam renkli ikon: mavi zemin + ön katman, isteğe bağlı yuvarlak köşeli kırpma."""
     x, y, w, h = kutu
-    icerik = (f'<rect x="0" y="0" width="{_s(TUVAL)}" height="{_s(TUVAL)}" fill="{MUREKKEP}"/>'
+    icerik = (f'<defs><linearGradient id="z" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{MAVI_UST}"/>'
+              f'<stop offset="1" stop-color="{MAVI_ALT}"/></linearGradient></defs>'
+              f'<rect x="0" y="0" width="{_s(TUVAL)}" height="{_s(TUVAL)}" fill="url(#z)"/>'
               + "".join(_svg_yol(p) for p in renkli_parcalar(d)))
     if yaricap:
         icerik = (f'<defs><clipPath id="k"><rect x="{_s(x)}" y="{_s(y)}" width="{_s(w)}" height="{_s(h)}" '
@@ -300,32 +291,27 @@ def main() -> None:
     if tasan:
         raise SystemExit("güvenli alanı taşıyor: " + "; ".join(tasan))
 
-    # Bildirim ikonu: siluetin kaynaktaki sınırları (kıvrımın iki ucu, gövde
-    # üstü, kıvrım altı) BILDIRIM_GENISLIK'e ölçeklenip tuvalin ortasına gelir.
-    sol = KIVRIM[0][0] - KIVRIM_KALINLIK / 2
-    sag = KIVRIM[-1][0] + KIVRIM_KALINLIK / 2
-    ust = GOVDE[1]
-    alt = KIVRIM[0][1] + KIVRIM_KALINLIK / 2
-    oran = BILDIRIM_GENISLIK / (sag - sol)
-    orta = BILDIRIM_TUVAL / 2
-    bildirim = Donusum(oran, orta - ((sol + sag) / 2 - KAYNAK_MERKEZ[0]) * oran,
-                       orta - ((ust + alt) / 2 - KAYNAK_MERKEZ[1]) * oran)
+    # Bildirim ikonu: siluetin yüksekliği BILDIRIM_YUKSEKLIK'e ölçeklenir, ortalanır.
+    oran = BILDIRIM_YUKSEKLIK / (TABAN[1] + TABAN[3] - GOVDE[1])
+    bildirim = Donusum(oran, BILDIRIM_TUVAL / 2, BILDIRIM_TUVAL / 2)
 
+    yaz(RES / "drawable" / "ic_launcher_background.xml",
+        '<?xml version="1.0" encoding="utf-8"?>\n<!-- tool/ikon_uret.py üretir; elle düzenlemeyin. -->\n'
+        '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
+        f'    <gradient android:angle="270" android:startColor="{MAVI_UST}" android:endColor="{MAVI_ALT}" />\n'
+        '</shape>\n')
     yaz(RES / "drawable" / "ic_launcher_foreground.xml",
         _vektor(TUVAL, TUVAL, on_katman(ikon), "Uyarlanabilir ikon ön katmanı."))
     yaz(RES / "drawable" / "ic_launcher_monochrome.xml",
-        _vektor(TUVAL, TUVAL, tek_renk(ikon, TUVAL), "Android 13+ temalı ikon: sistem yalnızca alfayı kullanır."))
+        _vektor(TUVAL, TUVAL, tek_renk(ikon, satirlar=True), "Android 13+ temalı ikon: sistem yalnızca alfayı kullanır."))
     yaz(RES / "drawable" / "ic_stat_fullet.xml",
-        _vektor(BILDIRIM_TUVAL, BILDIRIM_TUVAL, tek_renk(bildirim, BILDIRIM_TUVAL),
+        _vektor(BILDIRIM_TUVAL, BILDIRIM_TUVAL, tek_renk(bildirim, satirlar=False),
                 "Bildirim küçük ikonu: beyaz siluet, saydam zemin."))
-    yaz(RES / "values" / "ic_launcher_background.xml",
-        '<?xml version="1.0" encoding="utf-8"?>\n<!-- tool/ikon_uret.py üretir; elle düzenlemeyin. -->\n'
-        f'<resources>\n    <color name="ic_launcher_background">{MUREKKEP}</color>\n</resources>\n')
     yaz(RES / "mipmap-anydpi-v26" / "ic_launcher.xml",
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<!-- tool/ikon_uret.py üretir; elle düzenlemeyin. monochrome Android 13+ (temalı ikonlar). -->\n'
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@color/ic_launcher_background" />\n'
+        '    <background android:drawable="@drawable/ic_launcher_background" />\n'
         '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
         '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
         '</adaptive-icon>\n')
