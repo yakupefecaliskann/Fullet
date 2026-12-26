@@ -327,6 +327,19 @@ class KaziTest(unittest.TestCase):
         self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (bolgeler, len(bolgeler)))
         self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN])  # yalnızca gruplar arasında
 
+    def test_es_zamanli_istek_sayisi_olculen_aralikta(self):
+        # 1, gece kesintisinden önce bitirmez; 5'ten fazlası kamu servisinde ölçülmedi.
+        self.assertIn(e.ES_ZAMANLI, range(3, 6))
+
+    def test_bos_yanit_hata_sayilmaz_ama_eksik_listelenir(self):
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * e.ARDISIK_HATA_SINIRI + 1)]
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(
+                bolgeler, sor=lambda kod: _iki(87.1, BUGUN, il=kod) if kod == bolgeler[-1] else [],
+                bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), ([bolgeler[-1]], len(bolgeler)))
+        self.assertIn(f"{len(bolgeler) - 1} bölge: 01, 02", _uyari(yazdir))
+
     def test_servis_kesilince_en_cok_basladigi_grup_tamamlanir(self):
         sorulan = []
 

@@ -104,11 +104,12 @@ BOLGE_KODLARI = tuple(
 # geliyordu.
 MAX_BILDIRIM_YASI = timedelta(days=21)
 
-# Servis yanıtı bir il için ~5 sn sürüyor. EPDK 23-26 Aralık 2026'da her gece 00:27-00:28
-# (TSİ) sularında kesildi; tek tek sorunca 00:20 koşusu ~8 dk sürüyor ve son 7-12 bölge
-# okunamıyordu. Bölgeler küçük gruplarla sorulur; gruplar arasındaki kısa bekleme,
-# istekleri kamu servisine yığmamak için.
-ES_ZAMANLI = 3
+# Servis yanıtı bir il için ~5 sn sürüyor. EPDK 24-27 Aralık 2026 gecelerinin dördünde de
+# en geç 00:25:30 (TSİ) sularında kesildi; bölgeler tek tek sorulurken 00:20 koşusu son
+# 7-11 bölgeyi okuyamıyordu. Kamu servisine aynı anda en çok bu kadar istek gider (LPG
+# okuması da kullanır); 82 bölge yerelde tek tek 273 sn, beşerli 92 sn sürdü ve yanıtlar
+# yavaşlamadı. Gruplar arasındaki kısa bekleme istekleri art arda yığmamak için.
+ES_ZAMANLI = 5
 ISTEK_ARASI_SN = 0.5
 ZAMAN_ASIMI = (5, 30)
 
@@ -137,8 +138,8 @@ ARDISIK_HATA_SINIRI = 5
 # Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn: pay dar,
 # ama üç en kötü durumun aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
-# olağan sürenin ~1,8 katı. Bunlar bölgeler tek tek sorulurkenki ölçümlerdir; üçerli
-# grupla süre kısalır, pay büyür.
+# olağan sürenin ~1,8 katı. Bunlar bölgeler tek tek sorulurkenki ölçümlerdir; gruplarla
+# süre kısalır, pay büyür.
 SURE_BUTCESI_SN = 540
 
 
