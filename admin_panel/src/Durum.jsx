@@ -278,9 +278,15 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
           ) : null}
         </>
       ) : null}
+      <p className="satir-not dis-baglanti">
+        Uygulama çökmeleri burada sayılmaz: <a href={COKME_ADRESI} target="_blank" rel="noreferrer">Firebase&apos;de aç</a>
+      </p>
     </Bolum>
   );
 }
+
+// Google hesabıyla açılır; proje adı uygulamanın içinde de yazan herkese açık bir addır.
+const COKME_ADRESI = 'https://console.firebase.google.com/project/fullet-d59c7/crashlytics/app/android:com.fullet.app/issues';
 
 function akisMetni(akis) {
   if (!akis) return 'Bildirim akışı yok';
@@ -291,7 +297,30 @@ function akisMetni(akis) {
   return `${AKIS_GUN} günde ${sayiMetni(akis.toplam)} bildirim, ${gonderim}`;
 }
 
-function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
+function gonderimMetni(gonderim) {
+  const { kabul, adet, gonderimSayisi, hataliSayisi } = gonderim;
+  const sonuc = kabul === null
+    ? `${sayiMetni(adet)} mesajlık gönderim yarıda kesildi`
+    : `Google ${sayiMetni(adet)} mesajın ${kabul === adet ? 'hepsini' : `${sayiMetni(kabul)} tanesini`} kabul etti`;
+  return hataliSayisi ? `${sonuc}. Son ${gonderimSayisi} gönderimin ${hataliSayisi} tanesi sorunlu.` : `${sonuc}.`;
+}
+
+function BildirimGonderimi({ gonderim, simdi }) {
+  return (
+    <li className="satir">
+      <div className="satir-ana">
+        <DurumIsareti ton={gonderim.ton} />
+        <span className="satir-ad">Son bildirim gönderimi</span>
+        <span className="satir-deger">{onceMetni(gonderim.zaman, simdi)}</span>
+      </div>
+      <div className="satir-alt">
+        <span className="satir-not">{gonderimMetni(gonderim)} Telefona ulaşması ölçülemiyor.</span>
+      </div>
+    </li>
+  );
+}
+
+function UygulamaVerisi({ yayin, gonderim, okunamadi, eski, simdi }) {
   const zamani = yayin && !yayin.yok
     ? (yayin.yas === null ? 'üretim zamanı yok' : `${onceMetni(yayin.olusturma, simdi)} üretildi`)
     : null;
@@ -307,6 +336,7 @@ function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
             </div>
             {yayin.yok ? null : <div className="satir-alt"><span className="satir-not">{akisMetni(yayin.akis)}</span></div>}
           </li>
+          {gonderim ? <BildirimGonderimi gonderim={gonderim} simdi={simdi} /> : null}
         </ul>
       ) : null}
     </Bolum>
@@ -351,7 +381,7 @@ export default function Durum({ yuk, simdi }) {
       <GenelKart genel={durum.genel} />
       <Alarmlar alarmlar={durum.alarmlar} {...bolumDurumu('alarmlar')} />
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
-      <UygulamaVerisi yayin={durum.yayin} {...bolumDurumu('yayin')} />
+      <UygulamaVerisi yayin={durum.yayin} gonderim={durum.gonderim} {...bolumDurumu('yayin')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
       <IstasyonDegisimleri istasyonlar={durum.istasyonlar} {...bolumDurumu('istasyonlar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />

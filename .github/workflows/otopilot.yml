@@ -462,4 +462,6 @@ jobs:
             --yayin "${{ needs.pages.outputs.yayin }}" \
             --il-sayfalari "${{ needs.pages.outputs.il_sayfalari }}" \
             --gonderim "${{ needs.pages.outputs.gonderim }}" \
+            --bildirim-adedi "${{ needs.pages.outputs.bildirim_adedi }}" \
+            --bildirim-kabul "${{ needs.pages.outputs.bildirim_kabul }}" \
             --kosu "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

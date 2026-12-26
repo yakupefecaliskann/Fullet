@@ -533,6 +533,15 @@ class GonderKomutuTest(unittest.TestCase):
         self.assertEqual(kod, 1)
         self.assertIn("[FAIL] 1/2 mesaj gönderildi.", cikti)
 
+    def test_kabul_sayisi_adim_ciktisina_yazilir(self):
+        adim = os.path.join(self.kok, "cikti")
+        for oturum, anahtar, beklenen in ((_SahteOturum(_yanit(200), _yanit(500, b"x")), self.ANAHTAR, "kabul=1\n"),
+                                          (_SahteOturum(), {}, "kabul=0\n")):
+            open(adim, "w", encoding="utf-8").close()
+            self._kos([GonderTest.MESAJ] * 2, {**anahtar, "GITHUB_OUTPUT": adim}, oturum)
+            with open(adim, encoding="utf-8") as f:
+                self.assertEqual(f.read(), beklenen)
+
     def test_yeniden_calistirmada_gonderilmez(self):
         oturum = _SahteOturum()
         kod, cikti = self._kos([GonderTest.MESAJ] * 3, self.ANAHTAR, oturum, deneme=2, karar_denemesi=1)

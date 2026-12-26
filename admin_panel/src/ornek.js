@@ -55,6 +55,14 @@ function kosular(simdi, sorun) {
     const basla = sorun && bot === 'shell_station_bot.py' ? simdi - 10 * 24 * SAAT : pazar;
     satirlar.push({ id: id++, bot_name: bot, status: 'success', started_at: new Date(basla).toISOString() });
   }
+  // yayin_alarmi.gonderimi_kaydet; sorunlu günde Google mesajların bir kısmını reddetti.
+  for (const gun of [2, 5]) {
+    const hatali = sorun && gun === 2;
+    satirlar.push({
+      id: id++, bot_name: 'bildirim.py', status: hatali ? 'failed' : 'success', targets_ok: hatali ? 79 : 81, targets_total: 81,
+      started_at: new Date(simdi - gun * 24 * SAAT).toISOString(),
+    });
+  }
   return satirlar;
 }
 

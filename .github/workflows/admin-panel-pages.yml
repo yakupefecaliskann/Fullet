@@ -54,6 +54,12 @@ on:
       gonderim:
         description: "gonder işinin sonucu (yeni bildirim yoksa skipped)"
         value: ${{ jobs.gonder.result }}
+      bildirim_adedi:
+        description: "Gönderilecek mesaj sayısı"
+        value: ${{ jobs.deploy.outputs.adet }}
+      bildirim_kabul:
+        description: "Google'ın kabul ettiği mesaj sayısı (gonder yarıda kesilirse boş)"
+        value: ${{ jobs.gonder.outputs.kabul }}
 
 # otopilot.yml `pages` işinin izinlerini aşmamalı; aşarsa otopilot HİÇ
 # başlamaz: botlar, sağlık kontrolü ve alarm da koşmaz (test_bildirim denetler).
@@ -287,6 +293,8 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: read
+    outputs:
+      kabul: ${{ steps.gonder.outputs.kabul }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -311,6 +319,7 @@ jobs:
       # yeniden çalıştırmak bir şey göndermez: bildirim.py karar ile gönderimin
       # deneme numarası farklıysa reddeder.
       - name: Send notifications
+        id: gonder
         working-directory: ./scraper
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

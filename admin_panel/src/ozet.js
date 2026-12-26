@@ -68,6 +68,9 @@ export const HABER_BAYAT_SAAT = 48;
 // yayin_verisi.MIN_IL: yayıncı bundan az il yazmaz; azı görünüyorsa dosyanın
 // biçimi değişmiş ya da yayın bozulmuştur.
 export const YAYIN_MIN_IL = 78;
+// yayin_alarmi.gonderimi_kaydet: her bildirim gönderimi bir koşu kaydıdır.
+export const BILDIRIM_KOSUSU = 'bildirim.py';
+export const GOSTERILEN_GONDERIM_SAYISI = 10;
 // bildirim.AKIS_SURESI: bildirim akışı son bu kadar günü tutar.
 export const AKIS_GUN = 30;
 
@@ -223,6 +226,24 @@ export function yayinDurumu(yayin, simdi = Date.now()) {
     olusturma: yayin.olusturma,
     ilSayisi: yayin.ilSayisi,
     akis: yayin.akis,
+  };
+}
+
+// Google'ın (FCM) kabul ettiği mesaj sayısı; telefona ulaştığını göstermez. Yarıda
+// kesilen gönderimde kabul sayısı bilinmez (null). Gönderim yoksa null.
+export function gonderimOzeti(kosular) {
+  const gonderimler = (kosular || [])
+    .filter((k) => k.bot_name === BILDIRIM_KOSUSU)
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  if (!gonderimler.length) return null;
+  const [son] = gonderimler;
+  return {
+    zaman: son.started_at,
+    kabul: son.targets_ok,
+    adet: son.targets_total,
+    ton: son.status === 'success' ? 'iyi' : 'kotu',
+    gonderimSayisi: gonderimler.length,
+    hataliSayisi: gonderimler.filter((k) => k.status !== 'success').length,
   };
 }
 
@@ -496,5 +517,6 @@ export function durumuHesapla({ veri, hatalar }, simdi) {
     kullanim,
     haber: veri.haber || null,
     yayin,
+    gonderim: gonderimOzeti(kosular),
   };
 }

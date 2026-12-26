@@ -15,6 +15,7 @@ import {
   genelDurum,
   kosuGecmisi,
   kosuTonu,
+  gonderimOzeti,
   istasyonDegisimleri,
   kullanimOzeti,
   markaDurumu,
@@ -300,6 +301,21 @@ describe('genelDurum', () => {
   it('haber 48 saatten eskiyse uyarı', () => {
     expect(genelDurum({ ...temiz, sonHaber: saatOnce(49) }, SIMDI).nedenler[0].metin).toBe('Son haber 2 gün önce');
     expect(genelDurum({ ...temiz, sonHaber: null }, SIMDI).nedenler[0].metin).toBe('Haber yok');
+  });
+});
+
+describe('gonderimOzeti', () => {
+  const gonderim = (status, saat, targets_ok) => kosu('bildirim.py', status, saat, { targets_ok, targets_total: 81 });
+
+  it('en yeni gönderimi ve sorunlu sayısını verir, öbür koşuları saymaz', () => {
+    const ozet = gonderimOzeti([gonderim('failed', 50, null), gonderim('success', 2, 81), kosu('news_bot.py', 'failed', 1)]);
+    expect(ozet).toEqual({ zaman: saatOnce(2), kabul: 81, adet: 81, ton: 'iyi', gonderimSayisi: 2, hataliSayisi: 1 });
+    expect(gonderimOzeti([gonderim('failed', 1, null)])).toMatchObject({ kabul: null, ton: 'kotu' });
+  });
+
+  it('gönderim yoksa null', () => {
+    expect(gonderimOzeti([kosu('po_bot.py', 'success', 1)])).toBeNull();
+    expect(gonderimOzeti(undefined)).toBeNull();
   });
 });
 

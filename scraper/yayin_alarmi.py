@@ -26,9 +26,14 @@ kararı sonraki koşu yeniden verir); deploy'un zaman aşımı da iptal görün�
 alarm açmaz, onu Fullet Durum'daki tazelik yakalar. Bu iş, iptal edilen koşuda
 hiç koşmaz.
 
+Gönderim denendiyse Google'ın kaç mesajı kabul ettiği bot_runs'a yazılır
+(`bildirim.py`, targets_ok/targets_total); Fullet Durum oradan okur. Kabul,
+telefona ulaştığı anlamına gelmez.
+
 Kullanım (yalnızca otomasyonda; yerelde çalıştırmayın, canlıya alarm yazar):
   python yayin_alarmi.py --uretim success --yukleme success --karar success \\
       --pages success --yayin success --il-sayfalari success --gonderim skipped \\
+      --bildirim-adedi 0 --bildirim-kabul "" \\
       --kosu <koşu adresi>
 """
 from __future__ import annotations
@@ -36,6 +41,7 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Callable
 
 # system_alerts'te alarmın kimliği (source, title): açık alarm bunlarla bulunup
@@ -109,8 +115,19 @@ def denetle(kurallar_: list[Kural], kosu: str, alarm_ac: Callable[..., None],
     return satirlar
 
 
+def gonderimi_kaydet(gonderim: str, adet: str, kabul: str, kosu: str, kaydet: Callable[..., None]) -> None:
+    """Denenen gönderimin sonucunu bot_runs'a yazar; `kabul` boşsa iş yarıda kesilmiştir, sayı bilinmez."""
+    if gonderim not in ("success", "failure", "cancelled"):
+        return
+    simdi = datetime.now(timezone.utc)
+    kaydet(bot_name="bildirim.py", mode="gonder", status="success" if gonderim == "success" else "failed",
+           started_at=simdi, finished_at=simdi, summary=f"Google {kabul or '?'}/{adet} mesajı kabul etti. {kosu}",
+           targets_ok=int(kabul) if kabul else None, targets_total=int(adet),
+           escalate_failures=False)  # kendi alarmı var: GONDERIM_BASLIGI
+
+
 def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = None,
-         alarm_kapat: Callable[..., None] | None = None) -> int:
+         alarm_kapat: Callable[..., None] | None = None, kaydet: Callable[..., None] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for ad, bos_olabilir, yardim in (
         ("uretim", False, "Build published data adımının sonucu"),
@@ -126,13 +143,15 @@ def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = N
         # değişmiştir ve iş, alarmı sessizce bırakmak yerine kırmızı biter.
         secenekler = (*SONUCLAR, "") if bos_olabilir else SONUCLAR
         ap.add_argument(f"--{ad}", choices=secenekler, required=True, help=yardim)
+    ap.add_argument("--bildirim-adedi", required=True, help="gönderilecek mesaj sayısı (pages atlandıysa boş)")
+    ap.add_argument("--bildirim-kabul", required=True, help="Google'ın kabul ettiği mesaj sayısı ya da boş")
     ap.add_argument("--kosu", required=True, help="koşunun Actions adresi")
     args = ap.parse_args(argv)
-    if alarm_ac is None or alarm_kapat is None:
+    if alarm_ac is None or alarm_kapat is None or kaydet is None:
         # telemetry içe aktarılınca config .env'i yükleyip canlı Supabase
         # istemcisini kurar: yalnızca burada; testler kendi fonksiyonlarını verir.
-        from telemetry import create_system_alert, resolve_system_alerts
-        alarm_ac, alarm_kapat = create_system_alert, resolve_system_alerts
+        from telemetry import create_system_alert, record_bot_run, resolve_system_alerts
+        alarm_ac, alarm_kapat, kaydet = create_system_alert, resolve_system_alerts, record_bot_run
 
     if args.pages == "failure" and not args.yayin and not args.gonderim:
         print("::warning::Pages iş akışı düştü ama işlerinin sonucu gelmedi; yalnızca yayın alarmı açılır. "
@@ -142,6 +161,7 @@ def main(argv: list[str] | None = None, alarm_ac: Callable[..., None] | None = N
                        gonderim=args.gonderim)
     for satir in denetle(secilen, args.kosu, alarm_ac, alarm_kapat):
         print(f"[OK] {satir}")
+    gonderimi_kaydet(args.gonderim, args.bildirim_adedi, args.bildirim_kabul, args.kosu, kaydet)
     return 0
 
 
