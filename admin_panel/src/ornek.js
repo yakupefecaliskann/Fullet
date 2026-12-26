@@ -114,6 +114,10 @@ export function ornekYuk(simdi, tur) {
       kosular: kosular(simdi, sorun),
       alarmlar: alarmlar(simdi, sorun),
       ...(okunamadi ? {} : { markalar: markalar(simdi, sorun) }),
+      istasyonlar: sorun ? [
+        { id: 'a', marka: 'Petrol Ofisi', isim: 'ÖRNEK PETROL', il: 'BOLU', ilce: 'GEREDE', listede_yok_ilk: new Date(simdi - 8 * 24 * SAAT).toISOString(), kapanma_tarihi: new Date(simdi - 24 * SAAT).toISOString() },
+        { id: 'b', marka: 'Shell', isim: 'ÖRNEK AKARYAKIT', il: 'KONYA', ilce: null, listede_yok_ilk: new Date(simdi - 24 * SAAT).toISOString(), kapanma_tarihi: null },
+      ] : [],
       kullanim: {
         sayim: { simdi: 2, gun: 9, hafta: 18, ay: 93, yeniHafta: 4 },
         surumler: [...surum('1.0.7', 61), ...surum('1.0.6', 19), ...surum('1.0.5', 9), ...surum('1.0.4', 4)],

@@ -3,7 +3,7 @@ from datetime import datetime
 
 from http_utils import HTTP
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase
+from station_inventory_common import envanteri_isle
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -12,6 +12,7 @@ except AttributeError:
 
 API_BASE = "https://apimobile.guzelenerji.com.tr"
 SOURCE = "apimobile.guzelenerji.com.tr/exapi/stations"
+BRAND = "TotalEnergies"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Fullet official station inventory)",
     "Origin": "https://akaryakitfiyatlari.totalenergiesistasyonlari.com.tr",
@@ -47,7 +48,7 @@ def scrape_data():
                 continue
 
             scraped_data.append({
-                "marka": "TotalEnergies",
+                "marka": BRAND,
                 "istasyon_adi": _station_name(row),
                 "resmi_unvan": row.get("name"),
                 "il": row.get("city"),
@@ -64,9 +65,4 @@ def scrape_data():
 
 
 if __name__ == "__main__":
-    start_time = datetime.now()
-    data = scrape_data()
-    print(f"[INFO] TotalEnergies official station rows fetched: {len(data)}")
-    summary = save_station_inventory_to_supabase(data, default_brand="TotalEnergies")
-    print(f"[OK] TotalEnergies station bot finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("total_station_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(envanteri_isle(scrape_data(), BRAND, "total_station_bot.py"))

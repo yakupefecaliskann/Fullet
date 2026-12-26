@@ -40,9 +40,8 @@ from urllib.parse import urljoin
 
 import requests
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase
 from normalization import PROVINCES, normalize_city
-from station_inventory_common import suzgecten_gecir
+from station_inventory_common import envanteri_isle
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -299,20 +298,15 @@ def scrape_data():
         ham = _ham_kayitlari_topla()
     except Exception as exc:
         print(f"[WARN] Shell station scrape failed: {exc}")
-        return [], 0
+        return []
 
     if not ham:
         print("[WARN] Kaynaktan hiçbir istasyon çıkarılamadı — biçim değişmiş "
               "olabilir. Hiçbir şey yazılmıyor.")
-        return [], 0
+        return []
 
-    return suzgecten_gecir(ham, BRAND)
+    return ham
 
 
 if __name__ == "__main__":
-    start_time = datetime.now()
-    data, elenen = scrape_data()
-    print(f"[INFO] Shell official station rows fetched: {len(data)} (elenen: {elenen})")
-    summary = save_station_inventory_to_supabase(data, default_brand=BRAND)
-    print(f"[OK] Shell station bot finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("shell_station_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(envanteri_isle(scrape_data(), BRAND, "shell_station_bot.py"))

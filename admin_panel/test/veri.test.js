@@ -123,7 +123,7 @@ describe('durumuYukle', () => {
       ? { count: null, error: new Error('timeout') }
       : saglikliYanit(tablo, zincir)));
     const sonuc = await durumuYukle(istemci, SIMDI);
-    expect(sonuc.hatalar.map((h) => h.bolum)).toEqual(['markalar']);
+    expect(sonuc.hatalar.map((h) => h.bolum)).toEqual(['markalar', 'istasyonlar']);
   });
 
   it('doğrulama izi yoksa son_guncelleme kullanılır (ops_report gibi)', async () => {
@@ -225,11 +225,11 @@ describe('okumaHatasiMetni', () => {
 describe('yetkiBosluguYakala', () => {
   it('hiç koşu kaydı yoksa yöneticiye açık bölümler okunamadı sayılır', () => {
     const { veri, hatalar } = yetkiBosluguYakala(
-      { kosular: [], alarmlar: [], kullanim: { sayim: {} }, markalar: {}, haber: {} },
+      { kosular: [], alarmlar: [], istasyonlar: [], kullanim: { sayim: {} }, markalar: {}, haber: {} },
       [],
     );
     expect(Object.keys(veri).sort()).toEqual(['haber', 'markalar']);
-    expect(hatalar.map((h) => h.bolum)).toEqual(['kosular', 'alarmlar', 'kullanim']);
+    expect(hatalar.map((h) => h.bolum)).toEqual(['kosular', 'alarmlar', 'istasyonlar', 'kullanim']);
   });
 
   it('koşu kaydı varsa ya da koşular zaten okunamadıysa dokunmaz', () => {

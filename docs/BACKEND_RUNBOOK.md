@@ -401,6 +401,25 @@ Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatla
 koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`), hiçbir şey
 yazılmaz. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
 
+## 7.1.2 Kapanan ve yanlış konumlu istasyonlar — `scraper/station_inventory_common.py`
+
+Her pazar istasyon botları markanın listesini bizdekilerle karşılaştırır. Listede 1 km içinde karşılığı
+olmayan istasyon ilk hafta işaretlenir (`listede_yok_ilk`), sonraki hafta da yoksa kapanmış sayılır
+(`kapanma_tarihi`) ve JOB 5 onu bir saat içinde gizler. **Hiçbir kayıt silinmez**; listeye dönen istasyon
+kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede yokmuş gibi işlenir.
+
+Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
+işaretlenmez ve günlüğe `[WARN]` yazılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
+
+Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlemek ve geri almak:
+
+```sql
+UPDATE public.istasyonlar SET listede_yok_ilk = now(), kapanma_tarihi = now() WHERE id = '...';
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE id = '...';
+```
+
+Migration `20261227120000`, bot kodundan önce uygulanmalıdır: botlar bu iki sütunu okur.
+
 ## 7.2 Dashboard "Database Webhooks" kullanmayın
 
 18 Eyl 2026'da Dashboard arayüzüyle kurulmuş tek bir webhook kaldırıldı ve

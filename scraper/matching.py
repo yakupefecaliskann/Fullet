@@ -85,7 +85,7 @@ NAME_MATCH_RADIUS_METERS = 1000.0
 
 # Hücre kenarı yarıçaptan büyük seçilir ve 3x3 komşuluk taranır; böylece kova
 # SINIRINDA duran çiftler de bulunur (kova-eşitliğinin asıl kırıldığı yer).
-_PROXIMITY_CELL_DEGREES = 0.01  # ~1,1 km
+_PROXIMITY_CELL_DEGREES = 0.01  # kuzey-güney ~1,1 km, doğu-batı ~0,85 km
 
 
 class StationProximityIndex:
@@ -93,13 +93,14 @@ class StationProximityIndex:
 
     def __init__(self, radius_meters: float = STATION_MATCH_RADIUS_METERS) -> None:
         self._radius_km = radius_meters / 1000.0
+        # Türkiye'nin en kuzeyinde bir boylam derecesi ~82 km'dir.
+        self._cell_degrees = max(_PROXIMITY_CELL_DEGREES, self._radius_km / 80)
         self._cells: dict[tuple[str, int, int], list[tuple[float, float, str]]] = {}
 
-    @staticmethod
-    def _cell(latitude: float, longitude: float) -> tuple[int, int]:
+    def _cell(self, latitude: float, longitude: float) -> tuple[int, int]:
         return (
-            int(math.floor(latitude / _PROXIMITY_CELL_DEGREES)),
-            int(math.floor(longitude / _PROXIMITY_CELL_DEGREES)),
+            int(math.floor(latitude / self._cell_degrees)),
+            int(math.floor(longitude / self._cell_degrees)),
         )
 
     def add(self, brand: Any, latitude: float, longitude: float, station_id: str) -> None:

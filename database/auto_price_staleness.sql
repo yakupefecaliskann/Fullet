@@ -81,7 +81,8 @@ SELECT cron.schedule(
 --
 -- Tek kural:  fiyatı yok  -> hidden        (5a)
 --             fiyatı var  -> visible       (5b, yalnızca gizliyken)
---             pasif       -> daima hidden  (5c)
+--             pasif ya da kapanmış -> daima hidden  (5c; kapanma_tarihi,
+--                            27 Aralık 2026: marka listesinden düşen istasyon)
 --             low_priority + fiyatı var -> visible  (5d, 4 Ağustos 2026)
 --
 -- 5d NEDEN EKLENDİ (4 Ağustos 2026 sabah sağlık kontrolü):
@@ -115,16 +116,17 @@ SELECT cron.schedule(
     SET visibility_status = 'visible'
     WHERE i.visibility_status = 'hidden'
       AND i.aktif = TRUE
+      AND i.kapanma_tarihi IS NULL
       AND (i.marka = 'Shell' OR EXISTS (
           SELECT 1 FROM public.fiyatlar f
           WHERE f.istasyon_id = i.id
             AND f.price_status IN ('fresh', 'stale')
       ));
 
-    -- 5c) Pasif istasyon asla görünür olmaz.
+    -- 5c) Pasif ya da kapanmış istasyon asla görünür olmaz.
     UPDATE public.istasyonlar
     SET visibility_status = 'hidden'
-    WHERE aktif = FALSE AND visibility_status <> 'hidden';
+    WHERE (aktif = FALSE OR kapanma_tarihi IS NOT NULL) AND visibility_status <> 'hidden';
 
     -- 5d) GERİ DÖNÜŞ KOLU: fiyatı tazelenen `low_priority` istasyonu geri getir.
     --     JOB 3 ile AYNI yükleme bağlıdır ("gösterilebilir fiyatı var mı?"),
@@ -133,6 +135,7 @@ SELECT cron.schedule(
     SET visibility_status = 'visible'
     WHERE i.visibility_status = 'low_priority'
       AND i.aktif = TRUE
+      AND i.kapanma_tarihi IS NULL
       AND (i.marka = 'Shell' OR EXISTS (
           SELECT 1 FROM public.fiyatlar f
           WHERE f.istasyon_id = i.id

@@ -24,12 +24,23 @@ degil:
    yalnizca il yedeginden iki yakanin medyanini alir). (21 Ara 2026'ya kadar
    fiyat yolu boyle kayitlari her kosuda pasife de cekiyordu; o adim kaldirildi,
    bkz. test_regional_save_integration.FiyatYoluIstasyonKapatmazTest.)
+
+4. KONUM DOGRULAMASI (27 Aralik 2026) — kaynagin koordinati baska ile dusebiliyor
+   (canlida 6 kayit; ör. Tunceli Valilik istasyonu Elazig'da). Boyle kayit haritada
+   yanlis yerde, yanlis ilin fiyatiyla durur; yazilmaz.
+
+Ayrica `listeyi_denetle` markanin listesinden dusen istasyonu izler: iki hafta
+ust uste listede yoksa kapanmis sayilir ve gizlenir. Hicbir kayit silinmez;
+listeye donen istasyon kendiliginden acilir.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
-from config import ISTANBUL_REGION_DISTRICTS, supabase
+from config import ISTANBUL_REGION_DISTRICTS, is_dry_run, is_write_allowed, supabase
+from db_utils import finish_bot_run, save_station_inventory_to_supabase
 from matching import StationProximityIndex, _haversine, station_coordinates
 from normalization import PROVINCES, normalize_city, normalize_province, parse_coordinate
 from sayfalama import tum_satirlar
@@ -39,6 +50,17 @@ from sayfalama import tum_satirlar
 # yazilmayan bir bosluk kalir ve supheli kayit sessizce eklenir.
 KARANTINA_ALT_KM = 0.075
 KARANTINA_UST_KM = 1.0
+
+# Kendi ilindeki en yakin istasyon bu kadar uzakta VE baska ildeki en yakin
+# istasyondan bu kat uzaksa koordinat yanlistir. Olculdu (26 Aralik 2026, 7.168
+# kayit): yanlis 6 kayitta oran 6 ve uzeri, dogru kayitlarda en cok 3,8.
+IL_DISI_KM = 40.0
+IL_DISI_KAT = 5.0
+
+# Liste her pazar okunur; ayni gun ikinci kosu ikinci hafta sayilmaz.
+KAPANMA_SURESI = timedelta(days=6)
+# Markanin istasyonlarinin bundan azi listede bulunursa liste eksik sayilir.
+EN_AZ_LISTE_ORANI = 0.9
 
 ISTANBUL_ILCELERI = frozenset(
     ilce for bolge in ISTANBUL_REGION_DISTRICTS.values() for ilce in bolge
@@ -58,11 +80,7 @@ def gecerli_konum(il_ham: Any, ilce_ham: Any) -> bool:
 def yakinlik_indeksleri(
     live_points: Iterable[tuple[float, float]], brand: str
 ) -> tuple[StationProximityIndex, StationProximityIndex]:
-    """(75 m indeksi, 1 km indeksi).
-
-    Hucre boyutu 0,01 derece (~1,1 km) ve komsu hucreler de tarandigi icin
-    1 km yaricap bu indekste guvenle calisir.
-    """
+    """(75 m indeksi, 1 km indeksi)."""
     near = StationProximityIndex(radius_meters=KARANTINA_ALT_KM * 1000)
     far = StationProximityIndex(radius_meters=KARANTINA_UST_KM * 1000)
     for latitude, longitude in live_points:
@@ -100,6 +118,39 @@ def en_yakin_metre(
     )
 
 
+def konumu_tutanlar(
+    kayitlar: list[dict[str, Any]], marka: str, canli: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Koordinati baska ilin icine dusen kayitlari ayiklar.
+
+    Ayiklanan kayit listede yokmus gibi islenir: yazilmaz ve bizdeki kopyasi da
+    `listeyi_denetle` ile gizlenir. Marka konumu duzeltince kendiliginden acilir.
+    """
+    ile_gore: dict[str, list[dict[str, Any]]] = {}
+    for satir in canli:
+        ile_gore.setdefault(normalize_province(satir["il"]), []).append(satir)
+
+    tutan, tutmayan = [], []
+    for kayit in kayitlar:
+        nokta, il = station_coordinates(kayit), normalize_province(kayit.get("il"))
+        uzak = False
+        if nokta is not None and il in ile_gore:
+            # Kaydin bizdeki kopyasi (ayni marka, 1 km icinde) kendine komsu sayilmaz.
+            kendi = min((km for satir in ile_gore[il] if (km := _haversine(*nokta, *station_coordinates(satir)))
+                         > KARANTINA_UST_KM or satir["marka"] != marka), default=0.0)
+            uzak = kendi > IL_DISI_KM and kendi > IL_DISI_KAT * min(
+                (_haversine(*nokta, *station_coordinates(satir)) for diger, satirlar in ile_gore.items()
+                 if diger != il for satir in satirlar), default=kendi)
+        (tutmayan if uzak else tutan).append(kayit)
+
+    if tutmayan:
+        print(f"[KONUM] {len(tutmayan)} kayit YAZILMADI (koordinati baska ilde):")
+        for kayit in tutmayan[:8]:
+            print(f"           {str(kayit.get('istasyon_adi'))[:42]!r} ({kayit.get('il')}) "
+                  f"{kayit.get('enlem')},{kayit.get('boylam')}")
+    return tutan
+
+
 def rapor_yaz(bozuk_il: list, karantina: list) -> None:
     """Iki suzgecin sonucunu tek bicimde bastirir."""
     if bozuk_il:
@@ -122,27 +173,28 @@ def rapor_yaz(bozuk_il: list, karantina: list) -> None:
             print(f"             ... ve {len(karantina) - 8} kayit daha")
 
 
-def _canli_noktalar(marka: str) -> list[tuple[float, float]]:
-    """Markanin aktif istasyonlarinin (enlem, boylam) listesi."""
+def _canli_istasyonlar() -> list[dict[str, Any]]:
+    """Butun markalarin aktif ve konumu olan istasyonlari."""
     if supabase is None:
         return []
     satirlar = tum_satirlar(
         lambda: supabase.table("istasyonlar")
-        .select("id,enlem,boylam")
-        .eq("marka", marka)
+        .select("id,marka,il,enlem,boylam,listede_yok_ilk,kapanma_tarihi")
         .eq("aktif", True)
     )
-    return [nokta for satir in satirlar if (nokta := station_coordinates(satir)) is not None]
+    return [satir for satir in satirlar if station_coordinates(satir) is not None]
 
 
-def suzgecten_gecir(kayitlar: Iterable[dict[str, Any]], marka: str) -> tuple[list[dict[str, Any]], int]:
-    """Kaynaktan gelen kayitlara uc suzgeci uygular; (yazilacaklar, elenen) doner.
+def suzgecten_gecir(
+    kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """Kaynaktan gelen kayitlara il ve karantina suzgecini uygular; (yazilacaklar, elenen) doner.
 
     Kaynagin kendi tam kopyalari sessizce elenir: ayni (isim, il, ilce, adres)
     dortlusunu `unique_isim_ilce_adres` kisiti reddeder ve TUM parti yazilmaz.
     """
-    canli = _canli_noktalar(marka)
-    yakin, uzak = yakinlik_indeksleri(canli, marka)
+    marka_noktalari = [station_coordinates(satir) for satir in canli if satir["marka"] == marka]
+    yakin, uzak = yakinlik_indeksleri(marka_noktalari, marka)
     yazilacak, karantina, bozuk_il = [], [], []
     gorulen = set()
     for kayit in kayitlar:
@@ -160,9 +212,60 @@ def suzgecten_gecir(kayitlar: Iterable[dict[str, Any]], marka: str) -> tuple[lis
         if not gecerli_konum(il, ilce):
             bozuk_il.append((il, ilce, isim))
         elif karantinada_mi(yakin, uzak, marka, enlem, boylam):
-            karantina.append((en_yakin_metre(canli, enlem, boylam), isim, il))
+            karantina.append((en_yakin_metre(marka_noktalari, enlem, boylam), isim, il))
         else:
             yazilacak.append({**kayit, "enlem": enlem, "boylam": boylam})
 
     rapor_yaz(bozuk_il, karantina)
     return yazilacak, len(karantina) + len(bozuk_il)
+
+
+def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:
+    """Markanin listesinde olmayan istasyonlari isaretler, ikinci haftada kapanmis sayar.
+
+    Eslesme 1 km ile yapilir: eski kayitlarin koordinati kaba olabilir. Kapanma
+    karari `kapanma_tarihi`dir; gorunurlugu veritabanindaki saatlik is degistirir
+    (database/auto_price_staleness.sql, JOB 5).
+    """
+    _, liste = yakinlik_indeksleri(
+        (nokta for kayit in kayitlar if (nokta := station_coordinates(kayit)) is not None), marka)
+    istasyonlar = [satir for satir in canli if satir["marka"] == marka]
+    var = [satir for satir in istasyonlar if liste.find(marka, *station_coordinates(satir))]
+    var_idleri = {satir["id"] for satir in var}
+    yok = [satir for satir in istasyonlar if satir["id"] not in var_idleri]
+    acik_yok = [satir for satir in yok if not satir["kapanma_tarihi"]]
+    if len(var) < EN_AZ_LISTE_ORANI * (len(var) + len(acik_yok)):
+        print(f"[WARN] {marka}: istasyonlarin yalnizca {len(var)}/{len(var) + len(acik_yok)} kadari listede; "
+              f"liste eksik sayildi, hicbir istasyon isaretlenmedi.")
+        return
+
+    simdi = datetime.now(timezone.utc)
+    donen = [satir["id"] for satir in var if satir["listede_yok_ilk"] or satir["kapanma_tarihi"]]
+    yeni_yok = [satir["id"] for satir in acik_yok if not satir["listede_yok_ilk"]]
+    kapanan = [satir["id"] for satir in acik_yok if satir["listede_yok_ilk"]
+               and simdi - datetime.fromisoformat(satir["listede_yok_ilk"]) >= KAPANMA_SURESI]
+    print(f"[LISTE] {marka}: {len(var)} istasyon listede, {len(yeni_yok)} istasyon ilk kez yok, "
+          f"{len(kapanan)} istasyon kapandi, {len(donen)} istasyon geri dondu.")
+    if is_dry_run() or not is_write_allowed():
+        return
+    for idler, degisen in ((donen, {"listede_yok_ilk": None, "kapanma_tarihi": None}),
+                           (yeni_yok, {"listede_yok_ilk": simdi.isoformat()}),
+                           (kapanan, {"kapanma_tarihi": simdi.isoformat()})):
+        for bas in range(0, len(idler), 100):
+            supabase.table("istasyonlar").update(degisen).in_("id", idler[bas:bas + 100]).execute()
+
+
+def envanteri_isle(kayitlar: list[dict[str, Any]], marka: str, betik: str) -> int:
+    """Istasyon botlarinin ortak son adimi: suz, yaz, listeyi denetle; cikis kodunu doner."""
+    canli = _canli_istasyonlar()
+    kayitlar = konumu_tutanlar(kayitlar, marka, canli)
+    yazilacak, elenen = suzgecten_gecir(kayitlar, marka, canli)
+    print(f"[INFO] {marka}: kaynakta {len(kayitlar)} istasyon, yazilacak {len(yazilacak)}, elenen {elenen}.")
+    ozet = save_station_inventory_to_supabase(yazilacak, default_brand=marka)
+    if kayitlar:
+        try:
+            listeyi_denetle(kayitlar, marka, canli)
+        except Exception as exc:
+            print(f"[WARN] {marka}: liste denetimi yazilamadi: {exc}")
+            ozet = replace(ozet, write_errors=ozet.write_errors + 1)
+    return finish_bot_run(betik, scraped=len(kayitlar), summary=ozet)

@@ -17,6 +17,7 @@ import {
   AKIS_GUN,
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
+  GOSTERILEN_ISTASYON_SAYISI,
   GOSTERILEN_SURUM_SAYISI,
   KULLANIM_PENCERELERI,
   YAKIT_ADLARI,
@@ -198,6 +199,49 @@ function Alarmlar({ alarmlar, okunamadi, eski, simdi }) {
   );
 }
 
+function IstasyonListesi({ baslik, satirlar, zamanAdi, simdi }) {
+  if (!satirlar.length) return null;
+  return (
+    <li className="satir">
+      <Acilir
+        ozet={(
+          <span className="satir-ana">
+            <span className="satir-ad">{baslik}</span>
+            <span className="satir-deger">{sayiMetni(satirlar.length)}</span>
+          </span>
+        )}
+      >
+        <ul className="liste sik">
+          {satirlar.slice(0, GOSTERILEN_ISTASYON_SAYISI).map((s) => (
+            <li key={s.id} className="satir-not">
+              {s.marka} · {s.isim}, {s.ilce ? `${s.ilce}, ` : ''}{s.il} · {onceMetni(s[zamanAdi], simdi)}
+            </li>
+          ))}
+        </ul>
+        {satirlar.length > GOSTERILEN_ISTASYON_SAYISI ? (
+          <p className="satir-not">En yeni {GOSTERILEN_ISTASYON_SAYISI} kayıt gösteriliyor.</p>
+        ) : null}
+      </Acilir>
+    </li>
+  );
+}
+
+function IstasyonDegisimleri({ istasyonlar, okunamadi, eski, simdi }) {
+  const bos = istasyonlar && !istasyonlar.kapanan.length && !istasyonlar.izlenen.length;
+  return (
+    <Bolum id="istasyon" baslik="İstasyon değişimleri" ek="markaların kendi listesine göre">
+      {okunamadi ? <OkunamadiNotu bolum="İstasyon değişimleri" eski={eski} simdi={simdi} /> : null}
+      {bos ? <BosDurum>Listeden düşen istasyon yok.</BosDurum> : null}
+      {istasyonlar && !bos ? (
+        <ul className="liste">
+          <IstasyonListesi baslik="Kapandı, haritada gizli" satirlar={istasyonlar.kapanan} zamanAdi="kapanma_tarihi" simdi={simdi} />
+          <IstasyonListesi baslik="Listede yok, bir hafta daha izleniyor" satirlar={istasyonlar.izlenen} zamanAdi="listede_yok_ilk" simdi={simdi} />
+        </ul>
+      ) : null}
+    </Bolum>
+  );
+}
+
 function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   const pencere = KULLANIM_PENCERELERI;
   return (
@@ -309,6 +353,7 @@ export default function Durum({ yuk, simdi }) {
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
       <UygulamaVerisi yayin={durum.yayin} {...bolumDurumu('yayin')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
+      <IstasyonDegisimleri istasyonlar={durum.istasyonlar} {...bolumDurumu('istasyonlar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
       <Diger
         diger={durum.diger}
