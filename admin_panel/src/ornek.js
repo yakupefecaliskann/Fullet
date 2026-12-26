@@ -115,6 +115,9 @@ export function ornekYuk(simdi, tur) {
       alarmlar: alarmlar(simdi, sorun),
       ...(okunamadi ? {} : { markalar: markalar(simdi, sorun) }),
       istasyonlar: sorun ? [
+        ...Array.from({ length: 51 }, (_, i) => ({
+          id: `g${i}`, marka: 'Opet', isim: `ÖRNEK İSTASYON ${i + 1}`, il: 'ANKARA', ilce: 'ÇANKAYA', listede_yok_ilk: null, kapanma_tarihi: new Date(simdi - 48 * SAAT).toISOString(),
+        })),
         { id: 'a', marka: 'Petrol Ofisi', isim: 'ÖRNEK PETROL', il: 'BOLU', ilce: 'GEREDE', listede_yok_ilk: new Date(simdi - 8 * 24 * SAAT).toISOString(), kapanma_tarihi: new Date(simdi - 24 * SAAT).toISOString() },
         { id: 'b', marka: 'Shell', isim: 'ÖRNEK AKARYAKIT', il: 'KONYA', ilce: null, listede_yok_ilk: new Date(simdi - 24 * SAAT).toISOString(), kapanma_tarihi: null },
       ] : [],

@@ -235,10 +235,10 @@ class KonumuTutanlarTest(unittest.TestCase):
 class ListeDenetimiTest(unittest.TestCase):
     """Listeden dusen istasyon iki hafta ust uste yoksa kapanmis sayilir."""
 
-    def _denetle(self, canli, *, listede, yazma=True):
+    def _denetle(self, canli, *, listede, yazma=True, kuru=False):
         istemci = unittest.mock.MagicMock()
         cikti = io.StringIO()
-        ortam = {"FULLET_ALLOW_DB_WRITE": "1" if yazma else "0", "FULLET_DRY_RUN": "0"}
+        ortam = {"FULLET_ALLOW_DB_WRITE": "1" if yazma else "0", "FULLET_DRY_RUN": "1" if kuru else "0"}
         with unittest.mock.patch.object(ortak, "supabase", istemci), unittest.mock.patch.dict("os.environ", ortam), \
                 unittest.mock.patch.object(ortak, "create_system_alert") as self.alarm, \
                 unittest.mock.patch.object(ortak, "resolve_system_alerts") as self.kapat, \
@@ -313,6 +313,7 @@ class ListeDenetimiTest(unittest.TestCase):
         self.assertEqual(self._denetle(canli, listede=liste)[0], [])
         canli, liste = self._dolu_liste(istasyon("yok", 41.5, 30.0))
         self.assertEqual(self._denetle(canli, listede=liste, yazma=False)[0], [])
+        self.assertEqual(self._denetle(canli, listede=liste, kuru=True)[0], [])
 
 
 class EnvanteriIsleTest(unittest.TestCase):

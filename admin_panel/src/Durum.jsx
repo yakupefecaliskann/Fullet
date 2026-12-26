@@ -219,7 +219,7 @@ function IstasyonListesi({ baslik, satirlar, zamanAdi, simdi }) {
           ))}
         </ul>
         {satirlar.length > GOSTERILEN_ISTASYON_SAYISI ? (
-          <p className="satir-not">En yeni {GOSTERILEN_ISTASYON_SAYISI} kayıt gösteriliyor.</p>
+          <p className="satir-not">{sayiMetni(satirlar.length)} kaydın {GOSTERILEN_ISTASYON_SAYISI} tanesi gösteriliyor.</p>
         ) : null}
       </Acilir>
     </li>
@@ -229,12 +229,12 @@ function IstasyonListesi({ baslik, satirlar, zamanAdi, simdi }) {
 function IstasyonDegisimleri({ istasyonlar, okunamadi, eski, simdi }) {
   const bos = istasyonlar && !istasyonlar.kapanan.length && !istasyonlar.izlenen.length;
   return (
-    <Bolum id="istasyon" baslik="İstasyon değişimleri" ek="markaların kendi listesine göre">
+    <Bolum id="istasyon" baslik="İstasyon değişimleri">
       {okunamadi ? <OkunamadiNotu bolum="İstasyon değişimleri" eski={eski} simdi={simdi} /> : null}
-      {bos ? <BosDurum>Listeden düşen istasyon yok.</BosDurum> : null}
+      {bos ? <BosDurum>Gizlenen ya da izlenen istasyon yok.</BosDurum> : null}
       {istasyonlar && !bos ? (
         <ul className="liste">
-          <IstasyonListesi baslik="Kapandı, haritada gizli" satirlar={istasyonlar.kapanan} zamanAdi="kapanma_tarihi" simdi={simdi} />
+          <IstasyonListesi baslik="Haritadan gizlendi" satirlar={istasyonlar.kapanan} zamanAdi="kapanma_tarihi" simdi={simdi} />
           <IstasyonListesi baslik="Listede yok, bir hafta daha izleniyor" satirlar={istasyonlar.izlenen} zamanAdi="listede_yok_ilk" simdi={simdi} />
         </ul>
       ) : null}

@@ -412,7 +412,8 @@ Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunur
 işaretlenmez ve alarm açılır (kaynak `istasyon_listesi`). Tek koşuda 15'ten çok istasyon kapanırsa da aynı
 alarm açılır; sonraki olağan koşu onu kapatır, bu yüzden gizlenenlere panelden bakılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
 
-Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlenende yalnız
+Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür (grup başına 50 kayıt; hepsi için
+`SELECT marka, isim, il FROM public.istasyonlar WHERE kapanma_tarihi IS NOT NULL`). Elle gizlenende yalnız
 `kapanma_tarihi` doldurulur: kural ona dokunmaz, istasyon listede dursa da gizli kalır. Listeye dönünce
 kendiliğinden açılsın isteniyorsa iki sütun birden doldurulur.
 

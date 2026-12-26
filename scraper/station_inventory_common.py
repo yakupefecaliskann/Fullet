@@ -235,10 +235,8 @@ def _ad_anahtari(il: Any, isim: Any) -> tuple[str, str]:
     return normalize_province(il), clean_text(isim).casefold()
 
 
-def _liste_alarmi(yazilir: bool, marka: str, mesaj: str) -> None:
-    print(f"[WARN] {marka}: {mesaj}")
-    if yazilir:
-        create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka), message=mesaj)
+def _liste_alarmi(marka: str, mesaj: str) -> None:
+    create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka), message=mesaj)
 
 
 def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:
@@ -264,8 +262,11 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
     acik_yok = [satir for satir in yok if not satir["kapanma_tarihi"]]
     yazilir = is_write_allowed() and not is_dry_run()
     if len(var) < EN_AZ_LISTE_ORANI * (len(var) + len(acik_yok)):
-        _liste_alarmi(yazilir, marka, f"İstasyonların yalnızca {len(var)}/{len(var) + len(acik_yok)} kadarı markanın listesinde. "
-                             "Liste eksik sayıldı, hiçbir istasyon işaretlenmedi.")
+        mesaj = (f"İstasyonların yalnızca {len(var)}/{len(var) + len(acik_yok)} kadarı markanın listesinde. "
+                 "Liste eksik sayıldı, hiçbir istasyon işaretlenmedi.")
+        print(f"[WARN] {marka}: {mesaj}")
+        if yazilir:
+            _liste_alarmi(marka, mesaj)
         return
 
     simdi = datetime.now(timezone.utc)
@@ -278,7 +279,7 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
     if not yazilir:
         return
     if len(kapanan) > OLAGAN_KAPANMA:
-        _liste_alarmi(yazilir, marka, f"Tek koşuda {len(kapanan)} istasyon kapanmış sayılıp gizlendi. "
+        _liste_alarmi(marka, f"Tek koşuda {len(kapanan)} istasyon kapanmış sayılıp gizlendi. "
                              "Marka listesi eksikse geri alma: BACKEND_RUNBOOK 7.1.2.")
     else:
         resolve_system_alerts(source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka))

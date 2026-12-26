@@ -530,6 +530,10 @@ h3 {
   display: none;
 }
 
+.acilir .satir-ana {
+  flex: 1;
+}
+
 .acilir-ok {
   flex: none;
   width: 18px;
