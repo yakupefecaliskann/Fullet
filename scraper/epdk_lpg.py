@@ -112,7 +112,7 @@ def tarifeyi_oku(
             continue
         # İstanbul tek kayıttır: bir yakası eksikse öbürü bütün ilin fiyatı gibi görünürdü.
         if any(yaka not in saglam for yaka in ISTANBUL_YAKALARI):
-            print(f"[WARN] EPDK LPG {marka}: İstanbul'un iki yakası birden okunamadı; İstanbul alınmadı.")
+            print(f"[WARN] EPDK LPG {marka}: İstanbul'un en az bir yakası eksik; İstanbul alınmadı.")
             saglam = {kod: f for kod, f in saglam.items() if kod not in ISTANBUL_YAKALARI}
         tarife.update({(marka, kod): f for kod, f in saglam.items()})
     return tarife, sorunlu
