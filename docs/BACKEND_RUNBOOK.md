@@ -411,10 +411,13 @@ kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede 
 Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
 işaretlenmez ve günlüğe `[WARN]` yazılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
 
-Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlemek ve geri almak:
+Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlenende yalnız
+`kapanma_tarihi` doldurulur: kural ona dokunmaz, istasyon listede dursa da gizli kalır. Listeye dönünce
+kendiliğinden açılsın isteniyorsa iki sütun birden doldurulur.
 
 ```sql
-UPDATE public.istasyonlar SET listede_yok_ilk = now(), kapanma_tarihi = now() WHERE id = '...';
+UPDATE public.istasyonlar SET kapanma_tarihi = now() WHERE id = '...';  -- gizle
+-- geri al
 UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE id = '...';
 ```
 

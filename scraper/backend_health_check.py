@@ -294,7 +294,7 @@ def _denetle() -> bool:
             _fail(f"{table} release columns", f"{exc}; {_migration_hint()}")
 
     try:
-        stations = _tablo(service, "istasyonlar", "id,marka,isim,enlem,boylam,aktif,visibility_status")
+        stations = _tablo(service, "istasyonlar", "id,marka,isim,enlem,boylam,aktif,visibility_status,kapanma_tarihi")
         invalid_coords = [
             row for row in stations
             if (row.get("enlem") is None) != (row.get("boylam") is None)
@@ -315,7 +315,8 @@ def _denetle() -> bool:
         inactive_visible_risk = [row for row in stations if row.get("aktif") is False]
         if inactive_visible_risk:
             _warn("inactive stations", f"{len(inactive_visible_risk)} inactive rows exist; RLS should hide them")
-        hidden_risk = [row for row in stations if row.get("visibility_status") == "hidden" and row.get("aktif") is True]
+        hidden_risk = [row for row in stations if row.get("visibility_status") == "hidden" and row.get("aktif") is True
+                       and not row.get("kapanma_tarihi")]
         if hidden_risk:
             _warn("hidden but active stations", f"{len(hidden_risk)} rows are active but visibility_status is hidden")
     except Exception as exc:

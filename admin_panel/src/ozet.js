@@ -300,10 +300,9 @@ export function markaDurumu(marka, sayim, simdi = Date.now(), konumMarkalari = K
 
 const BILINMEYEN_SURUM = 'bilinmiyor';
 
-// kesildi: sürüm satırları sunucunun satır tavanına (1000) takıldı; dağılım ilk
-// 1000 cihazdan hesaplanmıştır.
 // Marka listesinden düşenler (scraper/station_inventory_common.listeyi_denetle):
 // ilk hafta izlenir, ikinci hafta da yoksa kapanmış sayılıp haritadan gizlenir.
+// Elle gizlenende yalnızca kapanma_tarihi doludur.
 export function istasyonDegisimleri(satirlar) {
   const an = (s) => Date.parse(s.kapanma_tarihi ?? s.listede_yok_ilk);
   const yeniden = [...satirlar].sort((a, b) => an(b) - an(a));
@@ -313,6 +312,8 @@ export function istasyonDegisimleri(satirlar) {
   };
 }
 
+// kesildi: sürüm satırları sunucunun satır tavanına (1000) takıldı; dağılım ilk
+// 1000 cihazdan hesaplanmıştır.
 export function kullanimOzeti({ simdi, gun, hafta, ay, yeniHafta }, surumSatirlari, kesildi = false) {
   const sayac = new Map();
   for (const satir of surumSatirlari || []) {

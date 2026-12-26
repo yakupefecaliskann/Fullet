@@ -310,8 +310,9 @@ describe('istasyonDegisimleri', () => {
       satir('a', '2026-12-20T01:00:00Z', '2026-12-27T01:00:00Z'),
       satir('b', '2026-12-27T01:00:00Z'),
       satir('c', '2026-12-13T01:00:00Z', '2027-01-03T01:00:00Z'),
+      satir('elle', null, '2026-12-28T01:00:00Z'),
     ]);
-    expect(kapanan.map((s) => s.id)).toEqual(['c', 'a']);
+    expect(kapanan.map((s) => s.id)).toEqual(['c', 'elle', 'a']);
     expect(izlenen.map((s) => s.id)).toEqual(['b']);
   });
 });

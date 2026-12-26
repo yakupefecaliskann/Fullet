@@ -20,7 +20,7 @@ from normalization import normalize_city
 
 
 def istasyon(kimlik, enlem, boylam, *, il="BOLU", marka="Opet", yok_ilk=None, kapanma=None):
-    return {"id": kimlik, "marka": marka, "il": il, "enlem": enlem, "boylam": boylam,
+    return {"id": kimlik, "marka": marka, "isim": kimlik, "il": il, "enlem": enlem, "boylam": boylam,
             "listede_yok_ilk": yok_ilk, "kapanma_tarihi": kapanma}
 
 
@@ -210,9 +210,17 @@ class KonumuTutanlarTest(unittest.TestCase):
     def test_baska_ilin_icindeki_kayit_ayiklanir_kendi_kopyasi_komsu_sayilmaz(self):
         self.assertEqual(self._tutanlar((37.95, 32.50), (40.71, 31.61)), [(40.71, 31.61)])
 
-    def test_issiz_ilcedeki_dogru_kayit_kalir(self):
-        # Kendi ilinin en yakini ~55 km, baska ilinki daha da uzak: Pulumur, Camlidere gibi ilceler.
-        self.assertEqual(self._tutanlar((40.20, 31.60)), [(40.20, 31.60)])
+    def test_esikler_olculen_uclari_ayirir(self):
+        """Canlida dogru kayitlarda oran en cok 3,8, yanlislarda en az 6 idi; 40 km altina hic bakilmaz."""
+        # Bolu merkezinin guneyi (1 derece = 111,2 km): (kendi ilindeki en yakin km, oran, kalir mi)
+        for km, oran, kalir in ((60, 3.8, True), (60, 6, False), (38, 10, True), (42, 10, False)):
+            with self.subTest(km=km, oran=oran):
+                enlem = 40.70 - km / 111.2
+                canli = [istasyon("bolu", 40.70, 31.60),
+                         istasyon("ankara", enlem - km / oran / 111.2, 31.60, il="ANKARA")]
+                kayit = {"istasyon_adi": "X", "il": "Bolu", "enlem": enlem, "boylam": 31.60}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(ortak.konumu_tutanlar([kayit], "Opet", canli), [kayit] if kalir else [])
 
     def test_ilde_baska_istasyon_yoksa_karar_verilmez(self):
         kayit = {"il": "Kars", "enlem": 40.6, "boylam": 43.1}
@@ -228,7 +236,8 @@ class ListeDenetimiTest(unittest.TestCase):
         ortam = {"FULLET_ALLOW_DB_WRITE": "1" if yazma else "0", "FULLET_DRY_RUN": "0"}
         with unittest.mock.patch.object(ortak, "supabase", istemci), unittest.mock.patch.dict("os.environ", ortam), \
                 contextlib.redirect_stdout(cikti):
-            ortak.listeyi_denetle([{"enlem": str(e), "boylam": "30.0"} for e in listede], "Opet", canli)
+            ortak.listeyi_denetle([e if isinstance(e, dict) else {"enlem": str(e), "boylam": "30.0"} for e in listede],
+                                  "Opet", canli)
         guncelle = istemci.table.return_value.update
         idler = [c.args[1] for c in guncelle.return_value.in_.call_args_list]
         return list(zip([c.args[0] for c in guncelle.call_args_list], idler)), cikti.getvalue()
@@ -256,6 +265,15 @@ class ListeDenetimiTest(unittest.TestCase):
         canli, liste = self._dolu_liste(istasyon("donen", 41.5, 30.0, yok_ilk=self._gun_once(30), kapanma=self._gun_once(20)))
         yazilan, _ = self._denetle(canli, listede=[*liste, 41.505])  # ~550 m: eski kaydin koordinati kaba
         self.assertEqual(yazilan, [({"listede_yok_ilk": None, "kapanma_tarihi": None}, ["donen"])])
+
+    def test_elle_gizlenen_istasyon_listede_olsa_da_acilmaz(self):
+        canli, liste = self._dolu_liste(istasyon("elle", 41.5, 30.0, kapanma=self._gun_once(3)))
+        self.assertEqual(self._denetle(canli, listede=[*liste, 41.5])[0], [])
+
+    def test_konumu_bos_gelen_kayit_adiyla_listede_sayilir(self):
+        canli, liste = self._dolu_liste(istasyon("Güney Petrol", 41.5, 30.0))
+        konumsuz = {"istasyon_adi": "Güney Petrol ", "il": "Bolu", "enlem": "", "boylam": None}
+        self.assertEqual(self._denetle(canli, listede=[*liste, konumsuz])[0], [])
 
     def test_eksik_liste_kimseyi_isaretlemez(self):
         canli, liste = self._dolu_liste()
@@ -296,6 +314,32 @@ class EnvanteriIsleTest(unittest.TestCase):
 
     def test_isaretler_yazilamazsa_kosu_kirmizi(self):
         self.assertEqual(self._isle([self.KAYIT], side_effect=RuntimeError("x"))[0], 1)
+
+    def test_karantinadaki_kayit_listede_sayilir_yanlis_ildeki_sayilmaz(self):
+        canli = [istasyon("bolu", 40.70, 31.60, marka="Shell"), istasyon("konya", 37.90, 32.50, il="KONYA", marka="Shell"),
+                 istasyon("a", 40.75, 31.60), istasyon("b", 37.95, 32.50)]
+        karantinalik = {**self.KAYIT, "istasyon_adi": "A", "enlem": 40.753}  # ~330 m
+        yanlis_ilde = {**self.KAYIT, "istasyon_adi": "B", "enlem": 37.95, "boylam": 32.50}
+        with unittest.mock.patch.object(ortak, "_canli_istasyonlar", return_value=canli), \
+                unittest.mock.patch.object(ortak, "save_station_inventory_to_supabase",
+                                           return_value=SaveSummary(stations_touched=1)) as yaz, \
+                unittest.mock.patch.object(ortak, "listeyi_denetle") as denetle, \
+                contextlib.redirect_stdout(io.StringIO()):
+            ortak.envanteri_isle([karantinalik, yanlis_ilde], "Opet", "opet_station_bot.py")
+        self.assertEqual(yaz.call_args.args[0], [])
+        self.assertEqual([kayit["istasyon_adi"] for kayit in denetle.call_args.args[0]], ["A"])
+
+
+class CanliIstasyonlarTest(unittest.TestCase):
+    def test_yalniz_aktifler_ve_kuralin_okudugu_kolonlar_istenir(self):
+        istemci = unittest.mock.MagicMock()
+        satirlar = [istasyon("a", 40.0, 30.0), istasyon("konumsuz", None, None)]
+        with unittest.mock.patch.object(ortak, "supabase", istemci), \
+                unittest.mock.patch.object(ortak, "tum_satirlar", side_effect=lambda sorgu: (sorgu(), satirlar)[1]):
+            self.assertEqual([satir["id"] for satir in ortak._canli_istasyonlar()], ["a"])
+        sec = istemci.table.return_value.select
+        self.assertEqual(set(sec.call_args.args[0].split(",")), set(satirlar[0]))
+        sec.return_value.eq.assert_called_once_with("aktif", True)
 
 
 if __name__ == "__main__":

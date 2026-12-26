@@ -208,7 +208,7 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
     istasyonlar: async () => satirlar(await supabase
       .from('istasyonlar')
       .select('id, marka, isim, il, ilce, listede_yok_ilk, kapanma_tarihi')
-      .not('listede_yok_ilk', 'is', null)
+      .or('listede_yok_ilk.not.is.null,kapanma_tarihi.not.is.null')
       .order('listede_yok_ilk', { ascending: false })
       .limit(SATIR_TAVANI)
       .abortSignal(sinyal)),

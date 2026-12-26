@@ -1,8 +1,6 @@
-"""Envanter botlarinin ortak guvenlik suzgecleri (F4).
+"""Alti istasyon botunun ortak son adimi: suz, yaz, listeyi denetle.
 
-Opet (F4-1) ve Petrol Ofisi (F4-3) botlari ayni uc arizaya karsi ayni
-korumaya ihtiyac duyuyor. Ucu de canli veride olculdu, hicbiri varsayimsal
-degil:
+Dort suzgecin her biri canli veride olculmus bir arizaya karsidir:
 
 1. KARANTINA BANDI — envanter yazma yolu 75 m icindekini "ayni istasyon"
    sayip GUNCELLER, disindakini EKLER. Bu ikili karar yetmiyor: canlida
@@ -31,7 +29,8 @@ degil:
 
 Ayrica `listeyi_denetle` markanin listesinden dusen istasyonu izler: iki hafta
 ust uste listede yoksa kapanmis sayilir ve gizlenir. Hicbir kayit silinmez;
-listeye donen istasyon kendiliginden acilir.
+listeye donen istasyon kendiliginden acilir. Elle gizlenende yalnizca
+`kapanma_tarihi` doludur; ona bu kural dokunmaz.
 """
 from __future__ import annotations
 
@@ -41,6 +40,7 @@ from typing import Any, Iterable
 
 from config import ISTANBUL_REGION_DISTRICTS, is_dry_run, is_write_allowed, supabase
 from db_utils import finish_bot_run, save_station_inventory_to_supabase
+from freshness import parse_timestamp
 from matching import StationProximityIndex, _haversine, station_coordinates
 from normalization import PROVINCES, normalize_city, normalize_province, parse_coordinate
 from sayfalama import tum_satirlar
@@ -118,6 +118,10 @@ def en_yakin_metre(
     )
 
 
+def _en_yakin_km(nokta: tuple[float, float], satirlar: Iterable[dict[str, Any]]) -> float:
+    return min((_haversine(*nokta, *station_coordinates(satir)) for satir in satirlar), default=float("inf"))
+
+
 def konumu_tutanlar(
     kayitlar: list[dict[str, Any]], marka: str, canli: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -133,15 +137,16 @@ def konumu_tutanlar(
     tutan, tutmayan = [], []
     for kayit in kayitlar:
         nokta, il = station_coordinates(kayit), normalize_province(kayit.get("il"))
-        uzak = False
-        if nokta is not None and il in ile_gore:
+        yanlis_ilde = False
+        if nokta is not None:
             # Kaydin bizdeki kopyasi (ayni marka, 1 km icinde) kendine komsu sayilmaz.
-            kendi = min((km for satir in ile_gore[il] if (km := _haversine(*nokta, *station_coordinates(satir)))
-                         > KARANTINA_UST_KM or satir["marka"] != marka), default=0.0)
-            uzak = kendi > IL_DISI_KM and kendi > IL_DISI_KAT * min(
-                (_haversine(*nokta, *station_coordinates(satir)) for diger, satirlar in ile_gore.items()
-                 if diger != il for satir in satirlar), default=kendi)
-        (tutmayan if uzak else tutan).append(kayit)
+            komsular = [satir for satir in ile_gore.get(il, ())
+                        if satir["marka"] != marka or _en_yakin_km(nokta, [satir]) > KARANTINA_UST_KM]
+            kendi_ilinde = _en_yakin_km(nokta, komsular)
+            if komsular and kendi_ilinde > IL_DISI_KM:
+                baska_ilde = min(_en_yakin_km(nokta, satirlar) for diger, satirlar in ile_gore.items() if diger != il)
+                yanlis_ilde = kendi_ilinde > IL_DISI_KAT * baska_ilde
+        (tutmayan if yanlis_ilde else tutan).append(kayit)
 
     if tutmayan:
         print(f"[KONUM] {len(tutmayan)} kayit YAZILMADI (koordinati baska ilde):")
@@ -179,7 +184,7 @@ def _canli_istasyonlar() -> list[dict[str, Any]]:
         return []
     satirlar = tum_satirlar(
         lambda: supabase.table("istasyonlar")
-        .select("id,marka,il,enlem,boylam,listede_yok_ilk,kapanma_tarihi")
+        .select("id,marka,isim,il,enlem,boylam,listede_yok_ilk,kapanma_tarihi")
         .eq("aktif", True)
     )
     return [satir for satir in satirlar if station_coordinates(satir) is not None]
@@ -220,17 +225,28 @@ def suzgecten_gecir(
     return yazilacak, len(karantina) + len(bozuk_il)
 
 
+def _ad_anahtari(il: Any, isim: Any) -> tuple[str, str]:
+    return normalize_province(il), str(isim or "").strip().casefold()
+
+
 def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:
     """Markanin listesinde olmayan istasyonlari isaretler, ikinci haftada kapanmis sayar.
 
-    Eslesme 1 km ile yapilir: eski kayitlarin koordinati kaba olabilir. Kapanma
+    Eslesme 1 km ile yapilir: eski kayitlarin koordinati kaba olabilir. Kaynakta
+    konumu bos gelen kayit il ve adiyla eslesir. Kapanma
     karari `kapanma_tarihi`dir; gorunurlugu veritabanindaki saatlik is degistirir
     (database/auto_price_staleness.sql, JOB 5).
     """
-    _, liste = yakinlik_indeksleri(
-        (nokta for kayit in kayitlar if (nokta := station_coordinates(kayit)) is not None), marka)
+    noktalar, konumsuz = [], set()
+    for kayit in kayitlar:
+        if (nokta := station_coordinates(kayit)) is not None:
+            noktalar.append(nokta)
+        else:
+            konumsuz.add(_ad_anahtari(kayit.get("il"), kayit.get("istasyon_adi")))
+    _, liste = yakinlik_indeksleri(noktalar, marka)
     istasyonlar = [satir for satir in canli if satir["marka"] == marka]
-    var = [satir for satir in istasyonlar if liste.find(marka, *station_coordinates(satir))]
+    var = [satir for satir in istasyonlar if liste.find(marka, *station_coordinates(satir))
+           or _ad_anahtari(satir["il"], satir["isim"]) in konumsuz]
     var_idleri = {satir["id"] for satir in var}
     yok = [satir for satir in istasyonlar if satir["id"] not in var_idleri]
     acik_yok = [satir for satir in yok if not satir["kapanma_tarihi"]]
@@ -240,10 +256,10 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
         return
 
     simdi = datetime.now(timezone.utc)
-    donen = [satir["id"] for satir in var if satir["listede_yok_ilk"] or satir["kapanma_tarihi"]]
+    donen = [satir["id"] for satir in var if satir["listede_yok_ilk"]]
     yeni_yok = [satir["id"] for satir in acik_yok if not satir["listede_yok_ilk"]]
     kapanan = [satir["id"] for satir in acik_yok if satir["listede_yok_ilk"]
-               and simdi - datetime.fromisoformat(satir["listede_yok_ilk"]) >= KAPANMA_SURESI]
+               and simdi - parse_timestamp(satir["listede_yok_ilk"]) >= KAPANMA_SURESI]
     print(f"[LISTE] {marka}: {len(var)} istasyon listede, {len(yeni_yok)} istasyon ilk kez yok, "
           f"{len(kapanan)} istasyon kapandi, {len(donen)} istasyon geri dondu.")
     if is_dry_run() or not is_write_allowed():
