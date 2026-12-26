@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/bildirimler/bildirim_konulari.dart';
+import '../theme/pano.dart';
 import '../utils/app_log.dart';
 import 'analytics_service.dart';
 
@@ -85,6 +86,7 @@ class NotificationService {
             importance: Importance.high,
             priority: Priority.high,
             icon: bildirimIkonu,
+            color: PanoRenkleri.acik.marka,
             tag: etiket,
             // Uzun metin kesilmesin; bildirim açılınca bütünü okunur.
             styleInformation: BigTextStyleInformation(metin),

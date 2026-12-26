@@ -8,10 +8,10 @@ import 'package:flutter/material.dart';
 /// Renkler, yazı tipleri ve ölçüler yalnızca buradan okunur:
 /// `context.pano.zam`, `PanoYazi.rakam(32)`, `PanoOlcu.kose`. Durum (iyi, uyarı,
 /// kötü) hiçbir yerde yalnızca renkle anlatılmaz: ikon ve yazıyla birlikte
-/// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) ve
-/// iki ikon üreticisinde (fullet_flutter/tool/ikon_uret.py,
-/// admin_panel/scripts/ikon_uret.py: MAVI_UST, MAVI_ALT, NANE) da kullanılır; biri
-/// değişirse öbürleri de değişmeli. [su] ve [hata] yalnızca uygulamada var.
+/// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) ve il
+/// sayfalarında (scraper/il_sayfalari.py: STIL), açık temanın markası ayrıca panel
+/// ikonunda (admin_panel/scripts/ikon_uret.py: MAVI) da kullanılır; biri değişirse
+/// öbürleri de değişmeli. Uygulama ikonunun paleti kendi betiğindedir. [su] ve [hata] yalnızca uygulamada var.
 @immutable
 class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
   const PanoRenkleri({
@@ -348,9 +348,8 @@ abstract final class PanoTema {
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (d) => IconThemeData(
-              color: d.contains(WidgetState.selected)
-                  ? r.markaUstu
-                  : r.murekkep),
+              color:
+                  d.contains(WidgetState.selected) ? r.markaUstu : r.murekkep),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -388,12 +387,10 @@ abstract final class PanoTema {
         // değil: koyu temada açık mavi üstünde beyaz yazı kalırdı.
         labelStyle: yazilar.labelLarge?.copyWith(
           color: WidgetStateColor.resolveWith(
-            (d) =>
-                d.contains(WidgetState.selected) ? r.markaUstu : r.murekkep,
+            (d) => d.contains(WidgetState.selected) ? r.markaUstu : r.murekkep,
           ),
         ),
-        secondaryLabelStyle:
-            yazilar.labelLarge?.copyWith(color: r.markaUstu),
+        secondaryLabelStyle: yazilar.labelLarge?.copyWith(color: r.markaUstu),
         side: BorderSide.none,
         shape: kucukKose,
         checkmarkColor: r.markaUstu,

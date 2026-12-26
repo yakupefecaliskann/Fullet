@@ -83,4 +83,15 @@ void main() {
       }
     });
   }
+
+  test('Firebase bildirimi de marka mavisiyle gelir', () {
+    expect(
+        File('$_uygulama/AndroidManifest.xml').readAsStringSync(),
+        contains(RegExp(r'default_notification_color"\s+'
+            r'android:resource="@color/pano_marka"')));
+    expect(
+        File('$_uygulama/res/values/pano.xml').readAsStringSync(),
+        contains('<color name="pano_marka">'
+            '${panoHex(PanoRenkleri.acik.marka)}</color>'));
+  });
 }

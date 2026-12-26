@@ -52,7 +52,7 @@ OLCEK = 0.98
 
 # Çizim (108'lik ızgarada; Donusum ortalar). Dikdörtgen: x, y, genişlik, yükseklik, köşe.
 GOVDE = (34, 30, 26, 46, 5.5)
-GOLGE_X = 55.3
+GOLGE_X = 54.5
 TABAN = (30.5, 73, 33, 6, 3)
 EKRAN = (38.5, 35, 14.5, 13, 2.6)
 SATIRLAR = [(41, 38.2, 9.5, 2.5, 1.25), (41, 42.6, 6, 2.5, 1.25)]
@@ -119,8 +119,8 @@ def yuvarlak_dikdortgen(d: Donusum, kutu) -> str:
 def golge(d: Donusum) -> str:
     """Gövdenin sağ kenarındaki şerit; gövdenin köşelerini izler."""
     x, y, w, h, r = GOVDE
-    return yol(d, [("M", (GOLGE_X - 0.8, y)), ("L", (x + w - r, y)), ("A", r, 1, (x + w, y + r)),
-                   ("L", (x + w, y + h - r)), ("A", r, 1, (x + w - r, y + h)), ("L", (GOLGE_X - 0.8, y + h)), ("Z",)])
+    return yol(d, [("M", (GOLGE_X, y)), ("L", (x + w - r, y)), ("A", r, 1, (x + w, y + r)),
+                   ("L", (x + w, y + h - r)), ("A", r, 1, (x + w - r, y + h)), ("L", (GOLGE_X, y + h)), ("Z",)])
 
 
 def _kose_merkezleri(kutu):

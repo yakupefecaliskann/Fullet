@@ -146,10 +146,17 @@ class IstasyonPaneli extends StatelessWidget {
         'Bu istasyonun fiyatını şu an bilmiyoruz; yalnızca yeri gösteriliyor.',
       ];
     }
+    // İl fiyatı markanın bütün istasyonlarına yazılır; LPG'yi her istasyon satmaz.
+    // Panel üç yakıtı da listelediği için uyarı seçili yakıta bağlı değildir.
+    final lpgBelirsiz = [
+      if (istasyon.displayPriceFor('LPG')?.isRegionalScope ?? false)
+        'Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.',
+    ];
     final fiyat = istasyon.displayPriceFor(secilenYakit);
     if (fiyat == null) {
       return [
-        'Bu istasyonun ${yakitAdiCumlede(secilenYakit)} fiyatını bilmiyoruz.'
+        'Bu istasyonun ${yakitAdiCumlede(secilenYakit)} fiyatını bilmiyoruz.',
+        ...lpgBelirsiz,
       ];
     }
     final dogrulama = switch (fiyat.verifiedAt) {
@@ -158,13 +165,11 @@ class IstasyonPaneli extends StatelessWidget {
     };
     return [
       '$dogrulama${fiyat.isStale ? ', değişmiş olabilir' : ''}.',
-      // İl fiyatı markanın bütün istasyonlarına yazılır; LPG'yi her istasyon satmaz.
-      if (fiyat.isRegionalScope && secilenYakit == 'LPG')
-        'Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.',
       fiyat.isRegionalScope
           ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
               'olabilir.'
           : 'Bu istasyonun kendi fiyatı.',
+      ...lpgBelirsiz,
     ];
   }
 }

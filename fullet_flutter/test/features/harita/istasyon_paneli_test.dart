@@ -105,11 +105,14 @@ void main() {
       (tester) async {
     final bilinmiyor =
         find.text('Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.');
-    final istasyon = _istasyon({'Kursunsuz 95': 'fresh', 'LPG': 'fresh'});
-    await _kur(tester, istasyon, yakit: 'LPG');
-    expect(bilinmiyor, findsOneWidget);
-    await _kur(tester, istasyon);
-    expect(bilinmiyor, findsNothing);
+    // Panel LPG satırını her zaman gösterir: uyarı hangi yakıt seçiliyse seçili kalır.
+    for (final secili in ['LPG', 'Kursunsuz 95', 'Motorin']) {
+      await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh', 'LPG': 'fresh'}),
+          yakit: secili);
+      expect(bilinmiyor, findsOneWidget, reason: secili);
+    }
+    await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh'}));
+    expect(bilinmiyor, findsNothing, reason: 'LPG fiyatı yok');
     await _kur(tester, _istasyon({'LPG': 'fresh'}, kapsam: 'station'),
         yakit: 'LPG');
     expect(bilinmiyor, findsNothing);

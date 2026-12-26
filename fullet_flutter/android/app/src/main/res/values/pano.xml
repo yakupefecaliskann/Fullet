@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ana ekran widget'ının renkleri: lib/theme/pano.dart. Test eşitliği denetler. -->
+<!-- Widget ve bildirim renkleri: lib/theme/pano.dart. Test eşitliği denetler. -->
 <resources>
     <color name="pano_yuzey">#FFFFFF</color>
     <color name="pano_murekkep">#111111</color>
     <color name="pano_soluk">#5C5C57</color>
     <color name="pano_zam">#B83E0B</color>
     <color name="pano_indirim">#14703A</color>
+    <!-- Bildirim ikonunun zemini; iki temada da aynı mavi. -->
+    <color name="pano_marka">#1748D6</color>
 </resources>
