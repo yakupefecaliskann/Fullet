@@ -289,6 +289,8 @@ class ListeDenetimiTest(unittest.TestCase):
         self.assertIn("[WARN]", cikti)
         self.alarm.assert_called_once()
         self.kapat.assert_not_called()
+        self._denetle(canli, listede=liste[:17], yazma=False)
+        self.alarm.assert_not_called()
 
     def test_toplu_kapanma_alarm_acar_olagan_kosu_kapatir(self):
         for sayi, alarm in ((ortak.OLAGAN_KAPANMA, False), (ortak.OLAGAN_KAPANMA + 1, True)):

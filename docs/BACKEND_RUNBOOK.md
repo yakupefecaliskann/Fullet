@@ -410,7 +410,7 @@ kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede 
 
 Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
 işaretlenmez ve alarm açılır (kaynak `istasyon_listesi`). Tek koşuda 15'ten çok istasyon kapanırsa da aynı
-alarm açılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
+alarm açılır; sonraki olağan koşu onu kapatır, bu yüzden gizlenenlere panelden bakılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
 
 Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür. Elle gizlenende yalnız
 `kapanma_tarihi` doldurulur: kural ona dokunmaz, istasyon listede dursa da gizli kalır. Listeye dönünce
@@ -427,6 +427,9 @@ Kuralın bütün kararlarını geri almak (elle gizlenenlere dokunmaz; kod geri 
 ```sql
 UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE listede_yok_ilk IS NOT NULL;
 ```
+
+Fiyat koşusu görünürlük yazmaz: fiyatı uzun bir kesintiden sonra geri gelen istasyonu JOB 5 en geç bir saat
+içinde açar, il özetine bir sonraki yayında girer.
 
 Migration `20261227120000`, bot kodundan önce uygulanmalıdır: botlar bu iki sütunu okur.
 
@@ -761,6 +764,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
 | `zamanlayici` | `Otopilot zamanında başlatılamadı` | Koşuyu Supabase değil GitHub'ın yedek zamanlaması başlattı: §6. |
 | `bekci` | `Fiyat koşuları durdu` | 8 saattir hiç fiyat koşusu başlamadı (kritik): §6, "Bekçi". Koşu başlayınca kapanır. |
+| `istasyon_listesi` | `<marka>: istasyon listesi beklenenden farklı` | Marka listesi eksik geldi ya da tek koşuda 15'ten çok istasyon gizlendi: §7.1.2. Türkiye Petrolleri'nde ilk istasyon temizliğine kadar açık kalması beklenir (listede 161/212). |
 
 Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
 kontrolü de çalışmaz ve alarm açılmaz; bunu yalnızca GitHub'ın e-postası bildirir.

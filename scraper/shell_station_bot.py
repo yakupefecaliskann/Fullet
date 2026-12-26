@@ -292,6 +292,12 @@ def _ham_kayitlari_topla():
                 scraped.append({"istasyon_adi": futures[future]["list_name"], "il": il, "ilce": ilce})
             if index % 200 == 0:
                 print(f"[INFO] Shell detay ayrıştırıldı: {index}/{len(futures)}")
+
+    konumlu = sum(1 for kayit in scraped if kayit.get("enlem"))
+    if konumlu < len(stations_by_url) * MIN_INDEX_COVERAGE:
+        raise SayfaBicimiDegisti(
+            f"Detay sayfalarından yalnızca {konumlu}/{len(stations_by_url)} istasyonun konumu okunabildi."
+        )
     return scraped
 
 

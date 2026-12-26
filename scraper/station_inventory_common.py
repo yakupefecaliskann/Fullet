@@ -235,9 +235,10 @@ def _ad_anahtari(il: Any, isim: Any) -> tuple[str, str]:
     return normalize_province(il), clean_text(isim).casefold()
 
 
-def _liste_alarmi(marka: str, mesaj: str) -> None:
+def _liste_alarmi(yazilir: bool, marka: str, mesaj: str) -> None:
     print(f"[WARN] {marka}: {mesaj}")
-    create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka), message=mesaj)
+    if yazilir:
+        create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka), message=mesaj)
 
 
 def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[dict[str, Any]]) -> None:
@@ -261,8 +262,9 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
     var_idleri = {satir["id"] for satir in var}
     yok = [satir for satir in istasyonlar if satir["id"] not in var_idleri]
     acik_yok = [satir for satir in yok if not satir["kapanma_tarihi"]]
+    yazilir = is_write_allowed() and not is_dry_run()
     if len(var) < EN_AZ_LISTE_ORANI * (len(var) + len(acik_yok)):
-        _liste_alarmi(marka, f"İstasyonların yalnızca {len(var)}/{len(var) + len(acik_yok)} kadarı markanın listesinde. "
+        _liste_alarmi(yazilir, marka, f"İstasyonların yalnızca {len(var)}/{len(var) + len(acik_yok)} kadarı markanın listesinde. "
                              "Liste eksik sayıldı, hiçbir istasyon işaretlenmedi.")
         return
 
@@ -273,10 +275,10 @@ def listeyi_denetle(kayitlar: Iterable[dict[str, Any]], marka: str, canli: list[
                and simdi - parse_timestamp(satir["listede_yok_ilk"]) >= KAPANMA_SURESI]
     print(f"[LISTE] {marka}: {len(var)} istasyon listede, {len(yeni_yok)} istasyon ilk kez yok, "
           f"{len(kapanan)} istasyon kapandi, {len(donen)} istasyon geri dondu.")
-    if is_dry_run() or not is_write_allowed():
+    if not yazilir:
         return
     if len(kapanan) > OLAGAN_KAPANMA:
-        _liste_alarmi(marka, f"Tek koşuda {len(kapanan)} istasyon kapanmış sayılıp gizlendi. "
+        _liste_alarmi(yazilir, marka, f"Tek koşuda {len(kapanan)} istasyon kapanmış sayılıp gizlendi. "
                              "Marka listesi eksikse geri alma: BACKEND_RUNBOOK 7.1.2.")
     else:
         resolve_system_alerts(source=ALARM_KAYNAGI, title=ALARM_BASLIGI.format(marka))

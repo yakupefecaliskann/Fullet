@@ -24,7 +24,7 @@ def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _station_targets(item: dict[str, Any]) -> list[dict[str, Any]]:
-    """İl (ya da ilçe) fiyatının yazılacağı istasyonlar; hepsini görünür yapar."""
+    """İl (ya da ilçe) fiyatının yazılacağı istasyonlar; hepsini etkin yapar."""
     assert supabase is not None
     brand = item["marka"]
     city = item["il"]

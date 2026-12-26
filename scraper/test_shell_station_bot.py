@@ -172,20 +172,34 @@ class DizinKapsamasiTest(unittest.TestCase):
         with unittest.mock.patch.object(bot, "_locations_index", return_value=index), \
                 unittest.mock.patch.object(bot, "_station_links", links), \
                 unittest.mock.patch.object(bot, "_parse_station_detail",
-                                           return_value={"marka": "Shell", "il": "ANKARA"}), \
+                                           return_value={"marka": "Shell", "il": "ANKARA", "enlem": 39.9}), \
                 contextlib.redirect_stdout(io.StringIO()):
             return bot._ham_kayitlari_topla()
 
     def test_detayi_okunamayan_istasyon_listede_konumsuz_kalir(self):
         """Tamamen atlansaydi iki hafta ust uste ayni sayfa dustugunde istasyon kapanmis sayilirdi."""
-        link = {"group_name": "MERKEZ ADIYAMAN", "url": "s1", "list_name": "X", "list_address": ""}
-        with unittest.mock.patch.object(bot, "_locations_index", return_value=[{"name": "A", "url": "u", "count": 1}]), \
-                unittest.mock.patch.object(bot, "_station_links", return_value=[link]), \
-                unittest.mock.patch.object(bot, "_parse_station_detail", side_effect=RuntimeError("500")), \
+        konumsuz = [k for k in self._detaylari_topla(dusen=1) if not k.get("enlem")]
+        self.assertEqual([(k["istasyon_adi"], k["il"]) for k in konumsuz], [("X", "ADIYAMAN")])
+
+    def test_detaylarin_cogu_okunamazsa_kosu_HATA_firlatir(self):
+        with self.assertRaises(bot.SayfaBicimiDegisti):
+            self._detaylari_topla(dusen=4)
+
+    @staticmethod
+    def _detaylari_topla(dusen):
+        """10 istasyon; ilk `dusen` tanesinin detay sayfasi okunamaz."""
+        links = [{"group_name": "MERKEZ ADIYAMAN", "url": str(n), "list_name": "X", "list_address": ""} for n in range(10)]
+
+        def detay(station):
+            if int(station["url"]) < dusen:
+                raise RuntimeError("500")
+            return {"marka": "Shell", "il": "ADIYAMAN", "enlem": 37.7, "boylam": 38.2}
+
+        with unittest.mock.patch.object(bot, "_locations_index", return_value=[{"name": "A", "url": "u", "count": 10}]), \
+                unittest.mock.patch.object(bot, "_station_links", return_value=links), \
+                unittest.mock.patch.object(bot, "_parse_station_detail", side_effect=detay), \
                 contextlib.redirect_stdout(io.StringIO()):
-            kayit, = bot._ham_kayitlari_topla()
-        self.assertEqual((kayit["istasyon_adi"], kayit["il"]), ("X", "ADIYAMAN"))
-        self.assertIsNone(kayit.get("enlem"))
+            return bot._ham_kayitlari_topla()
 
     @staticmethod
     def _baglantilar(adet):
