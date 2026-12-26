@@ -152,6 +152,19 @@ Alarm, Supabase'in (ya da elle) başlattığı sonraki koşuda kapanır.
 Zamanlayıcıyı durdurmak:
 `select cron.unschedule(jobname) from cron.job where jobname like 'fullet-otopilot-%';`
 
+**Bekçi** (migration `20261226120000`): öbür alarmları GitHub koşuları açar; GitHub
+hiç koşu başlatmazsa haber verecek kimse kalmazdı. pg_cron her yarım saatte
+`private.bekci()` ile son fiyat koşusunun yaşına bakar, 8 saati geçerse alarm açar.
+Discord mesajı için adres Vault'ta durur; yoksa alarm yalnızca Fullet Durum'da görünür:
+`select vault.create_secret('<webhook adresi>', 'discord_webhook_url');`
+
+```sql
+select private.bekci();   -- 'calisiyor' beklenir
+```
+
+Alarm açıldıysa GitHub Actions'ın açık olduğuna ve "Otopilot prices" koşularına bakın.
+Durdurmak: `select cron.unschedule('fullet-bekci');`
+
 GitHub Actions secrets:
 
 ```text
@@ -718,6 +731,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
 | `zamanlayici` | `Otopilot zamanında başlatılamadı` | Koşuyu Supabase değil GitHub'ın yedek zamanlaması başlattı: §6. |
+| `bekci` | `Fiyat koşuları durdu` | 8 saattir hiç fiyat koşusu başlamadı (kritik): §6, "Bekçi". Koşu başlayınca kapanır. |
 
 Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
 kontrolü de çalışmaz ve alarm açılmaz; bunu yalnızca GitHub'ın e-postası bildirir.
