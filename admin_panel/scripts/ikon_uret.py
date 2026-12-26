@@ -22,7 +22,7 @@ NANE = "#7CF0C8"       # fiyat satırları
 HEDEF = pathlib.Path(__file__).resolve().parents[1] / "public"
 CHROME = os.environ.get("CHROME", r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 # 108'lik uyarlanabilir ikon tuvali; pompa 0,98 ölçekle ortalanır ve platformun hiç
-# kırpmadığı 33 birim yarıçaplı daireye sığar (uygulamanın betiği bunu ölçer).
+# kırpmadığı 33 birim yarıçaplı daireye sığar (ölçüm uygulamanın betiğinde).
 ICERIK = "".join([
     f'<rect width="108" height="108" fill="{BEYAZ}"/>',
     '<g transform="translate(54 54) scale(.98) translate(-54.15 -54.5)">',
