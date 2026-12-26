@@ -164,7 +164,8 @@ select private.bekci();   -- 'calisiyor' beklenir
 -- Bekçi ya da Discord adresi değişirse: koşular durmuş gibi dene. Hata vererek biter, bu yüzden
 -- her şey geri alınır (alarm kalmaz, mesaj gitmez). Beklenen: "alarm açıldı, Discord'a gönderildi";
 -- "gönderilemedi" Vault'taki adresin bozuk olduğunu söyler. "Gönderildi" yalnızca kuyruğa
--- alındı demektir; gerçek bir alarmdan sonra Discord'un yanıtı (204 olmalı):
+-- alındı demektir; gerçek bir alarmdan sonra Discord'un yanıtı (204 olmalı;
+-- yanıtlar birkaç saat sonra silinir). Bekçi alarmı zaten açıksa deneme adresi sınamaz:
 --   select status_code, error_msg, created from net._http_response order by created desc limit 5;
 do $$
 begin
