@@ -1,3 +1,4 @@
+import threading
 import unittest
 import unittest.mock
 from datetime import date, datetime, timedelta, timezone
@@ -275,7 +276,8 @@ class KaziTest(unittest.TestCase):
             return _iki(87.1, BUGUN, il={"06": "ANKARA", "35": "İZMİR"}[kod])
 
         with unittest.mock.patch("builtins.print"):
-            kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN)
+            kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN,
+                                                 es_zamanli=1)
         self.assertEqual((basarili, toplam), (2, 3))
         self.assertEqual(sorted(k["il"] for k in kayitlar), ["ANKARA", "İZMİR"])
         self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN] * 2)
@@ -289,7 +291,7 @@ class KaziTest(unittest.TestCase):
 
         bolgeler = [f"{kod:02d}" for kod in range(1, 11)]
         with unittest.mock.patch("builtins.print"):
-            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
         self.assertEqual(sorulan, bolgeler[:e.ARDISIK_HATA_SINIRI])
         self.assertEqual((kayitlar, basarili, toplam), ([], 0, 10))
 
@@ -311,6 +313,32 @@ class KaziTest(unittest.TestCase):
         self.assertEqual(sorulan, bolgeler)
         self.assertEqual((basarili, toplam), (2, len(bolgeler)))
 
+    def test_bolgeler_gruplarla_ayni_anda_sorulur(self):
+        """Grubun üyeleri birbirini bekler: tek tek sorulsaydı bariyer zaman aşımına düşerdi."""
+        bariyer = threading.Barrier(e.ES_ZAMANLI)
+        beklemeler = []
+
+        def sor(kod):
+            bariyer.wait(timeout=5)
+            return _iki(87.1, BUGUN, il=kod)
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * e.ES_ZAMANLI + 1)]
+        kayitlar, yanit_veren, _ = e.kazi(bolgeler, sor=sor, bekle=beklemeler.append, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (bolgeler, len(bolgeler)))
+        self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN])  # yalnızca gruplar arasında
+
+    def test_servis_kesilince_en_cok_basladigi_grup_tamamlanir(self):
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            raise ConnectionError("503")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            e.kazi([f"{kod:02d}" for kod in range(1, 21)], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertLess(len(sorulan), e.ARDISIK_HATA_SINIRI + e.ES_ZAMANLI)
+        self.assertTrue(any("erişilemez sayıldı" in str(c) for c in yazdir.call_args_list))
+
     def test_sure_butcesi_dolunca_kalan_bolgeler_sorulmaz(self):
         sorulan, an = [], [0.0]
 
@@ -322,7 +350,7 @@ class KaziTest(unittest.TestCase):
         bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
         with unittest.mock.patch("builtins.print"):
             kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
-                                                    bugun=BUGUN, saat=lambda: an[0])
+                                                    bugun=BUGUN, saat=lambda: an[0], es_zamanli=1)
         # 0, 150, 300 ve 450. saniyede başlayanlar sorulur; 600 > 540 olunca durur.
         self.assertEqual(sorulan, bolgeler[:4])
         self.assertEqual((len(kayitlar), yanit_veren, toplam), (4, 4, 5))

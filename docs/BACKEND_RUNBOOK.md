@@ -410,6 +410,8 @@ TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 - PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
   fiyatı ana karanınkinden yüksek, atlanır.
 - TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
+- EPDK 23-26 Aralık 2026'da her gece 00:27-00:28 sularında birkaç dakika kesildi. Bot bölgeleri
+  üçerli sorar ki 00:20 koşusu kesintiden önce bitsin; kaçan bölge bir sonraki koşuda (06:20) tazelenir.
 - Shell ve Opet: asıl kaynakları EPDK. EPDK 48 saat kapalı kalırsa fiyatları gizlenir.
 
 Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatlar her fiyat

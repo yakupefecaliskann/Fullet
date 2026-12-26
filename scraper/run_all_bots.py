@@ -62,8 +62,8 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
-    # 82 bölge yerelde 273 sn, GitHub sunucusundan 300 sn sürdü (20-21 Ara
-    # 2026); varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540)
+    # 82 bölge üçerli gruplarla yerelde 166 sn sürüyor (27 Ara 2026; tek tek
+    # sorulurken GitHub'dan 351-490 sn); yazmayla varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540)
     # durup elindekini yazar; 900 sn o bütçenin üstüne asılı bir bölgeyi ve iki
     # markanın yazmasını sığdırır (hesap epdk_bot.py'de).
     "epdk_bot.py": 900,
