@@ -70,8 +70,8 @@ VITE_SUPABASE_ANON_KEY=...
 ```
 
 İkonlar `python admin_panel/scripts/ikon_uret.py` ile üretilir: uygulama
-ikonunun pompası, ana ekranda onunla karışmasın diye ters renkte (kehribar
-zeminde siyah).
+ikonunun pompası, ana ekranda onunla karışmasın diye ters renkte (beyaz
+zeminde mavi).
 
 ## Kurulum (bir kez yapıldı)
 

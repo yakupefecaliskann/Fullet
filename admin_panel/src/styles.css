@@ -1,5 +1,5 @@
 /* Fullet Durum — Pano tasarım dili: istasyon fiyat panosu gibi önce rakam, yüksek
-   kontrast; kehribar dikkat, zam turuncu, indirim mavi. Durum her zaman ikon ve
+   kontrast; marka mavi, zam turuncu, indirim yeşil. Durum her zaman ikon ve
    yazıyla birlikte. */
 
 :root {
@@ -10,9 +10,9 @@
   --ink: #111111;
   --muted: #5c5c57;
   --line: #deded8;
-  --accent: #ffb000;
-  --accent-ink: #111111;
-  /* Odak halkası zeminde en az 3:1 olmalı: kehribar açık zeminde 1,7:1 kalır. */
+  --accent: #1748d6;
+  --accent-ink: #ffffff;
+  /* Odak halkası zeminde en az 3:1 olmalı. */
   --odak: #111111;
   --iyi: #0aac23;
   --uyari: #fbb315;
@@ -35,7 +35,9 @@
     --muted: #a1a19a;
     --line: #2a2a2e;
     --notr: #77776f;
-    --odak: #ffb000;
+    --accent: #7aa2ff;
+    --accent-ink: #111111;
+    --odak: #7aa2ff;
     --golge: none;
   }
 }
