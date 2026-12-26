@@ -46,7 +46,7 @@ SURE_SINIRI_SN = 240
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
 # Shell 81, Aytemiz 82 bölgede tarife veriyor (25 Aralık 2026). Bunun altında okuma
-# yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz, alarm açılır.
+# yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz.
 MIN_BOLGE = 70
 
 ISTANBUL_YAKALARI = {"341": "ANADOLU", "342": "AVRUPA"}
@@ -112,6 +112,7 @@ def tarifeyi_oku(
             continue
         # İstanbul tek kayıttır: bir yakası eksikse öbürü bütün ilin fiyatı gibi görünürdü.
         if any(yaka not in saglam for yaka in ISTANBUL_YAKALARI):
+            print(f"[WARN] EPDK LPG {marka}: İstanbul'un iki yakası birden okunamadı; İstanbul alınmadı.")
             saglam = {kod: f for kod, f in saglam.items() if kod not in ISTANBUL_YAKALARI}
         tarife.update({(marka, kod): f for kod, f in saglam.items()})
     return tarife, sorunlu

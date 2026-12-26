@@ -225,8 +225,9 @@ def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=f
     from telemetry import create_system_alert, resolve_system_alerts
 
     uygun = ada_fiyatlarini_ayikla(kayitlar, marka)
-    if not uygun:  # nedenini epdk_bot bildirir (servis kapalı ya da marka kayıp); buradaki alarm olduğu gibi kalır
-        print(f"[WARN] {marka}: EPDK bildirimi yok, ikinci kaynak denetimi yapılmadı.")
+    if not uygun:
+        # Servis kapalıysa ya da marka kayıpsa epdk_bot haber verir; buradaki alarm olduğu gibi kalır.
+        print(f"[WARN] {marka}: karşılaştırılabilir EPDK bildirimi yok, ikinci kaynak denetimi yapılmadı.")
         return True
     try:
         sayimlar = say(marka, uygun)
