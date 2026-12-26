@@ -36,10 +36,9 @@ import re
 import shutil
 import sys
 import tempfile
-from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Mapping
 
 import epdk_lpg
 import zam_tespiti
@@ -117,19 +116,13 @@ def onceki_iller(klasor: str | None) -> dict[str, dict[str, list[dict[str, Any]]
         return {}
 
 
-def _lpg_satirlari(
-    lpg_oku: Callable[[], tuple[epdk_lpg.Tarife, list[str]]],
-    istasyonlar: list[dict[str, Any]],
-    simdi: datetime,
-) -> list[dict[str, Any]]:
-    """İl özetine eklenecek LPG satırları; alarm yalnızca yazma izni varken güncellenir."""
+def _lpg_alarmlari(sorunlu: list[str], iller: Mapping[str, Any]) -> None:
+    """Alarmları yalnızca yazma izni varken günceller."""
     from config import is_write_allowed
     from telemetry import create_system_alert, resolve_system_alerts
 
-    tarife, sorunlu = lpg_oku()
     if is_write_allowed():
-        epdk_lpg.alarmlari_guncelle(sorunlu, create_system_alert, resolve_system_alerts)
-    return epdk_lpg.il_satirlari(tarife, istasyonlar, simdi)
+        epdk_lpg.alarmlari_guncelle(sorunlu, iller, create_system_alert, resolve_system_alerts)
 
 
 def main(argv: list[str] | None = None, istemci=None, lpg_oku=epdk_lpg.tarifeyi_oku) -> int:
@@ -139,12 +132,14 @@ def main(argv: list[str] | None = None, istemci=None, lpg_oku=epdk_lpg.tarifeyi_
     parser.add_argument("--onceki", help="önceki yayının klasörü (ör. yayin-son/v1); okunamayan LPG oradan taşınır")
     args = parser.parse_args(argv)
 
-    ozet = zam_tespiti.ozet_oku(istemci, args.gun, partial(_lpg_satirlari, lpg_oku))
+    tarife, sorunlu = lpg_oku()
+    ozet = zam_tespiti.ozet_oku(istemci, args.gun, partial(epdk_lpg.il_satirlari, tarife))
     if ozet is None:
         return 1
     tasinan = epdk_lpg.eksikleri_tasi(ozet["iller"], onceki_iller(args.onceki), parse_timestamp(ozet["olusturma"]))
     if tasinan:
         print(f"[INFO] {tasinan} il × marka LPG fiyatı önceki yayından taşındı.")
+    _lpg_alarmlari(sorunlu, ozet["iller"])
     try:
         dosyalar = dosyalara_bol(ozet)
     except ValueError as hata:

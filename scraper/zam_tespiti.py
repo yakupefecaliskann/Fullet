@@ -113,7 +113,8 @@ DUZELTME_ESIGI_TL = 1.0
 # Aynı kaynaktan okunan markalar birbirini teyit etmez: EPDK servisindeki tek bir
 # bozukluk ikisini birden kaydırır (epdk_bot.KAYNAKLAR). Yedekten beslenen marka
 # (yedek_fiyat.py) burada sayılmaz: kendi kaynağı düşmüşken gerçek bir zammın teyidi
-# kaybolmasın. Yedek zaten Shell ve Opet'ten uzak fiyatı yazmaz.
+# kaybolmasın. Bedeli: bot düşmüşken EPDK bütün markaları aynı yönde yanlış verirse o
+# hata teyitli görünebilir (iki arıza birden gerekir).
 ORTAK_KAYNAK = {"Shell": "EPDK", "Opet": "EPDK"}
 
 SAYFA_BOYUTU = 1000

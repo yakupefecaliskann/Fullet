@@ -73,11 +73,23 @@ class TarifeTest(unittest.TestCase):
             tarife, sorunlu = l.tarifeyi_oku(date(2026, 12, 25), sor=sor, saat=lambda: an[0])
         self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz"]))
 
-    def test_alarm_sorunlu_markada_acilir_digerinde_kapanir(self):
-        acilan, kapanan = [], []
-        l.alarmlari_guncelle(["Shell"], lambda **k: acilan.append(k["title"]), lambda **k: kapanan.append(k["title"]))
-        self.assertEqual((acilan, kapanan), (["Shell: EPDK'dan LPG fiyatı gelmedi"],
-                                             ["Aytemiz: EPDK'dan LPG fiyatı gelmedi"]))
+    def test_istanbulun_bir_yakasi_eksikse_oburu_de_alinmaz(self):
+        tarife, sorunlu = self._oku(lambda kod, _: {"Aytemiz": 47.0, **({} if kod == "342" else {"Shell": 48.0})})
+        self.assertEqual(sorunlu, [])
+        self.assertEqual([m for m, kod in tarife if kod in ("341", "342")], ["Aytemiz", "Aytemiz"])
+        self.assertIn(("Shell", "06"), tarife)
+
+    def test_alarm_taze_fiyati_kalmayan_markada_acilir_okunanda_kapanir(self):
+        def alarmlar(shell_durumu):
+            iller = {"ANKARA": {"LPG": [{"marka": "Shell", "durum": shell_durumu, "degisim_izlenmez": True}]}}
+            acilan, kapanan = [], []
+            l.alarmlari_guncelle(["Shell"], iller, lambda **k: acilan.append(k["title"]),
+                                 lambda **k: kapanan.append(k["title"]))
+            return acilan, kapanan
+
+        aytemiz = ["Aytemiz: EPDK'dan LPG fiyatı gelmedi"]
+        self.assertEqual(alarmlar("stale"), (["Shell: EPDK'dan LPG fiyatı gelmedi"], aytemiz))
+        self.assertEqual(alarmlar("fresh"), ([], aytemiz))
 
 
 class IlOzetiTest(unittest.TestCase):
@@ -110,6 +122,15 @@ class IlOzetiTest(unittest.TestCase):
         self.assertEqual(tek_kaynak.get("LPG"), "Petrol Ofisi")
         olay = {"supheli": False, "yakit": "LPG", "teyitli": False, "markalar": {"Petrol Ofisi": 1.5}}
         self.assertTrue(bildirim.bildirilebilir_mi(olay, tek_kaynak))
+
+
+    def test_istasyon_satiriyla_karisan_grup_isaretlenmez(self):
+        """İstasyona yazılan LPG de varsa markanın zammı akıştan izlenir."""
+        istasyonlar = [_istasyon("s1", "Shell"), _istasyon("s2", "Shell")]
+        kendi = [{"istasyon_id": "s2", "yakit_tipi": "LPG", "fiyat": 48.0, "price_status": "fresh"}]
+        ek = l.il_satirlari({("Shell", "06"): 48.12}, istasyonlar[:1], SIMDI)
+        kayit, = zam_tespiti.ozet_olustur([], kendi, istasyonlar, SIMDI, il_ek_satirlari=ek)["iller"]["ANKARA"]["LPG"]
+        self.assertEqual((kayit["istasyon"], kayit.get("degisim_izlenmez")), (2, None))
 
 
 class TasimaTest(unittest.TestCase):

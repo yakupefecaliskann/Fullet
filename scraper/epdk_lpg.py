@@ -49,6 +49,8 @@ _OTURUM = build_session(total_retries=1)
 # yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz, alarm açılır.
 MIN_BOLGE = 70
 
+ISTANBUL_YAKALARI = {"341": "ANADOLU", "342": "AVRUPA"}
+
 Tarife = dict[tuple[str, str], float]  # (marka, bölge kodu) → TL/litre
 
 
@@ -82,6 +84,7 @@ def tarifeyi_oku(
 
     Markanın iller medyanından AYKIRI_ORAN'dan fazla sapan bölge atılır; MIN_BOLGE'den
     az bölgesi kalan markanın tarifesi hiç alınmaz ve marka sorunlu sayılır.
+    İstanbul'un bir yakası eksikse ikisi de alınmaz (önceki yayından taşınır).
     """
     gun = gun or datetime.now(TSI).date()
     bitis = saat() + SURE_SINIRI_SN
@@ -107,6 +110,9 @@ def tarifeyi_oku(
             print(f"[WARN] EPDK LPG {marka}: {len(saglam)} bölge (en az {MIN_BOLGE}); yeni tarife alınmadı.")
             sorunlu.append(marka)
             continue
+        # İstanbul tek kayıttır: bir yakası eksikse öbürü bütün ilin fiyatı gibi görünürdü.
+        if any(yaka not in saglam for yaka in ISTANBUL_YAKALARI):
+            saglam = {kod: f for kod, f in saglam.items() if kod not in ISTANBUL_YAKALARI}
         tarife.update({(marka, kod): f for kod, f in saglam.items()})
     return tarife, sorunlu
 
@@ -115,7 +121,7 @@ def _bolge_kodu(istasyon: Mapping[str, Any]) -> str | None:
     if istasyon.get("il") != "ISTANBUL":
         return IL_KODLARI.get(istasyon.get("il") or "")
     ilce = normalize_city(istasyon.get("ilce"))
-    for kod, yaka in (("341", "ANADOLU"), ("342", "AVRUPA")):
+    for kod, yaka in ISTANBUL_YAKALARI.items():
         if ilce in ISTANBUL_REGION_DISTRICTS[yaka]:
             return kod
     return None
@@ -171,11 +177,23 @@ def eksikleri_tasi(
     return tasinan
 
 
-def alarmlari_guncelle(sorunlu: Iterable[str], alarm_ac: Callable[..., None],
-                       alarm_kapat: Callable[..., None]) -> None:
+def alarmlari_guncelle(
+    sorunlu: Iterable[str],
+    iller: Mapping[str, Mapping[str, list[dict[str, Any]]]],
+    alarm_ac: Callable[..., None],
+    alarm_kapat: Callable[..., None],
+) -> None:
+    """Tarifesi okunan markanın alarmını kapatır; okunamayanınkini yayında taze fiyatı kalmayınca açar.
+
+    Servisin birkaç saatlik gece kesintisi taşınan fiyatla atlatılır, haber verilecek bir şey yoktur.
+    """
+    taze = {kayit["marka"] for yakitlar in iller.values() for kayit in yakitlar.get("LPG", [])
+            if kayit.get("degisim_izlenmez") and kayit["durum"] == "fresh"}
     for marka in UNVANLAR.values():
         baslik = f"{marka}: EPDK'dan LPG fiyatı gelmedi"
         if marka in sorunlu:
+            if marka in taze:
+                continue
             alarm_ac(severity="warning", source="epdk_lpg", title=baslik,
                      message=f"{marka} LPG'si yenilenemedi (en az {MIN_BOLGE} bölge gerekli). Son bilinen fiyat en çok "
                              f"{STALE_MAX_HOURS} saat gösterilir. Servis yanıt vermiyor ya da dağıtıcı unvanı "
