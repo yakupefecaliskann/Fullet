@@ -8,10 +8,12 @@ import 'package:flutter/material.dart';
 /// Renkler, yazı tipleri ve ölçüler yalnızca buradan okunur:
 /// `context.pano.zam`, `PanoYazi.rakam(32)`, `PanoOlcu.kose`. Durum (iyi, uyarı,
 /// kötü) hiçbir yerde yalnızca renkle anlatılmaz: ikon ve yazıyla birlikte
-/// verilir. Aynı değerler durum uygulamasında (admin_panel/src/styles.css) ve il
-/// sayfalarında (scraper/il_sayfalari.py: STIL), açık temanın markası ayrıca panel
-/// ikonunda (admin_panel/scripts/ikon_uret.py: MAVI) da kullanılır; biri değişirse
-/// öbürleri de değişmeli. Uygulama ikonunun paleti kendi betiğindedir. [su] ve [hata] yalnızca uygulamada var.
+/// verilir. [su] ve [hata] yalnızca uygulamada var.
+///
+/// Aynı değerler şuralarda da yazılı; biri değişirse öbürleri de değişmeli: durum
+/// uygulaması (admin_panel/src/styles.css), yasal sayfalar (admin_panel/public/*.html),
+/// il sayfaları (scraper/il_sayfalari.py: STIL) ve panel ikonunda açık temanın markası
+/// (admin_panel/scripts/ikon_uret.py: MAVI). Uygulama ikonunun paleti kendi betiğindedir.
 @immutable
 class PanoRenkleri extends ThemeExtension<PanoRenkleri> {
   const PanoRenkleri({

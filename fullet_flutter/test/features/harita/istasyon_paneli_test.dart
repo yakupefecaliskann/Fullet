@@ -105,7 +105,7 @@ void main() {
       (tester) async {
     final bilinmiyor =
         find.text('Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.');
-    // Panel LPG satırını her zaman gösterir: uyarı hangi yakıt seçiliyse seçili kalır.
+    // Panel LPG satırını her zaman gösterir: uyarı da hangi yakıt seçili olursa olsun görünür.
     for (final secili in ['LPG', 'Kursunsuz 95', 'Motorin']) {
       await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh', 'LPG': 'fresh'}),
           yakit: secili);
