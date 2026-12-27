@@ -21,6 +21,13 @@ CREATE POLICY "admins read all istasyonlar"
   ON public.istasyonlar FOR SELECT TO authenticated
   USING ((SELECT public.is_fullet_admin()));
 
+-- Canlıda duran bu kısıtlayıcı politika giriş yapanları da bağladığı için üstteki izni boşa çıkarıyordu.
+-- Aynı koşul "public read istasyonlar" politikasında da olduğundan yönetici olmayanın gördüğü değişmez.
+DROP POLICY IF EXISTS "restrict active istasyonlar" ON public.istasyonlar;
+CREATE POLICY "restrict active istasyonlar"
+  ON public.istasyonlar AS RESTRICTIVE FOR SELECT TO anon
+  USING (aktif IS TRUE AND visibility_status IN ('visible', 'low_priority'));
+
 -- Aynı adla çağrı var olan işi günceller. Tek değişiklik `kapanma_tarihi` koşullarıdır.
 SELECT cron.schedule(
     'fullet-resolve-station-visibility',

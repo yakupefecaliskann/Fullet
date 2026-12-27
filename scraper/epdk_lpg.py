@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 import epdk_soap
 from config import ISTANBUL_REGION_DISTRICTS
-from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, TSI
+from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, ES_ZAMANLI, TSI
 from freshness import FRESH_MAX_HOURS, STALE_MAX_HOURS, iso_utc, parse_timestamp
 from http_utils import build_session
 from il_adlari import IL_KODLARI
@@ -38,9 +38,6 @@ UNVANLAR = {
     "SHELL & TURCAS PETROL ANONİM ŞİRKETİ": "Shell",
     "AYTEMİZ AKARYAKIT DAĞITIM ANONİM ŞİRKETİ": "Aytemiz",
 }
-# Kamu servisine aynı anda en çok bu kadar istek. İstek ~5 sn sürüyor; 5 istekle yanıt
-# yavaşlamadı, 82 bölge ~90 sn (25 Aralık 2026 ölçümü).
-ES_ZAMANLI = 5
 # LPG yan veridir, fiyat yayınını bekletemez: bu süreden sonra yeni bölge sorulmaz.
 SURE_SINIRI_SN = 240
 ZAMAN_ASIMI = (5, 15)
