@@ -33,17 +33,17 @@ export const BEKLENEN_YAKITLAR = {
   'Türkiye Petrolleri': ['Kursunsuz 95', 'Motorin'],
 };
 
-// ops_report.MIN_ACTIVE_STATIONS (20 Aralık 2026 canlı sayılarının ~%85'i).
+// ops_report.MIN_ACTIVE_STATIONS (27 Aralık 2026 canlı sayılarının ~%85'i).
 // Panel bunu GÖRÜNÜR istasyon sayısıyla karşılaştırır (veri.markaSayimi). Gizlenen
 // istasyonlar (fiyatı kaybolunca JOB 5a) paydadan da düşer; onları ops_report'un
 // kapsam alarmı yakalar, açık alarm da genel kararı sarıya çeker.
 export const MIN_AKTIF_ISTASYON = {
   Shell: 1100,
-  TotalEnergies: 700,
-  'Türkiye Petrolleri': 180,
-  Opet: 1100,
-  'Petrol Ofisi': 2200,
-  Aytemiz: 780,
+  TotalEnergies: 680,
+  'Türkiye Petrolleri': 135,
+  Opet: 1000,
+  'Petrol Ofisi': 2100,
+  Aytemiz: 775,
 };
 
 // ops_report.MIN_FUEL_COVERAGE.
