@@ -9,7 +9,8 @@ Station _istasyon(Map<String, String> durumlar,
         {String marka = 'Opet',
         String kapsam = 'regional',
         String isim = '',
-        String? dogrulama = '2026-12-22T03:00:00Z'}) =>
+        String? dogrulama = '2026-12-22T03:00:00Z',
+        Map<String, String> zamanlar = const {}}) =>
     Station.fromJson({
       'id': '1',
       'marka': marka,
@@ -26,7 +27,7 @@ Station _istasyon(Map<String, String> durumlar,
             'fiyat': '75,04',
             'price_status': value,
             'fiyat_kapsami': kapsam,
-            'son_dogrulama': dogrulama,
+            'son_dogrulama': zamanlar[key] ?? dogrulama,
           },
       ],
     });
@@ -134,6 +135,16 @@ void main() {
     // Görünen motorin fiyatının zamanı ve kaynağı yine yazar.
     expect(find.text('Öbür fiyatlar 12 sa önce doğrulandı.'), findsOneWidget);
     expect(find.textContaining('Markanın bu il için'), findsOneWidget);
+  });
+
+  testWidgets('seçili yakıtın fiyatı yoksa öbürlerinin en eski zamanı yazar',
+      (tester) async {
+    await _kur(
+        tester,
+        _istasyon({'Kursunsuz 95': 'fresh', 'Motorin': 'fresh'},
+            zamanlar: {'Kursunsuz 95': '2026-12-22T14:00:00Z'}),
+        yakit: 'LPG');
+    expect(find.text('Öbür fiyatlar 12 sa önce doğrulandı.'), findsOneWidget);
   });
 
   testWidgets('fiyat yayımlamayan marka yalnızca konum', (tester) async {
