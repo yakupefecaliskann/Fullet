@@ -139,6 +139,20 @@ class IstasyonPaneli extends StatelessWidget {
     );
   }
 
+  /// Gösterilen fiyatların en önce doğrulananı.
+  FuelPrice? _enEskiFiyat() {
+    final fiyatlar = [
+      for (final yakit in UserPreferencesProvider.supportedFuels)
+        if (istasyon.displayPriceFor(yakit) case final fiyat?) fiyat,
+    ];
+    if (fiyatlar.isEmpty) return null;
+    return fiyatlar.reduce((a, b) {
+      final (an, oburu) = (a.verifiedAt, b.verifiedAt);
+      if (an == null || oburu == null) return an == null ? a : b;
+      return oburu.isBefore(an) ? b : a;
+    });
+  }
+
   /// Fiyatın nereden geldiği ve ne kadar güvenilir olduğu.
   List<String> _aciklama() {
     if (istasyon.isLocationOnly) {
@@ -152,19 +166,21 @@ class IstasyonPaneli extends StatelessWidget {
       if (istasyon.displayPriceFor('LPG')?.isRegionalScope ?? false)
         'Bu istasyonda LPG satılıp satılmadığını bilmiyoruz.',
     ];
-    final fiyat = istasyon.displayPriceFor(secilenYakit);
-    if (fiyat == null) {
-      return [
-        'Bu istasyonun ${yakitAdiCumlede(secilenYakit)} fiyatını bilmiyoruz.',
-        ...lpgBelirsiz,
-      ];
-    }
-    final dogrulama = switch (fiyat.verifiedAt) {
-      final an? => '${_buyukBasla(onceMetni(an, saat()))} doğrulandı',
+    final secilen = istasyon.displayPriceFor(secilenYakit);
+    final bilinmiyor =
+        'Bu istasyonun ${yakitAdiCumlede(secilenYakit)} fiyatını bilmiyoruz.';
+    final fiyat = secilen ?? _enEskiFiyat();
+    if (fiyat == null) return [bilinmiyor];
+    final an = fiyat.verifiedAt;
+    final dogrulama = switch (an == null ? null : onceMetni(an, saat())) {
       null => 'Ne zaman doğrulandığı bilinmiyor',
+      final once when secilen == null => 'Öbür fiyatlar $once doğrulandı',
+      final once => '${_buyukBasla(once)} doğrulandı',
     };
     return [
-      '$dogrulama${fiyat.isStale ? ', değişmiş olabilir' : ''}.',
+      if (secilen == null) bilinmiyor,
+      // Seçili olmayan yakıtın bayatlığı kendi satırında yazar.
+      '$dogrulama${secilen?.isStale ?? false ? ', değişmiş olabilir' : ''}.',
       fiyat.isRegionalScope
           ? 'Markanın bu il için bildirdiği fiyat. Pompadaki fiyat farklı '
               'olabilir.'

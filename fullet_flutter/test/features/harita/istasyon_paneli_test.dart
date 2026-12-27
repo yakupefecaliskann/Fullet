@@ -131,6 +131,9 @@ void main() {
     await _kur(tester, _istasyon({'Motorin': 'fresh'}));
     expect(
         find.text('Bu istasyonun benzin fiyatını bilmiyoruz.'), findsOneWidget);
+    // Görünen motorin fiyatının zamanı ve kaynağı yine yazar.
+    expect(find.text('Öbür fiyatlar 12 sa önce doğrulandı.'), findsOneWidget);
+    expect(find.textContaining('Markanın bu il için'), findsOneWidget);
   });
 
   testWidgets('fiyat yayımlamayan marka yalnızca konum', (tester) async {
