@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import requests
+from urllib3.exceptions import MaxRetryError, NewConnectionError, ProtocolError
 
 import bildirim as b
 from freshness import iso_utc
@@ -157,9 +158,10 @@ class GerceklesenKararTest(unittest.TestCase):
                          ["LPG'ye 0,40 TL zam geldi", "Benzine 1,25 TL indirim geldi"])
         self.assertEqual(akis["bildirimler"][1]["tutar"], 1.25)
 
-    def test_24_saatten_eski_olay_bildirilmez(self):
-        self.assertEqual(_karar([_olay(saat=24)])[0]["bildirimler"][0]["olay_zamani"], _saat_once(24))
-        self.assertEqual(_karar([_olay(saat=24.1)])[0]["bildirimler"], [])
+    def test_pencereden_eski_olay_bildirilmez(self):
+        # Bir gün ve sessiz saatler (22:00–08:00).
+        self.assertEqual(_karar([_olay(saat=34)])[0]["bildirimler"][0]["olay_zamani"], _saat_once(34))
+        self.assertEqual(_karar([_olay(saat=34.1)])[0]["bildirimler"], [])
 
     def test_teyitsiz_ve_supheli_bildirilmez(self):
         akis, gonderilecek = _karar([_olay(markalar=("Opet",)), _olay("LPG", supheli=True)])
@@ -201,6 +203,66 @@ class GerceklesenKararTest(unittest.TestCase):
         ilk, _ = _karar([_olay(saat=5)], onceki="ilk")
         akis, gonderilecek = _karar([_olay(saat=2)], onceki=ilk, simdi=SIMDI + timedelta(hours=1))
         self.assertEqual((len(akis["bildirimler"]), gonderilecek), (1, []))
+
+
+def _kalan(*konular, tur="gerceklesti", yakit="Motorin", yon="zam"):
+    return {(tur, yakit, yon, konu) for konu in konular}
+
+
+class KalanKararTest(unittest.TestCase):
+    """Önceki gönderimde telefona gitmeyen mesajlar sonraki kararda tamamlanır."""
+
+    SONRA = SIMDI + timedelta(hours=3)
+
+    def _sonraki(self, zam_akisi=(), beklentiler=(), kalan=(), ilk=None, iller=ILLER):
+        ilk = ilk or _karar([_olay()])[0]
+        akis, mesajlar = b.karar_ver(_ozet(zam_akisi, beklentiler), iller, ilk, self.SONRA, True, kalan)
+        self.assertEqual(akis["bildirimler"], ilk["bildirimler"])  # kalan, akışa yeni kayıt eklemez
+        return [(m["konu"], m["metin"]) for m in mesajlar]
+
+    def test_yalnizca_kalan_konuya_guncel_fiyatla(self):
+        iller = {**ILLER, "ANKARA": {"Motorin": [_kayit("Opet", 88.9, 2.1, 1)]}}
+        self.assertEqual(self._sonraki([_olay()], kalan=_kalan("il_ankara_motorin"), iller=iller),
+                         [("il_ankara_motorin", "Ankara: motorin artık 88,90 TL")])
+
+    def test_artik_dogru_olmayan_gonderilmez(self):
+        self.assertEqual(self._sonraki(kalan=_kalan("il_ankara_motorin")), [])
+        ilk, _ = _karar(beklentiler=[_beklenti()])
+        kalan = _kalan("beklenti_motorin", tur="beklenen")
+        self.assertEqual(self._sonraki(beklentiler=[_beklenti(durum="gerceklesti")], kalan=kalan, ilk=ilk), [])
+
+    def test_beklentinin_kimligi_degisse_de_tamamlanir(self):
+        ilk, _ = _karar(beklentiler=[_beklenti()])
+        yeni = {**_beklenti(), "ilk_haber": _saat_once(5)}
+        mesajlar = self._sonraki(beklentiler=[yeni], kalan=_kalan("beklenti_motorin", tur="beklenen"), ilk=ilk)
+        self.assertEqual([konu for konu, _ in mesajlar], ["beklenti_motorin"])
+
+    def test_ayni_konuya_iki_mesaj_gitmez(self):
+        # İkisi de bilinen bildirime yakın: tek kalan mesajı iki olay birden karşılamamalı.
+        mesajlar = self._sonraki([_olay(saat=2.5), _olay()], kalan=_kalan("il_ankara_motorin"))
+        self.assertEqual([konu for konu, _ in mesajlar], ["il_ankara_motorin"])
+
+    def test_yeni_bildirimle_birlikte(self):
+        akis, mesajlar = b.karar_ver(_ozet([_olay(), _olay("LPG", fark=0.4, markalar=("Petrol Ofisi",))]), ILLER,
+                                     _karar([_olay()])[0], self.SONRA, True, _kalan("il_istanbul_motorin"))
+        self.assertEqual(len(akis["bildirimler"]), 2)
+        self.assertEqual([m["konu"] for m in mesajlar], ["il_istanbul_motorin", "il_adana_lpg", "il_istanbul_lpg"])
+
+
+class SessizSaatTest(unittest.TestCase):
+    def test_sinirlar_turkiye_saatiyle(self):
+        for saat, sessiz in (("21:59", False), ("22:00", True), ("00:28", True), ("07:59", True), ("08:00", False)):
+            an = datetime.fromisoformat(f"2026-12-22T{saat}:00+03:00").astimezone(timezone.utc)
+            with self.subTest(saat=saat):
+                self.assertEqual(b.sessiz_mi(an), sessiz)
+
+    def test_sabah_haber_kosusu_sessiz_saatten_sonra(self):
+        # Bekleyenleri 08:50 TSİ haber koşusu gönderir; bitiş onu geçerse öğleni beklerler.
+        zamanlayici = os.path.join(os.path.dirname(__file__), "..", "supabase", "migrations",
+                                   "20261223130000_otopilot_zamanlayici.sql")
+        with open(zamanlayici, encoding="utf-8") as f:
+            self.assertIn("50 5,17 * * *", f.read())
+        self.assertFalse(b.sessiz_mi(datetime(2026, 12, 22, 5, 50, tzinfo=timezone.utc)))
 
 
 class BeklenenKararTest(unittest.TestCase):
@@ -336,7 +398,8 @@ class OncekiAkisTest(unittest.TestCase):
 
 
 class GonderTest(unittest.TestCase):
-    MESAJ = {"konu": "beklenti_motorin", "baslik": "b", "metin": "m", "tur": "beklenen", "kimlik": "k", "yakit": "Motorin"}
+    MESAJ = {"konu": "beklenti_motorin", "baslik": "b", "metin": "m", "tur": "beklenen", "kimlik": "k",
+             "yakit": "Motorin", "yon": "zam"}
 
     def test_basarili(self):
         oturum = _SahteOturum(_yanit(200), _yanit(200))
@@ -350,15 +413,28 @@ class GonderTest(unittest.TestCase):
     def test_hata_digerlerini_durdurmaz(self):
         oturum = _SahteOturum(_yanit(404, b"topic yok"), requests.ConnectionError("x"), _yanit(200))
         hatalar = b.gonder([self.MESAJ] * 3, "p", "t", oturum)
-        self.assertEqual(hatalar, [("beklenti_motorin", "HTTP 404: topic yok"), ("beklenti_motorin", "ConnectionError")])
+        self.assertEqual([(h.mesaj, h.neden) for h in hatalar],
+                         [(self.MESAJ, "HTTP 404: topic yok"), (self.MESAJ, "ConnectionError")])
         self.assertEqual(len(oturum.cagrilar), 3)
+
+    def test_yalnizca_gitmedigi_kesin_olan_yeniden_denenir(self):
+        adsiz = MaxRetryError(None, "/", NewConnectionError(None, "ad çözülemedi"))
+        kopan = MaxRetryError(None, "/", ProtocolError("bağlantı koptu"))
+        for yanit, tekrar in ((_yanit(503), True), (_yanit(429), True), (_yanit(401), True), (_yanit(403), True),
+                              (_yanit(400), False), (_yanit(404), False), (_yanit(504), False),
+                              (requests.ConnectTimeout("x"), True), (requests.ConnectionError(adsiz), True),
+                              (requests.ConnectionError(kopan), False), (requests.ConnectionError("x"), False),
+                              (requests.ReadTimeout("x"), False)):
+            with self.subTest(yanit=repr(yanit)):
+                [hata] = b.gonder([self.MESAJ], "p", "t", _SahteOturum(yanit))
+                self.assertEqual(hata.tekrar, tekrar)
 
     def test_sure_dolunca_kalanlar_gonderilmez(self):
         zamanlar = iter([0.0, 10.0, 479.0, 481.0, 482.0])  # başlangıç, sonra her mesajdan önce
         oturum = _SahteOturum(_yanit(200), _yanit(200))
         hatalar = b.gonder([self.MESAJ] * 4, "p", "t", oturum, saat=lambda: next(zamanlar))
         self.assertEqual(len(oturum.cagrilar), 2)
-        self.assertEqual(hatalar, [("beklenti_motorin", "gönderim süresi doldu, gönderilmedi")] * 2)
+        self.assertEqual(hatalar, [(self.MESAJ, "gönderim süresi doldu, gönderilmedi", True)] * 2)
 
     def test_oturum_okuma_hatasini_ve_retry_after_i_yeniden_denemez(self):
         retry = b._oturum().get_adapter("https://fcm.googleapis.com").max_retries
@@ -395,15 +471,17 @@ class KararKomutuTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.kok, True)
         self.v1 = _yayin_klasoru(self.kok, _ozet([_olay()]))
         self.onceki = os.path.join(self.kok, "onceki.json")
+        self.kalan = os.path.join(self.kok, "kalan.json")
 
-    def _kos(self, onceki=BOS_AKIS, gonder=True, deneme=1):
+    def _kos(self, onceki=BOS_AKIS, gonder=True, deneme=1, simdi=SIMDI):
         """onceki: dosyaya yazılacak akış, metin ya da None (dosya yok)."""
         if onceki is not None:
             with open(self.onceki, "w", encoding="utf-8") as f:
                 f.write(onceki if isinstance(onceki, str) else json.dumps(onceki))
-        args = argparse.Namespace(klasor=self.kok, onceki_dosya=self.onceki, gonder=gonder, deneme=deneme)
+        args = argparse.Namespace(klasor=self.kok, onceki_dosya=self.onceki, kalan_dosya=self.kalan,
+                                  gonder=gonder, deneme=deneme)
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
-            kod = b.karar_komutu(args, SIMDI)
+            kod = b.karar_komutu(args, simdi)
         return kod, cikti.getvalue()
 
     def _gonderilecek(self):
@@ -418,6 +496,49 @@ class KararKomutuTest(unittest.TestCase):
         self.assertEqual(len(gonderilecek["mesajlar"]), 2)
         self.assertIn("planlandi: Motorine 2,10 TL zam geldi (2 konu, olaydan 3.0 sa sonra)", cikti)
         self.assertIn("[OK] 1 yeni bildirim, 2 mesaj; akışta 1 kayıt.", cikti)
+
+    GECE = datetime(2026, 12, 22, 4, 0, tzinfo=timezone.utc)  # 07:00 TSİ
+
+    def test_sessiz_saatte_onceki_akis_aynen_kalir_sabah_gonderilir(self):
+        onceki = {**BOS_AKIS, "guncelleme": "2026-12-21T17:54:00Z"}
+        kod, cikti = self._kos(onceki, simdi=self.GECE)
+        self.assertEqual(kod, 0)
+        self.assertIn("Sessiz saatler (22:00–08:00): karar sabaha bırakıldı.", cikti)
+        gece_akisi = _oku(os.path.join(self.v1, "bildirimler.json"))
+        self.assertEqual((gece_akisi, self._gonderilecek()["mesajlar"]), (onceki, []))
+        self._kos(gece_akisi)
+        self.assertEqual(len(self._gonderilecek()["mesajlar"]), 2)
+
+    def test_ilk_kurulum_sessiz_saati_beklemez(self):
+        # Beklese gece görülen olaylar sabah toplu bildirim olarak giderdi.
+        self._kos(None, simdi=self.GECE)
+        self.assertEqual([k["gonderim"] for k in _oku(os.path.join(self.v1, "bildirimler.json"))["bildirimler"]],
+                         ["ilk_kurulum"])
+
+    def _kalanla(self, kalan, simdi=SIMDI):
+        """İlk karar SIMDI - 1 sa'te verildi; `kalan` onun gönderiminden artan dosyadır."""
+        self._kos(simdi=SIMDI - timedelta(hours=1))
+        onceki = _oku(os.path.join(self.v1, "bildirimler.json"))
+        with open(self.kalan, "w", encoding="utf-8") as f:
+            f.write(kalan if isinstance(kalan, str) else json.dumps(kalan))
+        _, cikti = self._kos(onceki, simdi=simdi)
+        return [m["konu"] for m in self._gonderilecek()["mesajlar"]], cikti
+
+    ANKARA = {"tur": "gerceklesti", "yakit": "Motorin", "yon": "zam", "konu": "il_ankara_motorin"}
+
+    def test_onceki_gonderimin_kalani_tamamlanir(self):
+        konular, cikti = self._kalanla({"karar": _saat_once(1), "mesajlar": [self.ANKARA]})
+        self.assertEqual(konular, ["il_ankara_motorin"])
+        self.assertIn("Önceki gönderimden 1 mesaj kalmıştı, 1 tanesi bu koşuda gidiyor.", cikti)
+
+    def test_baska_kararin_ya_da_bozuk_kalan_yok_sayilir(self):
+        # Araya giren karar kalanları devralmıştır; onun gönderimi yarıda ölse de ikinci kez gitmemeli.
+        self.assertEqual(self._kalanla({"karar": _saat_once(5), "mesajlar": [self.ANKARA]})[0], [])
+        for bozuk in ("{yarım", [], {"karar": _saat_once(1), "mesajlar": [{"tur": "gerceklesti"}]}):
+            with self.subTest(bozuk=bozuk):
+                konular, cikti = self._kalanla(bozuk)
+                self.assertEqual(konular, [])
+                self.assertIn("[WARN] Gönderilemeyen bildirimler okunamadı", cikti)
 
     def test_yalnizca_yeni_kayitlar_yeni_sayilir(self):
         eski = _gecerli_kayit(kimlik="beklenti:LPG:indirim:x", tur="beklenen", yakit="LPG", yon="indirim",
@@ -447,7 +568,7 @@ class KararKomutuTest(unittest.TestCase):
         self.assertEqual(self._gonderilecek()["mesajlar"], [])
 
     def test_ilk_kurulumdan_sonra_ikinci_kosuda_tekrar_yok(self):
-        argv = ["karar", "--klasor", self.kok, "--onceki-dosya", self.onceki, "--gonder"]
+        argv = ["karar", "--klasor", self.kok, "--onceki-dosya", self.onceki, "--kalan-dosya", self.kalan, "--gonder"]
         with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(b, "datetime", wraps=datetime) as saat:
             saat.now.return_value = SIMDI
             self.assertEqual(b.main(argv), 0)  # dosya yok: ilk kurulum, gönderim yok
@@ -481,7 +602,8 @@ class GonderKomutuTest(unittest.TestCase):
         yol = os.path.join(self.kok, "gonderilecek.json")
         with open(yol, "w", encoding="utf-8") as f:
             json.dump({"olusturma": _saat_once(saat_once), "deneme": karar_denemesi, "mesajlar": mesajlar}, f)
-        args = argparse.Namespace(dosya=yol, deneme=deneme)
+        self.kalan = os.path.join(self.kok, "bildirim-kalan", "kalan.json")
+        args = argparse.Namespace(dosya=yol, deneme=deneme, kalan_dosya=self.kalan)
         with mock.patch.dict(os.environ, ortam, clear=False), contextlib.redirect_stdout(io.StringIO()) as cikti:
             if "FIREBASE_SERVICE_ACCOUNT" not in ortam:
                 os.environ.pop("FIREBASE_SERVICE_ACCOUNT", None)
@@ -533,11 +655,23 @@ class GonderKomutuTest(unittest.TestCase):
         self.assertEqual(kod, 1)
         self.assertIn("[FAIL] 1/2 mesaj gönderildi.", cikti)
 
-    def test_kabul_sayisi_adim_ciktisina_yazilir(self):
+    def test_kalan_dosyasini_sonraki_karar_okur(self):
+        ankara = {**GonderTest.MESAJ, "konu": "il_ankara_motorin", "tur": "gerceklesti"}
+        self._kos([GonderTest.MESAJ, ankara], self.ANAHTAR, _SahteOturum(_yanit(200), _yanit(503)), saat_once=1)
+        self.assertEqual(b.kalani_oku(self.kalan, {"guncelleme": _saat_once(1)}),
+                         {("gerceklesti", "Motorin", "zam", "il_ankara_motorin")})
+
+    def test_kalan_yoksa_dosya_yazilmaz(self):
+        self._kos([GonderTest.MESAJ], self.ANAHTAR, _SahteOturum(_yanit(200)))
+        self.assertFalse(os.path.exists(self.kalan))
+
+    def test_kabul_ve_kalan_sayisi_adim_ciktisina_yazilir(self):
         adim = os.path.join(self.kok, "cikti")
         for oturum, anahtar, deneme, beklenen in (
-                (_SahteOturum(_yanit(200), _yanit(500, b"x")), self.ANAHTAR, 1, "kabul=1\n"),
-                (_SahteOturum(), {}, 1, "kabul=0\n"), (_SahteOturum(), self.ANAHTAR, 2, "kabul=yeniden\n")):
+                (_SahteOturum(_yanit(200), _yanit(500, b"x")), self.ANAHTAR, 1, "kabul=1\nkalan=1\n"),
+                (_SahteOturum(_yanit(200), _yanit(400, b"x")), self.ANAHTAR, 1, "kabul=1\nkalan=0\n"),
+                (_SahteOturum(), {}, 1, "kabul=0\nkalan=2\n"),
+                (_SahteOturum(), self.ANAHTAR, 2, "kabul=yeniden\nkalan=0\n")):
             open(adim, "w", encoding="utf-8").close()
             self._kos([GonderTest.MESAJ] * 2, {**anahtar, "GITHUB_OUTPUT": adim}, oturum, deneme=deneme)
             with open(adim, encoding="utf-8") as f:
@@ -589,10 +723,12 @@ class UctanUcaTest(unittest.TestCase):
         onceki = os.path.join(kok, "onceki.json")
         with open(onceki, "w", encoding="utf-8") as f:
             json.dump(BOS_AKIS, f)
-        with contextlib.redirect_stdout(io.StringIO()) as cikti:
+        # Veri şimdiki zamana göre kurulur; test gece koşarsa karar sabahı beklerdi.
+        with contextlib.redirect_stdout(io.StringIO()) as cikti, mock.patch.object(b, "sessiz_mi", return_value=False):
             self.assertEqual(yayin_verisi.main(["--gun", "14", "--klasor", os.path.join(kok, "v1")],
                                                istemci=istemci, lpg_oku=lambda: ({}, [])), 0)
-            self.assertEqual(b.main(["karar", "--klasor", kok, "--onceki-dosya", onceki, "--gonder"]), 0, cikti.getvalue())
+            self.assertEqual(b.main(["karar", "--klasor", kok, "--onceki-dosya", onceki,
+                                     "--kalan-dosya", os.path.join(kok, "kalan.json"), "--gonder"]), 0, cikti.getvalue())
         mesajlar = _oku(os.path.join(kok, "gonderilecek.json"))["mesajlar"]
         self.assertEqual(len(mesajlar), 81, cikti.getvalue())
         self.assertEqual({m["konu"] for m in mesajlar}, {f"il_{il.lower()}_benzin" for il in IL_ADLARI})
@@ -627,6 +763,24 @@ class IsAkisiSozlesmesiTest(unittest.TestCase):
         self.assertTrue(zorunlu, "zorunlu sır bulunamadı")
         for ad in zorunlu:
             self.assertTrue(f"{ad}: ${{{{ secrets.{ad} }}}}" in pages_isi, ad)
+
+    def test_kalan_bildirimler_ayni_yoldan_ve_anahtardan_tasinir(self):
+        # actions/cache yolu da eşleştirir: iki iş akışında farklıysa kayıt hiç bulunmaz.
+        for ad, anahtar in (("otopilot.yml", "restore-keys: bildirim-kalan-v1-\n"),
+                            ("admin-panel-pages.yml", "key: bildirim-kalan-v1-${{ github.run_id }}-")):
+            metin = oku(ad)
+            for parca in (anahtar, "path: bildirim-kalan\n", "--kalan-dosya ../bildirim-kalan/kalan.json"):
+                self.assertTrue(parca in metin, f"{ad}: {parca}")
+
+    def test_onbellek_her_zaman_en_yeni_kayittan_okunur(self):
+        # GitHub `key`i de ön ek sayar: run_id taşısa yeniden çalıştırılan eski koşu kendi eski
+        # kaydını okur, sonraki koşunun gönderdiği bildirimi ikinci kez gönderirdi.
+        okumalar = [adim for ad in ("otopilot.yml", "admin-panel-pages.yml")
+                    for adim in oku(ad).split("- name: ") if "actions/cache/restore@" in adim and "lookup-only" not in adim]
+        self.assertEqual(len(okumalar), 3)
+        for adim in okumalar:
+            with self.subTest(adim=adim.splitlines()[0]):
+                self.assertRegex(adim, r"\n +key: ([a-z0-9-]+-)son\n +restore-keys: \1\n")
 
     def test_kararla_gonderim_ayni_deneme_numarasini_verir(self):
         for ad in ("otopilot.yml", "admin-panel-pages.yml"):
