@@ -443,7 +443,25 @@ void main() {
 
   testWidgets('aramadan seçilen istasyon seçili yakıtı satmasa da işaretlenir',
       (tester) async {
-    await hazir(tester);
+    await _kur(tester);
+    // Kalabalık bölge: seyreltme fiyatsız istasyonu komşularına yeğlemez.
+    _istasyonlar = [
+      for (var i = 100; i < 140; i++)
+        {
+          ..._istasyon,
+          'id': i,
+          'enlem': 39.931 + (i - 100) * 0.0001,
+          'fiyatlar': [
+            {'yakit_tipi': 'Motorin', 'fiyat': '80', 'price_status': 'fresh'},
+            {
+              'yakit_tipi': 'Kursunsuz 95',
+              'fiyat': '77',
+              'price_status': 'fresh'
+            },
+          ],
+        },
+    ];
+    await _isaretcileriBekle(tester);
     Set<String> isaretler() =>
         {for (final m in _harita(tester).markers) m.markerId.value};
     expect(isaretler(), isNot(contains('9')));
