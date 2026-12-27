@@ -82,10 +82,10 @@ describe('markaDurumu', () => {
   it('görünür istasyon yoksa sorun, taban altıysa uyarı (sayılar tr-TR)', () => {
     const yok = markaDurumu('Aytemiz', sayim(0, {}), SIMDI);
     expect([yok.ton, yok.uyarilar[0].metin]).toEqual(['kotu', 'Kullanıcının gördüğü istasyon yok']);
-    const az = markaDurumu('Opet', sayim(1000, { 'Kursunsuz 95': 1000, Motorin: 1000 }), SIMDI);
+    const az = markaDurumu('Opet', sayim(900, { 'Kursunsuz 95': 900, Motorin: 900 }), SIMDI);
     expect(az.ton).toBe('uyari');
-    expect(az.uyarilar[0].metin).toBe('İstasyon az: 1.000 (taban 1.100)');
-    expect(markaDurumu('Opet', sayim(1100, { 'Kursunsuz 95': 1100, Motorin: 1100 }), SIMDI).ton).toBe('iyi');
+    expect(az.uyarilar[0].metin).toBe('İstasyon az: 900 (taban 1.000)');
+    expect(markaDurumu('Opet', sayim(1000, { 'Kursunsuz 95': 1000, Motorin: 1000 }), SIMDI).ton).toBe('iyi');
   });
 });
 

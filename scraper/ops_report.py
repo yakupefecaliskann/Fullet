@@ -39,18 +39,20 @@ BRANDS = [
 # kaynağı kapanırsa yeniden buraya eklenir.
 LOCATION_ONLY_BRANDS: set[str] = set()
 
-# Aktif istasyon tabanları, canlı sayıların yaklaşık %85'i (20 Aralık 2026
-# ölçümü: Shell 1326, TotalEnergies 829, TP 212, Opet 1286, PO 2589, Aytemiz
-# 926). Envanter haftada bir yenilenir ve olağan oynaması birkaç istasyondur;
+# Aktif istasyon tabanları, canlı sayıların yaklaşık %85'i (27 Aralık 2026,
+# markaların listesinde olmayan 342 istasyon gizlendikten sonra: Shell 1297,
+# TotalEnergies 798, TP 158, Opet 1176, PO 2491, Aytemiz 911). Panel görünür
+# istasyonu, bu rapor gizlenenleri de sayar; taban ikisinde de geçerli olsun diye
+# görünür sayıdan alındı. Envanter haftada bir yenilenir ve olağan oynaması birkaç istasyondur;
 # %15'lik düşüş kırık bir parser ya da yarım kalmış bir koşudur. Eski tabanlar
 # (PO 50, Aytemiz 25) gerçek sayının %2-3'üydü ve hiçbir çöküşü yakalamazdı.
 MIN_ACTIVE_STATIONS = {
     "Shell": 1100,
-    "TotalEnergies": 700,
-    normalize_brand("TP"): 180,
-    "Opet": 1100,
-    "Petrol Ofisi": 2200,
-    "Aytemiz": 780,
+    "TotalEnergies": 680,
+    normalize_brand("TP"): 135,
+    "Opet": 1000,
+    "Petrol Ofisi": 2100,
+    "Aytemiz": 775,
 }
 
 # Beklenen her yakıt, aktif istasyonların en az bu payında gösterilebilir
