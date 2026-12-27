@@ -63,9 +63,12 @@ class BildirimDaveti extends StatelessWidget {
 Future<void> bildirimleriAc(BuildContext context) async {
   final mesajlar = ScaffoldMessenger.of(context);
   if (await context.read<BildirimDenetleyicisi>().bildirimleriAc()) return;
-  mesajlar.showSnackBar(const SnackBar(
-    content: Text('Bildirim izni kapalı. Telefon ayarlarından açabilirsin.'),
-    action: SnackBarAction(
-        label: 'Ayarlar', onPressed: NotificationService.ayarlariAc),
-  ));
+  // Çift dokunuşta aynı uyarı arka arkaya iki kez çıkmasın.
+  mesajlar
+    ..removeCurrentSnackBar()
+    ..showSnackBar(const SnackBar(
+      content: Text('Bildirim izni kapalı. Telefon ayarlarından açabilirsin.'),
+      action: SnackBarAction(
+          label: 'Ayarlar', onPressed: NotificationService.ayarlariAc),
+    ));
 }

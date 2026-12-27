@@ -5,6 +5,8 @@ import 'package:fullet_flutter/features/harita/surus_modu.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../destek/sahte_konum_servisi.dart';
+
 Position _konum(double lat, double lng) => Position(
       latitude: lat,
       longitude: lng,
@@ -169,6 +171,27 @@ void main() {
     d.denetleyici.surdur();
     expect(d.dinleniyor, isTrue);
     d.denetleyici.dispose();
+  });
+
+  test('GPS bulunamazsa az önceki konumla başlar, eskisiyle başlamaz',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final (yas, acilir) in [(30, true), (90, false)]) {
+      final an = DateTime.now().subtract(Duration(seconds: yas));
+      SahteKonumServisi.kur()
+        ..zamanAsimi = true
+        ..son = Future.value(konumu(_baslangic, an: an));
+      final d = SurusModuDenetleyicisi(
+        konumIzniniSagla: () async => true,
+        konumDegisti: (_) {},
+        bolgeyiCek: (_, {required maxDistMeters, required maxResults}) async {},
+        haritaDenetleyicisi: () => null,
+        yakinlastirma: () => 14,
+      );
+      await d.baslat();
+      expect(d.acik, acilir, reason: '$yas sn önceki konum');
+      d.dispose();
+    }
   });
 
   test('başka sekmedeyken telefonun ekranı açık tutulmaz', () async {

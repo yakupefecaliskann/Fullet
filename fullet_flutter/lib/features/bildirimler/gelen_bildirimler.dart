@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/analytics_service.dart';
@@ -37,7 +38,7 @@ Future<void> gelenBildirimleriDinle({
 
   final ilk = await FirebaseMessaging.instance.getInitialMessage();
   if (ilk != null) {
-    if (await _yeniMi(ilk)) firebasedenAcildi(ilk);
+    if (await yeniMi(ilk)) firebasedenAcildi(ilk);
   } else if (await NotificationService.zamBildirimiyleAcildi()) {
     dokunuldu();
   }
@@ -45,13 +46,13 @@ Future<void> gelenBildirimleriDinle({
 
 /// Android, bildirimle açılmış uygulamayı "Son uygulamalar"dan yeniden kurunca
 /// aynı bildirimi bir daha verir.
-Future<bool> _yeniMi(RemoteMessage mesaj) async {
+@visibleForTesting
+Future<bool> yeniMi(RemoteMessage mesaj) async {
   const anahtar = 'sonAcilanBildirim';
   final tercihler = await SharedPreferences.getInstance();
   final kimlik = mesaj.messageId;
-  if (kimlik == null || kimlik == tercihler.getString(anahtar)) {
-    return kimlik == null;
-  }
+  if (kimlik == null) return true;
+  if (kimlik == tercihler.getString(anahtar)) return false;
   await tercihler.setString(anahtar, kimlik);
   return true;
 }

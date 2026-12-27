@@ -65,8 +65,8 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   static const _konumSuresi = Duration(seconds: 6);
 
-  /// Takip bundan eski bir konumla başlamaz.
-  static const _sonKonumYasi = Duration(minutes: 5);
+  /// Takip bundan eski bir konumla başlamaz: 90 km/sa hızla 1,5 km.
+  static const _sonKonumYasi = Duration(minutes: 1);
 
   /// Süre eklentiye de verilir: yoksa vazgeçilen istek GPS'i açık tutar. GPS
   /// süresinde bulunamazsa (otopark, soğuk başlangıç) takip telefonun az önceki
@@ -263,7 +263,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
         konum.longitude,
       );
       final yolMetre = (yolKm ?? 0) * 1000;
-      final erken = simdi.difference(sonZaman) < _yenilemeAraligi;
+      final erken = simdi.difference(sonZaman).abs() < _yenilemeAraligi;
       if (yolMetre < _yenilemeMesafesiMetre || erken) return;
     }
 

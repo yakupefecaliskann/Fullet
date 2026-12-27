@@ -9,6 +9,7 @@ import 'package:fullet_flutter/features/harita/harita_ekrani.dart';
 import 'package:fullet_flutter/features/harita/harita_filtreleri.dart';
 import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
+import 'package:fullet_flutter/features/harita/surus_modu.dart';
 import 'package:fullet_flutter/features/harita/surus_seridi.dart';
 import 'package:fullet_flutter/features/kabuk/harita_bagi.dart';
 import 'package:fullet_flutter/models/station.dart';
@@ -282,6 +283,51 @@ void main() {
     await tester.pump();
     await kameraDursun(tester);
     expect(_yaricaplar.last, lessThan(30000), reason: 'takip kapandı');
+  });
+
+  testWidgets('sürüş takibi arka planda konumu, başka sekmede ekranı bırakır',
+      (tester) async {
+    final akis = StreamController<Position>.broadcast();
+    addTearDown(akis.close);
+    final ekran = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SurusModuDenetleyicisi.ekranKanali,
+        (cagri) async => ekran.add(cagri.arguments));
+    final bag = HaritaBagi();
+    final gorunur = ValueNotifier(true);
+    await _kur(tester,
+        telefon: SahteKonumServisi.kur()..akis = akis.stream,
+        geri: bag,
+        gorunur: gorunur);
+    await _isaretcileriBekle(tester);
+    await tester.tap(find.byTooltip('Sürüş takibini aç'));
+    await _biraz(tester);
+    expect((bag.surusAcik.value, akis.hasListener), (true, true));
+
+    for (final durum in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(durum);
+    }
+    expect(akis.hasListener, isFalse);
+    for (final durum in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(durum);
+    }
+    expect(akis.hasListener, isTrue);
+
+    gorunur.value = false;
+    await tester.pump();
+    expect((bag.surusAcik.value, akis.hasListener), (true, true));
+    gorunur.value = true;
+    await tester.pump();
+    await tester.tap(find.byTooltip('Sürüş takibini kapat').first);
+    await _biraz(tester);
+    expect(bag.surusAcik.value, isFalse);
+    expect(ekran, [true, false, true, false]);
   });
 
   testWidgets('istek düşünce istasyonlar kalır, şerit yeniden dener',

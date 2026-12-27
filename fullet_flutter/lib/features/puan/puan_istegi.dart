@@ -51,7 +51,7 @@ class PuanIstegi {
     if (_gun < gerekenGun) return;
     final son = DateTime.tryParse(_tercihler.getString(_sonIstek) ?? '');
     final simdi = _saat();
-    if (son != null && simdi.difference(son) < bekleme) return;
+    if (son != null && simdi.difference(son).abs() < bekleme) return;
     // Pencere düşse de aynı kişi her işinde yeniden denenmesin.
     await _tercihler.setString(_sonIstek, simdi.toUtc().toIso8601String());
     try {

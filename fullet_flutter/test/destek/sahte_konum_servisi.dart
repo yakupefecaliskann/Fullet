@@ -39,6 +39,9 @@ class SahteKonumServisi extends GeolocatorPlatform {
   Completer<LocationPermission>? bekleyenYanit;
   var dogruluk = LocationAccuracyStatus.precise;
   LatLng? anlik = const LatLng(39.93, 32.85);
+
+  /// GPS süresinde konum bulamaz.
+  var zamanAsimi = false;
   Future<Position?> son = Future.value();
   Stream<Position> akis = const Stream.empty();
 
@@ -73,6 +76,7 @@ class SahteKonumServisi extends GeolocatorPlatform {
   Future<Position> getCurrentPosition(
           {LocationSettings? locationSettings, String? requestId}) async =>
       switch (anlik) {
+        _ when zamanAsimi => throw TimeoutException('GPS'),
         final yer? => konumu(yer),
         null => throw const LocationServiceDisabledException(),
       };

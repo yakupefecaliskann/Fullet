@@ -255,7 +255,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   void _eskidiyseTazele() {
     if (!_gorunur) return;
     final son = _sonCekim;
-    final eskidi = son != null && widget.saat().difference(son) >= _tazelik;
+    // `abs`: telefonun saati geri alınırsa yenileme durmasın.
+    final eskidi =
+        son != null && widget.saat().difference(son).abs() >= _tazelik;
     if (_istasyonHatasi || eskidi) _yenidenCek();
   }
 

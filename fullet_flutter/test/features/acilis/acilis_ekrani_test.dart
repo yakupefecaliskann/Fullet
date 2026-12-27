@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/acilis/acilis_ekrani.dart';
 import 'package:fullet_flutter/features/acilis/ilk_acilis.dart';
@@ -16,6 +17,13 @@ import '../../destek/saglayicilar.dart';
 import '../bildirimler/sahte_abonelik.dart';
 
 const _konumYok = (il: null, sorun: KonumdanIlSorunu.konumYok);
+
+class _BozukIzin extends SahteIzin {
+  _BozukIzin() : super(verildi: false);
+
+  @override
+  bool get sorulunca => throw PlatformException(code: 'izin');
+}
 
 Future<void> _kur(
   WidgetTester tester, {
@@ -89,6 +97,13 @@ void main() {
     await _basla(tester);
     expect(
         find.text('Hangi ilin fiyatlarını görmek istersin?'), findsOneWidget);
+  });
+
+  testWidgets('izin penceresi hata verse de ana ekrana geçilir',
+      (tester) async {
+    await _kur(tester, izin: _BozukIzin());
+    await _basla(tester);
+    expect(find.byType(FiyatlarEkrani), findsOneWidget);
   });
 
   testWidgets('bildirim istemeyen abone olmaz ve yeniden sorulmaz',
