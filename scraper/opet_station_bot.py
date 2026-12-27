@@ -50,10 +50,9 @@ from datetime import datetime
 
 import requests
 
+from db_utils import finish_bot_run
 from http_utils import HTTP
-
-from db_utils import finish_bot_run, save_station_inventory_to_supabase
-from station_inventory_common import suzgecten_gecir
+from station_inventory_common import envanteri_isle
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -94,9 +93,9 @@ def scrape_data():
         raise
     except Exception as exc:
         print(f"[WARN] Opet station scrape failed: {exc}")
-        return [], 0
+        return []
 
-    return suzgecten_gecir(({
+    return [{
         "marka": BRAND,
         "istasyon_adi": row.get("name"),
         "resmi_unvan": row.get("name"),
@@ -106,22 +105,16 @@ def scrape_data():
         "enlem": row.get("latitude"),
         "boylam": row.get("longitude"),
         "veri_kaynagi": SOURCE,
-    } for row in rows), BRAND)
+    } for row in rows]
 
 
 def main() -> int:
-    start_time = datetime.now()
     try:
-        data, quarantined = scrape_data()
+        kayitlar = scrape_data()
     except ErisimReddedildi as exc:
         print(f"[WARN] Opet station API erisimi reddetti: {exc}")
         return finish_bot_run("opet_station_bot.py", scraped=0, source_gone=True)
-    print(f"[INFO] Opet official station rows fetched: {len(data)} "
-          f"(karantina: {quarantined})")
-    summary = save_station_inventory_to_supabase(data, default_brand=BRAND)
-    print(f"[OK] Opet station bot finished in "
-          f"{(datetime.now() - start_time).total_seconds():.1f}s.")
-    return finish_bot_run("opet_station_bot.py", scraped=len(data), summary=summary)
+    return envanteri_isle(kayitlar, BRAND, "opet_station_bot.py")
 
 
 if __name__ == "__main__":

@@ -111,16 +111,38 @@ class KurallarTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     TAM = ["--uretim", "success", "--yukleme", "success", "--karar", "success", "--pages", "success",
-           "--yayin", "success", "--il-sayfalari", "success", "--gonderim", "success", "--kosu", KOSU]
+           "--yayin", "success", "--il-sayfalari", "success", "--gonderim", "success",
+           "--bildirim-adedi", "81", "--bildirim-kabul", "81", "--kosu", KOSU]
 
     def _main(self, **degisen):
         argv = list(self.TAM)
         for ad, deger in degisen.items():
             argv[argv.index(f"--{ad}") + 1] = deger
-        acilan, kapanan = [], []
+        acilan, kapanan, self.kayitlar = [], [], []
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
-            y.main(argv, lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
+            y.main(argv, lambda **k: acilan.append(k), lambda **k: kapanan.append(k),
+                   lambda **k: self.kayitlar.append(k))
         return acilan, kapanan, cikti.getvalue()
+
+    def test_denenen_gonderimin_kabul_sayisi_kaydedilir(self):
+        for gonderim, kabul, beklenen in (("success", "81", ("success", 81)), ("failure", "79", ("failed", 79)),
+                                          ("failure", "0", ("failed", 0)), ("cancelled", "", ("failed", None))):
+            with self.subTest(gonderim=gonderim, kabul=kabul):
+                self._main(gonderim=gonderim, **{"bildirim-kabul": kabul})
+                kayit, = self.kayitlar
+                self.assertEqual((kayit["status"], kayit["targets_ok"]), beklenen)
+                self.assertEqual((kayit["bot_name"], kayit["targets_total"]), ("bildirim.py", 81))
+                self.assertEqual(kayit["mode"], "gonder")  # "prices" olsaydı SQL bekçisi fiyat koşusu sayardı
+                self.assertFalse(kayit["escalate_failures"])
+
+    def test_yeniden_calistirma_ilk_denemenin_kaydini_ezmez(self):
+        self._main(gonderim="failure", **{"bildirim-kabul": "yeniden"})
+        self.assertEqual(self.kayitlar, [])
+
+    def test_gonderim_denenmediyse_kayit_yazilmaz(self):
+        for gonderim in ("skipped", ""):
+            self._main(gonderim=gonderim, **{"bildirim-adedi": "", "bildirim-kabul": ""})
+            self.assertEqual(self.kayitlar, [])
 
     def test_argumanlar_kurallara_dogru_gecer(self):
         acilan, kapanan, cikti = self._main(karar="failure", **{"il-sayfalari": "failure"}, gonderim="")
@@ -172,6 +194,8 @@ class IsAkisiTest(unittest.TestCase):
             ("karar", "needs.scrape.outputs.karar"), ("pages", "needs.pages.result"),
             ("yayin", "needs.pages.outputs.yayin"), ("il-sayfalari", "needs.pages.outputs.il_sayfalari"),
             ("gonderim", "needs.pages.outputs.gonderim"),
+            ("bildirim-adedi", "needs.pages.outputs.bildirim_adedi"),
+            ("bildirim-kabul", "needs.pages.outputs.bildirim_kabul"),
         ):
             with self.subTest(arguman=arguman):
                 self.assertIn(f'--{arguman} "${{{{ {ifade} }}}}"', self.is_)
@@ -183,6 +207,11 @@ class IsAkisiTest(unittest.TestCase):
         self.assertIn("value: ${{ jobs.gonder.result }}", alt_blok(cagri, "\n      gonderim:", 6))
         self.assertIn("value: ${{ jobs.deploy.outputs.il_sayfalari }}", alt_blok(cagri, "\n      il_sayfalari:", 6))
         self.assertIn("il_sayfalari: ${{ steps.il_sayfalari.outcome }}", is_blogu(pages, "deploy"))
+        self.assertIn("value: ${{ jobs.deploy.outputs.adet }}", alt_blok(cagri, "\n      bildirim_adedi:", 6))
+        self.assertIn("value: ${{ jobs.gonder.outputs.kabul }}", alt_blok(cagri, "\n      bildirim_kabul:", 6))
+        gonder = is_blogu(pages, "gonder")
+        self.assertIn("kabul: ${{ steps.gonder.outputs.kabul }}", gonder)
+        self.assertIn("id: gonder\n", gonder)
 
     def test_canliya_alarm_yazabilen_adimlar_kuru_kosuyu_bilir(self):
         for ad in ("Backend health check", "Live operations report", "Usage counter check"):

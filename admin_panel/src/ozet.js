@@ -34,9 +34,7 @@ export const BEKLENEN_YAKITLAR = {
 };
 
 // ops_report.MIN_ACTIVE_STATIONS (20 Aralık 2026 canlı sayılarının ~%85'i).
-// Panel bunu GÖRÜNÜR istasyon sayısıyla karşılaştırır: istasyonlar tablosunun
-// RLS'i oturum açmış kullanıcıya da yalnızca aktif ve görünür (visible,
-// low_priority) satırları verir, yönetici için ayrı politika yok. Gizlenen
+// Panel bunu GÖRÜNÜR istasyon sayısıyla karşılaştırır (veri.markaSayimi). Gizlenen
 // istasyonlar (fiyatı kaybolunca JOB 5a) paydadan da düşer; onları ops_report'un
 // kapsam alarmı yakalar, açık alarm da genel kararı sarıya çeker.
 export const MIN_AKTIF_ISTASYON = {
@@ -70,6 +68,9 @@ export const HABER_BAYAT_SAAT = 48;
 // yayin_verisi.MIN_IL: yayıncı bundan az il yazmaz; azı görünüyorsa dosyanın
 // biçimi değişmiş ya da yayın bozulmuştur.
 export const YAYIN_MIN_IL = 78;
+// yayin_alarmi.gonderimi_kaydet: her bildirim gönderimi bir koşu kaydıdır.
+export const BILDIRIM_KOSUSU = 'bildirim.py';
+export const GOSTERILEN_GONDERIM_SAYISI = 10;
 // bildirim.AKIS_SURESI: bildirim akışı son bu kadar günü tutar.
 export const AKIS_GUN = 30;
 
@@ -84,6 +85,7 @@ export const KULLANIM_PENCERELERI = {
 };
 // Ekranda gösterilen en çok sürüm sayısı (geri kalanı listede yok, sayıda var).
 export const GOSTERILEN_SURUM_SAYISI = 5;
+export const GOSTERILEN_ISTASYON_SAYISI = 50;
 
 // run_all_bots.PRICE_BOTS.
 export const FIYAT_BOTLARI = ['po_bot.py', 'epdk_bot.py', 'total_bot.py', 'aytemiz_bot.py', 'tp_bot.py'];
@@ -227,6 +229,24 @@ export function yayinDurumu(yayin, simdi = Date.now()) {
   };
 }
 
+// Google'ın (FCM) kabul ettiği mesaj sayısı; telefona ulaştığını göstermez. Yarıda
+// kesilen gönderimde kabul sayısı bilinmez (null). Gönderim yoksa null.
+export function gonderimOzeti(kosular) {
+  const gonderimler = (kosular || [])
+    .filter((k) => k.bot_name === BILDIRIM_KOSUSU)
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  if (!gonderimler.length) return null;
+  const [son] = gonderimler;
+  return {
+    zaman: son.started_at,
+    kabul: son.targets_ok,
+    adet: son.targets_total,
+    ton: son.status === 'success' ? 'iyi' : 'kotu',
+    gonderimSayisi: gonderimler.length,
+    hataliSayisi: gonderimler.filter((k) => k.status !== 'success').length,
+  };
+}
+
 // Haber ve istasyon botları. Kaydı hiç olmayan bot da listelenir: istasyon
 // botu sessizce durursa backend_health_check alarm açmaz, bu satır tek işarettir.
 export function digerKosular(kosular, simdi = Date.now()) {
@@ -301,6 +321,18 @@ export function markaDurumu(marka, sayim, simdi = Date.now(), konumMarkalari = K
 
 const BILINMEYEN_SURUM = 'bilinmiyor';
 
+// Marka listesinden düşenler (scraper/station_inventory_common.listeyi_denetle):
+// ilk hafta izlenir, ikinci hafta da yoksa kapanmış sayılıp haritadan gizlenir.
+// Elle gizlenende yalnızca kapanma_tarihi doludur.
+export function istasyonDegisimleri(satirlar) {
+  const an = (s) => Date.parse(s.kapanma_tarihi ?? s.listede_yok_ilk);
+  const yeniden = [...satirlar].sort((a, b) => an(b) - an(a));
+  return {
+    kapanan: yeniden.filter((s) => s.kapanma_tarihi),
+    izlenen: yeniden.filter((s) => !s.kapanma_tarihi),
+  };
+}
+
 // kesildi: sürüm satırları sunucunun satır tavanına (1000) takıldı; dağılım ilk
 // 1000 cihazdan hesaplanmıştır.
 export function kullanimOzeti({ simdi, gun, hafta, ay, yeniHafta }, surumSatirlari, kesildi = false) {
@@ -331,12 +363,13 @@ export function acikAlarmlar(alarmlar) {
 }
 
 // Supabase'den okunan bölümler; uygulama verisi aynı Pages sitesinden gelir.
-const VERITABANI_BOLUMLERI = ['kosular', 'alarmlar', 'markalar', 'kullanim', 'haber'];
+const VERITABANI_BOLUMLERI = ['kosular', 'alarmlar', 'markalar', 'istasyonlar', 'kullanim', 'haber'];
 export const BOLUMLER = [...VERITABANI_BOLUMLERI, 'yayin'];
 const BOLUM_ADLARI = {
   kosular: 'koşular',
   alarmlar: 'alarmlar',
   markalar: 'markalar',
+  istasyonlar: 'istasyon değişimleri',
   kullanim: 'kullanım',
   haber: 'haberler',
   yayin: 'uygulama verisi',
@@ -480,8 +513,10 @@ export function durumuHesapla({ veri, hatalar }, simdi) {
     diger,
     markalar,
     alarmlar,
+    istasyonlar: veri.istasyonlar ? istasyonDegisimleri(veri.istasyonlar) : null,
     kullanim,
     haber: veri.haber || null,
     yayin,
+    gonderim: gonderimOzeti(kosular),
   };
 }

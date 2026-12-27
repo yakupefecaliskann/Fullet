@@ -3,7 +3,7 @@ from datetime import datetime
 
 from http_utils import HTTP
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase
+from station_inventory_common import envanteri_isle
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -12,6 +12,7 @@ except AttributeError:
 
 BASE_URL = "https://www.tppd.com.tr"
 SOURCE = "www.tppd.com.tr/tr/stationmaplist"
+BRAND = "Türkiye Petrolleri"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Fullet official station inventory)",
     "Referer": "https://www.tppd.com.tr/istasyonlar",
@@ -34,7 +35,7 @@ def scrape_data():
 
         for row in rows:
             scraped_data.append({
-                "marka": "Türkiye Petrolleri",
+                "marka": BRAND,
                 "istasyon_adi": row.get("StationName"),
                 "il": row.get("CityName"),
                 "ilce": row.get("County"),
@@ -50,9 +51,4 @@ def scrape_data():
 
 
 if __name__ == "__main__":
-    start_time = datetime.now()
-    data = scrape_data()
-    print(f"[INFO] Turkiye Petrolleri official station rows fetched: {len(data)}")
-    summary = save_station_inventory_to_supabase(data, default_brand="Türkiye Petrolleri")
-    print(f"[OK] Turkiye Petrolleri station bot finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("tp_station_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(envanteri_isle(scrape_data(), BRAND, "tp_station_bot.py"))

@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 
 import yayin_verisi as y
 from test_zam_tespiti import _SahteIstemci, _fiyat
@@ -123,6 +124,24 @@ class MainTest(unittest.TestCase):
         self.assertIn("1 il × marka LPG fiyatı önceki yayından taşındı", metin)
         with open(os.path.join(self.klasor, "il", "ilaa.json"), encoding="utf-8") as dosya:
             self.assertEqual(json.load(dosya)["yakitlar"]["LPG"][0]["fiyat"], 48.12)
+
+    def test_lpg_tarifesi_yayina_girer_alarm_yalniz_yazma_izniyle_guncellenir(self):
+        tablolar = self._tablolar(81)
+        tablolar["istasyonlar"].append({"id": "shell", "marka": "Shell", "il": "ISTANBUL", "ilce": "KADIKOY",
+                                        "aktif": True, "visibility_status": "visible"})
+        for izin, alarm_sayisi in (("1", 1), ("0", 0)):
+            with self.subTest(izin=izin), \
+                 unittest.mock.patch.dict(os.environ, {"FULLET_ALLOW_DB_WRITE": izin}), \
+                 unittest.mock.patch("telemetry.create_system_alert") as ac, \
+                 unittest.mock.patch("telemetry.resolve_system_alerts") as kapat, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                sonuc = y.main(["--gun", "14", "--klasor", self.klasor], istemci=_SahteIstemci(tablolar),
+                               lpg_oku=lambda: ({("Shell", "341"): 47.9, ("Shell", "342"): 48.3}, ["Aytemiz"]))
+                self.assertEqual(sonuc, 0)
+                self.assertEqual((ac.call_count, kapat.call_count), (alarm_sayisi, alarm_sayisi))
+            with open(os.path.join(self.klasor, "il", "istanbul.json"), encoding="utf-8") as dosya:
+                kayit, = json.load(dosya)["yakitlar"]["LPG"]
+            self.assertEqual((kayit["marka"], kayit["fiyat"]), ("Shell", 47.9))  # yalnız Anadolu yakası
 
     def test_onceki_yayin_yoksa_ya_da_bozuksa_yayin_surer(self):
         self.assertEqual(self._calistir(81, "--onceki", self.klasor + "-yok")[0], 0)
