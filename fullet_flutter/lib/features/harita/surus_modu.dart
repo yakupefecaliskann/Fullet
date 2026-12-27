@@ -65,10 +65,25 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   static const _konumSuresi = Duration(seconds: 6);
 
-  /// Süre eklentiye de verilir: yoksa vazgeçilen istek GPS'i açık tutar.
-  static Future<Position> _cihazinAnlikKonumu() =>
-      Geolocator.getCurrentPosition(
+  /// Takip bundan eski bir konumla başlamaz.
+  static const _sonKonumYasi = Duration(minutes: 5);
+
+  /// Süre eklentiye de verilir: yoksa vazgeçilen istek GPS'i açık tutar. GPS
+  /// süresinde bulunamazsa (otopark, soğuk başlangıç) takip telefonun az önceki
+  /// konumuyla başlar, akış düzeltir.
+  static Future<Position> _cihazinAnlikKonumu() async {
+    try {
+      return await Geolocator.getCurrentPosition(
           desiredAccuracy: LocationAccuracy.high, timeLimit: _konumSuresi);
+    } on TimeoutException {
+      final son = await Geolocator.getLastKnownPosition();
+      if (son != null &&
+          DateTime.now().difference(son.timestamp) <= _sonKonumYasi) {
+        return son;
+      }
+      rethrow;
+    }
+  }
 
   static Stream<Position> _cihazinKonumAkisi(LocationSettings ayar) =>
       Geolocator.getPositionStream(locationSettings: ayar);
@@ -87,6 +102,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   StreamSubscription<Position>? _konumAboneligi;
   bool _acik = false;
+  bool _haritaGorunur = true;
   bool _basliyor = false;
   String? _hata;
   LatLng? _sonCekimKonumu;
@@ -139,7 +155,9 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final gelen = await _anlikKonum().timeout(_konumSuresi);
+      // Pay: eklenti süreyi tutmazsa düğme "başlıyor"da kalmasın.
+      final gelen = await _anlikKonum()
+          .timeout(_konumSuresi + const Duration(seconds: 3));
       final konum = turkiyeKonumu(gelen);
       if (vazgecildi()) return;
       if (konum == null) {
@@ -162,7 +180,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
       ));
       _kamerayiTasi(konum);
       _konumuDinle();
-      unawaited(_ekraniAcikTut(true));
+      if (_haritaGorunur) unawaited(_ekraniAcikTut(true));
     } on Object catch (hata) {
       appLog('Sürüş takibi başlatılamadı: $hata');
       if (vazgecildi()) return;
@@ -170,6 +188,24 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
       _hata = 'Konumun alınamadı.';
       notifyListeners();
     }
+  }
+
+  /// Uygulama arka plana geçti: takip açık kalır ama konum dinlenmez. Android
+  /// 10'dan eskisinde konum arka planda da akar, pil harcardı.
+  void duraklat() {
+    _konumAboneligi?.cancel();
+    _konumAboneligi = null;
+  }
+
+  void surdur() {
+    if (_acik && _konumAboneligi == null) _konumuDinle();
+  }
+
+  /// Başka sekmedeyken takip sürer ama telefonun ekranı kapanabilir.
+  void haritaGorunurlugu(bool gorunur) {
+    if (gorunur == _haritaGorunur) return;
+    _haritaGorunur = gorunur;
+    if (_acik) unawaited(_ekraniAcikTut(gorunur));
   }
 
   void _konumuDinle() {

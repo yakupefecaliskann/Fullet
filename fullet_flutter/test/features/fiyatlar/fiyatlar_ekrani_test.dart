@@ -34,6 +34,7 @@ Future<void> _kur(
   bool bildirimSecildi = true,
   bool yerles = true,
   DateTime Function()? saatten,
+  Map<String, Object> tercihler = const {},
 }) async {
   DateTime saat() => saatten?.call() ?? simdi ?? _simdi;
   await tester.pumpWidget(await saglayicilarla(
@@ -44,7 +45,11 @@ Future<void> _kur(
       home: Scaffold(body: FiyatlarEkrani(saat: saat)),
     ),
     istemci: istemci ?? SahteSunucu(_yayin()).istemci,
-    tercihler: {'defaultFuel': yakit, if (il != null) 'seciliIl': il},
+    tercihler: {
+      'defaultFuel': yakit,
+      if (il != null) 'seciliIl': il,
+      ...tercihler,
+    },
     saat: saat,
     izin: izin,
     bildirimSecildi: bildirimSecildi,
@@ -228,6 +233,16 @@ void main() {
     await tester.tap(find.text('Şimdi değil'));
     await tester.pumpAndSettle();
     expect(find.text('Zam gelince haber verelim mi?'), findsNothing);
+  });
+
+  testWidgets('izin kaybolunca söylenir ve buradan açılır', (tester) async {
+    await _kur(tester,
+        izin: SahteIzin(verildi: false),
+        tercihler: {'bildirimCalisiyordu': true});
+    expect(find.text('Zam bildirimlerin gelmiyor'), findsOneWidget);
+    await tester.tap(find.text('Bildirimleri aç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zam bildirimlerin gelmiyor'), findsNothing);
   });
 
   testWidgets('davetten izin verilince davet gider', (tester) async {

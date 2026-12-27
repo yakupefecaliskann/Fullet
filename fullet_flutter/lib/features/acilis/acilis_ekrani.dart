@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/user_preferences_provider.dart';
 import '../../services/analytics_service.dart';
 import '../../theme/pano.dart';
+import '../../utils/app_log.dart';
 import '../bildirimler/bildirim_denetleyicisi.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import '../fiyatlar/il_secici.dart';
@@ -42,14 +43,19 @@ class _AcilisEkraniState extends State<AcilisEkrani> {
     final gezgin = Navigator.of(context);
     final yakit = context.read<UserPreferencesProvider>().selectedFuel;
     final bildirimler = context.read<BildirimDenetleyicisi>();
-    await bildirimler.yakitlariSec({yakit});
-    final tercihler = await SharedPreferences.getInstance();
-    await tercihler.setBool(ilkAcilisAnahtari, true);
-    if (_bildirim) {
-      await bildirimler.bildirimleriAc();
-    } else {
-      // Kullanıcı az önce hayır dedi; Fiyatlar aynı soruyu yinelemesin.
-      await bildirimler.davetiKapat();
+    // Bildirim ya da kayıt hatası kullanıcıyı bu ekranda bırakmaz.
+    try {
+      await bildirimler.yakitlariSec({yakit});
+      final tercihler = await SharedPreferences.getInstance();
+      await tercihler.setBool(ilkAcilisAnahtari, true);
+      if (_bildirim) {
+        await bildirimler.bildirimleriAc();
+      } else {
+        // Kullanıcı az önce hayır dedi; Fiyatlar aynı soruyu yinelemesin.
+        await bildirimler.davetiKapat();
+      }
+    } on Object catch (hata) {
+      appLog('İlk açılış tamamlanamadı: $hata');
     }
     unawaited(AnalyticsService.logOnboardingCompleted());
     if (!mounted) return;

@@ -75,6 +75,7 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
   Widget build(BuildContext context) {
     final veri = context.watch<FiyatlarDenetleyicisi>();
     final tercihler = context.watch<UserPreferencesProvider>();
+    final bildirimler = context.watch<BildirimDenetleyicisi>();
     final simdi = widget.saat();
     final ozet = veri.ozet;
     final fiyatlar =
@@ -122,9 +123,11 @@ class _FiyatlarEkraniState extends State<FiyatlarEkrani> {
               const _IlFiyatiNotu(),
             ] else
               _FiyatYok(veri: veri, ilSec: _ilSec),
-            if (context.watch<BildirimDenetleyicisi>().davetGoster) ...[
+            if (bildirimler.davetGoster || bildirimler.izinKayboldu) ...[
               const SizedBox(height: 14),
-              const BildirimDaveti(),
+              bildirimler.izinKayboldu
+                  ? const BildirimDaveti.izinKayboldu()
+                  : const BildirimDaveti(),
             ],
             if (veri.akisYenilenemedi) ...[
               const SizedBox(height: 14),

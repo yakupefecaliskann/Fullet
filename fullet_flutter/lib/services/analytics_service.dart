@@ -42,7 +42,7 @@ class AnalyticsService {
         'station_id': stationId,
         'brand': brand,
         'fuel_type': selectedFuel,
-        'price': price ?? 0.0,
+        if (price != null) 'price': price,
       });
 
   static Future<void> logFuelTypeChanged(String fuelType) =>

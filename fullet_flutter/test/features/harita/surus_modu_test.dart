@@ -46,11 +46,13 @@ class _Duzenek {
     Future<bool>? izin,
     bool izinVar = true,
     Future<Position> Function()? anlik,
+    bool tekrarDinlenir = false,
   }) {
-    akis = StreamController<Position>(
-      onListen: () => dinleniyor = true,
-      onCancel: () => dinleniyor = false,
-    );
+    void dinle() => dinleniyor = true;
+    void birak() => dinleniyor = false;
+    akis = tekrarDinlenir
+        ? StreamController.broadcast(onListen: dinle, onCancel: birak)
+        : StreamController(onListen: dinle, onCancel: birak);
     denetleyici = SurusModuDenetleyicisi(
       konumIzniniSagla: () => izin ?? Future.value(izinVar),
       konumDegisti: konumlar.add,
@@ -139,6 +141,30 @@ void main() {
     expect(d.bildirimler, [(false, false, null)]);
     d.denetleyici.dispose();
     expect(d.ekran, [true, false], reason: 'takip yalnızca açıkken');
+  });
+
+  test('arka planda konum dinlenmez, dönünce sürer', () async {
+    final d = _Duzenek(tekrarDinlenir: true);
+    await d.denetleyici.baslat();
+    d.denetleyici.duraklat();
+    expect((d.dinleniyor, d.denetleyici.acik), (false, true));
+    d.denetleyici.surdur();
+    expect(d.dinleniyor, isTrue);
+
+    d.denetleyici.durdur();
+    d.denetleyici.surdur();
+    expect(d.dinleniyor, isFalse, reason: 'kapatılan takip dönünce açılmaz');
+    d.denetleyici.dispose();
+  });
+
+  test('başka sekmedeyken telefonun ekranı açık tutulmaz', () async {
+    final d = _Duzenek();
+    await d.denetleyici.baslat();
+    d.denetleyici.haritaGorunurlugu(false);
+    d.denetleyici.haritaGorunurlugu(true);
+    d.denetleyici.durdur();
+    expect(d.ekran, [true, false, true, false]);
+    d.denetleyici.dispose();
   });
 
   test('konum beklenirken kapatılan takip kendiliğinden açılmaz', () async {

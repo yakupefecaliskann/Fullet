@@ -86,7 +86,7 @@ class Station {
   ///
   /// Sunucu (`fullet-resolve-station-visibility`) fiyatı olmayan istasyonu
   /// gizler; tek bilinçli istisna resmi fiyat kaynağı olmayan markalardır
-  /// (bugün Shell). Yani istemciye fiyatsız ama görünür gelen bir istasyon
+  /// (Aralık 2026'da böyle marka yok). Yani istemciye fiyatsız ama görünür gelen bir istasyon
   /// tanım gereği konum amaçlıdır. Marka adı burada KASTEN sabit kodlanmıyor:
   /// kaynak geri gelince istasyon kendiliğinden fiyatlı istasyona döner.
   ///

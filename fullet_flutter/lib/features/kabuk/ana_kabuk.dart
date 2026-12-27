@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,7 +9,7 @@ import '../../theme/pano.dart';
 import '../defter/defter_ekrani.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
 import '../harita/harita_ekrani.dart';
-import 'geri_tusu.dart';
+import 'harita_bagi.dart';
 
 /// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
 /// Fiyatlar · Harita · Defter).
@@ -43,11 +44,17 @@ class AnaKabuk extends StatefulWidget {
 
 class _AnaKabukState extends State<AnaKabuk> {
   KabukSekmesi _secili = AnaKabuk.anaSekme;
-  final _haritaGeri = GeriTusu();
+  final _haritaBagi = HaritaBagi();
 
   /// En az bir kez açılan sekmeler. Harita kurulunca konum izni ister ve
   /// istasyonları indirir; kullanıcı ona geçmeden bunlar olmaz.
   final _acilanlar = {AnaKabuk.anaSekme};
+
+  @override
+  void dispose() {
+    _haritaBagi.surusAcik.dispose();
+    super.dispose();
+  }
 
   void _sec(KabukSekmesi sekme) {
     if (sekme == _secili) return;
@@ -62,7 +69,7 @@ class _AnaKabukState extends State<AnaKabuk> {
   /// uygulamadan çıkılır.
   void _geri() {
     final kapandi =
-        _secili == KabukSekmesi.harita && (_haritaGeri.once?.call() ?? false);
+        _secili == KabukSekmesi.harita && (_haritaBagi.geri?.call() ?? false);
     if (!kapandi) _sec(AnaKabuk.anaSekme);
   }
 
@@ -96,7 +103,10 @@ class _AnaKabukState extends State<AnaKabuk> {
             destinations: [
               for (final sekme in KabukSekmesi.values)
                 NavigationDestination(
-                  icon: Icon(sekme.ikon),
+                  icon: sekme == KabukSekmesi.harita
+                      ? _SurusRozeti(
+                          acik: _haritaBagi.surusAcik, ikon: sekme.ikon)
+                      : Icon(sekme.ikon),
                   selectedIcon: Icon(sekme.seciliIkon),
                   label: sekme.etiket,
                 ),
@@ -110,7 +120,25 @@ class _AnaKabukState extends State<AnaKabuk> {
   Widget _icerik(KabukSekmesi sekme) => switch (sekme) {
         KabukSekmesi.fiyatlar => const FiyatlarEkrani(),
         KabukSekmesi.harita =>
-          Provider.value(value: _haritaGeri, child: widget.harita),
+          Provider.value(value: _haritaBagi, child: widget.harita),
         KabukSekmesi.defter => const DefterEkrani(),
       };
+}
+
+/// Başka sekmedeyken Harita ikonunda nokta: sürüş takibi hâlâ açık.
+class _SurusRozeti extends StatelessWidget {
+  const _SurusRozeti({required this.acik, required this.ikon});
+
+  final ValueListenable<bool> acik;
+  final IconData ikon;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: acik,
+        builder: (context, acik, _) => Badge(
+          isLabelVisible: acik,
+          backgroundColor: context.pano.marka,
+          child: Icon(ikon, semanticLabel: acik ? 'Sürüş takibi açık' : null),
+        ),
+      );
 }

@@ -54,7 +54,11 @@ class SurusSeridi extends StatelessWidget {
             if (fiyat != null)
               '${tlMetni(fiyat.price)} TL'
                   '${fiyat.isStale ? ', değişmiş olabilir' : ''}',
-          ].join(' · ');
+          ]
+            // Sayı ile birimi ayrı satırlara düşmesin.
+            .map((parca) => parca.replaceAllMapped(
+                RegExp(r'(\d) '), (eslesme) => '${eslesme[1]}\u00A0'))
+            .join(' · ');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: PanoOlcu.kenar),
       color: pano.marka,

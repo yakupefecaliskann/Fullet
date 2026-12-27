@@ -87,9 +87,8 @@
         <p class="meta">Son güncelleme: 23 Aralık 2026</p>
 
         <p>
-          Fullet, Türkiye'deki akaryakıt istasyonlarını, yakıt fiyatlarını ve
-          akaryakıt piyasasına ilişkin haberleri kullanıcıya gösteren bir mobil
-          uygulamadır. Uygulama reklam göstermez ve üçüncü taraf reklam SDK'sı
+          Fullet, Türkiye'deki akaryakıt istasyonlarını, yakıt fiyatlarını, zam
+          ve indirimleri kullanıcıya gösteren bir mobil uygulamadır. Uygulama reklam göstermez ve üçüncü taraf reklam SDK'sı
           kullanmaz. Uygulamayı geliştirmek ve kararlılığını izlemek için Google
           Firebase (Analytics ve Crashlytics), isteğe bağlı bildirimler için
           Firebase Cloud Messaging hizmetlerini kullanır. Hesap gerektirmez.
@@ -107,7 +106,7 @@
             taşımak, ilinizi önermek ve yol tarifi akışını başlatmak için
             kullanılır. İlinizi konum izni vermeden listeden de seçebilirsiniz. Konum
             koordinatı yalnızca yakındaki istasyonları getirmek için backend
-            sorgusunda anlık olarak kullanılır; Fullet konum geçmişi listesi tutmaz.
+            sorgusunda kullanılır ve saklanmaz; Fullet konum geçmişi tutmaz.
             Hassas konum, isteğe bağlı sürüş modunda yakındaki istasyonu yol
             boyunca güncel tutmak için kullanılır.
           </li>
@@ -141,8 +140,8 @@
             arama yapılması, sekme değiştirme, bildirim iznine verilen yanıt,
             bildirime dokunulması ve Defter'e dolum eklenmesi (dolumun içeriği
             gönderilmez). İstasyonla ilgili olaylarda (görüntüleme, favori, yol
-            tarifi) hangi istasyon olduğu, görüntülemede markası, yakıtı ve fiyatı da
-            iletilir. Aradığınız metin iletilmez ve reklam kimliği
+            tarifi) hangi istasyon olduğu, görüntülemede ve yol tarifinde markası,
+            görüntülemede yakıtı ve fiyatı da iletilir. Aradığınız metin iletilmez ve reklam kimliği
             kullanılmaz. Bu veriler Google Firebase'e iletilir.
             1.0.7 ve öncesinde aranan metin ile garaja eklenen aracın markası ve
             modeli de iletilir; bu sürümlerde Google'ın analiz kodu reklam

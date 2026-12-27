@@ -39,6 +39,11 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   static const _yakitlarAnahtari = 'bildirimYakitlari';
   static const _davetAnahtari = 'bildirimDavetiKapandi';
 
+  /// Bildirimler bir ara çalışıyordu: izin sonradan giderse (yeni telefona
+  /// yedekten dönüş, Android'in uzun süre açılmayan uygulamadan geri alması)
+  /// kullanıcıya söylenir.
+  static const _calisiyorduAnahtari = 'bildirimCalisiyordu';
+
   /// Abone olunmuş olabilecek konular: istekten önce yazılır. Yanıtı gelmeyen
   /// istek sonradan tamamlanabilir; bırakılacaklar bu listeden bulunur.
   static const _olasiAnahtari = 'bildirimKonulariOlasi';
@@ -59,6 +64,7 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   bool _kanalKapali = false;
   bool _esitlenemedi = false;
   Future<void>? _suren;
+  Future<bool>? _surenIstek;
   bool _yeniden = false;
   bool _kapandi = false;
 
@@ -83,12 +89,19 @@ class BildirimDenetleyicisi extends ChangeNotifier {
       _tercihler.getStringList(_yakitlarAnahtari)?.toSet() ??
       {
         UserPreferencesProvider.supportedFuel(
-            _tercihler.getString('defaultFuel'))
+            _tercihler.getString(UserPreferencesProvider.yakitAnahtari))
       };
 
   /// Fiyatlar'daki "bildirimleri aç" kartı gösterilsin mi: kullanıcı bildirim
   /// isteyip istemediğini henüz söylemedi (1.0.x'ten güncelleyenler).
   bool get davetGoster => !(_tercihler.getBool(_davetAnahtari) ?? false);
+
+  /// Kullanıcının açtığı bildirimler telefonun izni gittiği için gelmiyor. İzni
+  /// kendisi reddeden kullanıcıda `false`: o zaten biliyor.
+  bool get izinKayboldu =>
+      _izinli == false &&
+      (gerceklesen || beklenen) &&
+      (_tercihler.getBool(_calisiyorduAnahtari) ?? false);
 
   Set<String> get _istenenKonular => {
         if (_izinli ?? false)
@@ -104,6 +117,9 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   Future<void> yenile() async {
     _izinli = await _izinVarMi();
     _kanalKapali = await _kanalKapaliMi();
+    if (_istenenKonular.isNotEmpty) {
+      await _tercihler.setBool(_calisiyorduAnahtari, true);
+    }
     _bildir();
     await _esitle();
   }
@@ -111,7 +127,12 @@ class BildirimDenetleyicisi extends ChangeNotifier {
   /// Kullanıcı bildirim istedi: iki tür de kapalıysa ikisi de açılır, sonra
   /// Android'in izin penceresi. Daha önce iki kez reddettiyse pencere çıkmaz
   /// ve sonuç `false`'tur.
-  Future<bool> bildirimleriAc() async {
+  /// Pencere açıkken gelen ikinci dokunuş aynı isteği bekler: eklenti üst üste
+  /// istekte hata atar.
+  Future<bool> bildirimleriAc() =>
+      _surenIstek ??= _iste().whenComplete(() => _surenIstek = null);
+
+  Future<bool> _iste() async {
     if (!gerceklesen && !beklenen) {
       await _tercihler.setBool(_gerceklesenAnahtari, true);
       await _tercihler.setBool(_beklenenAnahtari, true);
@@ -119,6 +140,7 @@ class BildirimDenetleyicisi extends ChangeNotifier {
     await _tercihler.setBool(_davetAnahtari, true);
     final verildi = await _izinSor();
     final izinli = _izinli = await _izinVarMi();
+    await _tercihler.setBool(_calisiyorduAnahtari, izinli);
     unawaited(AnalyticsService.logNotificationChoice(
         izinli ? NotificationChoice.granted : NotificationChoice.denied));
     _bildir();
@@ -135,6 +157,12 @@ class BildirimDenetleyicisi extends ChangeNotifier {
     await _tercihler.setStringList(_yakitlarAnahtari, yakitlar.toList());
     _bildir();
     await _esitle();
+  }
+
+  /// Kullanıcı kaybolan iznin uyarısını kapattı; izin geri gelene kadar yinelenmez.
+  Future<void> izinUyarisiniKapat() async {
+    await _tercihler.setBool(_calisiyorduAnahtari, false);
+    _bildir();
   }
 
   /// Kullanıcı bildirim istemedi.

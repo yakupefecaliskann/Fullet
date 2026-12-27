@@ -67,7 +67,7 @@ class SupabaseService {
     final now = DateTime.now();
     if ((_allStationsCache, _allStationsCacheTime)
         case (final cache?, final cacheTime?)
-        when now.difference(cacheTime) < _allStationsCacheDuration) {
+        when now.difference(cacheTime).abs() < _allStationsCacheDuration) {
       return cache;
     }
     return _allStationsInFlight ??= _fetchAllStationsFromPages(now)

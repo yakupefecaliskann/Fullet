@@ -5,9 +5,27 @@ import '../../services/notification_service.dart';
 import '../../theme/pano.dart';
 import 'bildirim_denetleyicisi.dart';
 
-/// Fiyatlar'daki kart: bildirimi bir kez önerir, kapatılabilir.
+/// Fiyatlar'daki kart: bildirimi bir kez önerir ya da iznin kaybolduğunu
+/// ([BildirimDaveti.izinKayboldu]) söyler; kapatılabilir.
 class BildirimDaveti extends StatelessWidget {
-  const BildirimDaveti({super.key});
+  const BildirimDaveti({super.key})
+      : _baslik = 'Zam gelince haber verelim mi?',
+        _metin = 'İlinde yakıtına zam ya da indirim gelince, bir de haberlerde '
+            'beklenince bildirim göndeririz.',
+        _kapat = _davetiKapat;
+
+  const BildirimDaveti.izinKayboldu({super.key})
+      : _baslik = 'Zam bildirimlerin gelmiyor',
+        _metin = 'Telefonun Fullet için bildirim izni kapalı.',
+        _kapat = _uyariyiKapat;
+
+  final String _baslik;
+  final String _metin;
+  final Future<void> Function(BildirimDenetleyicisi) _kapat;
+
+  static Future<void> _davetiKapat(BildirimDenetleyicisi d) => d.davetiKapat();
+  static Future<void> _uyariyiKapat(BildirimDenetleyicisi d) =>
+      d.izinUyarisiniKapat();
 
   @override
   Widget build(BuildContext context) => Card(
@@ -16,13 +34,9 @@ class BildirimDaveti extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Zam gelince haber verelim mi?',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(_baslik, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 4),
-              Text(
-                'İlinde yakıtına zam ya da indirim gelince bildirim göndeririz.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
+              Text(_metin, style: Theme.of(context).textTheme.bodyMedium),
               const SizedBox(height: 12),
               Wrap(
                 spacing: PanoOlcu.bosluk,
@@ -32,8 +46,8 @@ class BildirimDaveti extends StatelessWidget {
                     child: const Text('Bildirimleri aç'),
                   ),
                   TextButton(
-                    onPressed:
-                        context.read<BildirimDenetleyicisi>().davetiKapat,
+                    onPressed: () =>
+                        _kapat(context.read<BildirimDenetleyicisi>()),
                     child: const Text('Şimdi değil'),
                   ),
                 ],

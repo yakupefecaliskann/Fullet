@@ -15,7 +15,7 @@ import '../../utils/brand_utils.dart';
 import '../../utils/distance_calculator.dart';
 import '../fiyatlar/fiyatlar_denetleyicisi.dart';
 import '../fiyatlar/yakit_secici.dart';
-import '../kabuk/geri_tusu.dart';
+import '../kabuk/harita_bagi.dart';
 import 'dokunarak_gezinme.dart';
 import 'harita_dugmeleri.dart';
 import 'harita_durumlari.dart';
@@ -89,6 +89,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   bool _haritasiz = false;
   late final StreamSubscription<bool> _dokunarakGezinme;
   late final AppLifecycleListener _yasam;
+  late final HaritaBagi _bag;
   late final HaritaKonumDenetleyicisi _konum;
   late final SurusModuDenetleyicisi _surusModu;
 
@@ -117,15 +118,19 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       )),
       haritaDenetleyicisi: () => _mapController,
       yakinlastirma: () => _currentZoom,
-    )..addListener(_denetleyiciDegisti);
+    )..addListener(_surusDegisti);
     _yasam = AppLifecycleListener(
       onResume: () {
         if (_gorunur) unawaited(_konum.engeliYenidenOku());
       },
-      onShow: _eskidiyseTazele,
+      onShow: () {
+        _surusModu.surdur();
+        _eskidiyseTazele();
+      },
+      onHide: _surusModu.duraklat,
     );
     _dokunarakGezinme = dokunarakGezinme().listen(_dokunarakGezinmeDegisti);
-    context.read<GeriTusu>().once = _geriTusu;
+    _bag = context.read<HaritaBagi>()..geri = _geriTusu;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadBrandAvailability());
       unawaited(_konum.konumaGit(bilinenYerde: _ilkIstasyonlariGetir));
@@ -146,6 +151,11 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   /// Konum ve sürüş durumu düğmede, şeritte ve durum mesajında okunuyor.
   void _denetleyiciDegisti() {
     if (mounted) setState(() {});
+  }
+
+  void _surusDegisti() {
+    _bag.surusAcik.value = _surusModu.acik;
+    _denetleyiciDegisti();
   }
 
   void _konumDegisti() {
@@ -279,6 +289,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
       _stations,
       fuelType: selectedFuel,
       selectedBrands: _selectedBrands,
+      secili: _visibleStation,
     );
     final markerFutures = <Future<Marker>>[];
     final yogunluk = MediaQuery.devicePixelRatioOf(context);
@@ -357,6 +368,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     final gorunur = Visibility.of(context);
     final dondu = gorunur && !_gorunur;
     _gorunur = gorunur;
+    _surusModu.haritaGorunurlugu(gorunur);
     if (dondu) {
       _eskidiyseTazele();
       unawaited(_konum.engeliYenidenOku());
@@ -453,13 +465,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     if (next.contains(brandKey)) {
       next.remove(brandKey);
     } else {
-      // Verisi olmayan bir markayı SEÇMEK, kullanıcıyı garanti boş bir
-      // haritaya götürürdü. Eskiden tam bu oluyordu: Shell çipi (listedeki
-      // İLK çip) 9 Eylül'den beri boş harita döndürüyor ve boş-durum metni
-      // "haritayı kaydırarak farklı bölgede ara" diyerek hiç var olmayan
-      // istasyonları aratıyordu. Artık seçim hiç uygulanmıyor ve sebep
-      // söyleniyor. Seçimi KALDIRMAK her zaman serbest (yukarıdaki dal),
-      // yoksa kullanıcı filtresine kilitlenebilirdi.
+      // Verisi olmayan markayı seçmek boş haritaya götürürdü; seçim
+      // uygulanmaz, nedeni söylenir. Seçimi kaldırmak her zaman serbest
+      // (yukarıdaki dal), yoksa kullanıcı süzgecine kilitlenirdi.
       if (isBrandDataUnavailable(brandKey, _availableBrandKeys)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -563,6 +571,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
           _stations,
           fuelType: prefs.selectedFuel,
           selectedBrands: _selectedBrands,
+          secili: _visibleStation,
         ).isEmpty;
     // Alta sabitlenen kontroller altlarındaki çubuğun arkasında kalmasın diye
     // bu değer kadar yukarı kayar. AnaKabuk'un içinde değer 0: Scaffold,

@@ -18,6 +18,7 @@ void main() {
   late bool izin;
   late bool pencereCikar;
   var kanalKapali = false;
+  var sorulan = 0;
 
   BildirimDenetleyicisi denetleyici(SharedPreferences prefs) =>
       BildirimDenetleyicisi(
@@ -25,7 +26,10 @@ void main() {
         fiyatlar: fiyatlar,
         abonelik: abonelik,
         izinVarMi: () async => izin,
-        izinSor: () async => pencereCikar && (izin = true),
+        izinSor: () async {
+          sorulan++;
+          return pencereCikar && (izin = true);
+        },
         kanalKapaliMi: () async => kanalKapali,
       );
 
@@ -270,6 +274,44 @@ void main() {
       for (final yanit in ['granted', 'denied', 'declined'])
         'notification_choice {choice: $yanit}',
     ]);
+  });
+
+  test('çalışan bildirimlerin izni gidince söylenir; reddedene söylenmez',
+      () async {
+    final d = await kur();
+    await d.yenile();
+    expect(d.izinKayboldu, isFalse);
+    izin = pencereCikar = false;
+    await d.yenile();
+    expect(d.izinKayboldu, isTrue);
+
+    await d.bildirimleriAc();
+    expect(d.izinKayboldu, isFalse, reason: 'pencerede yine hayır dedi');
+
+    izin = true;
+    await d.yenile();
+    izin = false;
+    await d.yenile();
+    await d.izinUyarisiniKapat();
+    await d.yenile();
+    expect(d.izinKayboldu, isFalse, reason: 'uyarıyı kapattı');
+  });
+
+  test('ilk açılışta reddeden kullanıcıya izin uyarısı çıkmaz', () async {
+    izin = pencereCikar = false;
+    final d = await kur(bildirimSecildi: false);
+    await d.bildirimleriAc();
+    await d.yenile();
+    expect(d.izinKayboldu, isFalse);
+  });
+
+  test('çift dokunma izni bir kez sorar', () async {
+    izin = false;
+    sorulan = 0;
+    final d = await kur(bildirimSecildi: false);
+    expect(await Future.wait([d.bildirimleriAc(), d.bildirimleriAc()]),
+        [true, true]);
+    expect(sorulan, 1);
   });
 
   test('davet kapatılınca bir daha gösterilmez', () async {

@@ -64,6 +64,24 @@ void main() {
     );
   });
 
+  test('paneli açık istasyon süzgece takılsa da bir kez çizilir', () {
+    for (final (liste, secili) in [
+      (hepsi, lpgSatan), // seçili yakıtı satmıyor
+      (hepsi, po),
+      ([po], lpgSatan), // bölgesi henüz inmedi
+    ]) {
+      final cizilen = _kimlikler(haritaIstasyonlari(liste,
+          fuelType: 'Motorin', selectedBrands: const {}, secili: secili));
+      expect(cizilen.where((id) => id == secili.id), hasLength(1));
+    }
+    expect(
+        haritaIstasyonlari(const [],
+            fuelType: 'Motorin',
+            selectedBrands: const {},
+            secili: _istasyon('yok', lat: null, lng: null)),
+        isEmpty);
+  });
+
   test('en yakın istasyon koordinatsızı atlar, boş listede null', () {
     const kullanici = LatLng(41.0, 29.0);
     final uzak = _istasyon('uzak', lat: 41.2, lng: 29.2);

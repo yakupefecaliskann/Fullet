@@ -68,7 +68,8 @@ class FiyatlarDenetleyicisi extends ChangeNotifier {
   /// Uygulama açılınca ve öne gelince: son yenileme eskiyse yeniler.
   Future<void> gerekirseYenile() async {
     final son = _sonYenileme;
-    if (son != null && _saat().difference(son) < yenilemeAraligi) return;
+    // `abs`: telefonun saati geri alınırsa yenileme durmasın.
+    if (son != null && _saat().difference(son).abs() < yenilemeAraligi) return;
     await yenile();
   }
 

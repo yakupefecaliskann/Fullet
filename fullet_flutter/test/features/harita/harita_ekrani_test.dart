@@ -10,7 +10,7 @@ import 'package:fullet_flutter/features/harita/harita_filtreleri.dart';
 import 'package:fullet_flutter/features/harita/istasyon_arama.dart';
 import 'package:fullet_flutter/features/harita/istasyon_paneli.dart';
 import 'package:fullet_flutter/features/harita/surus_seridi.dart';
-import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
+import 'package:fullet_flutter/features/kabuk/harita_bagi.dart';
 import 'package:fullet_flutter/models/station.dart';
 import 'package:fullet_flutter/services/supabase_istemcisi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
@@ -100,7 +100,7 @@ Future<http.Response> _sunucu(http.Request istek) async {
 Future<SahteDokunarakGezinme> _kur(
   WidgetTester tester, {
   SahteKonumServisi? telefon,
-  GeriTusu? geri,
+  HaritaBagi? geri,
   ValueNotifier<bool>? gorunur,
   DateTime Function() saat = DateTime.now,
 }) async {
@@ -120,7 +120,7 @@ Future<SahteDokunarakGezinme> _kur(
       httpClient: MockClient(_sunucu))));
   await tester.pumpWidget(await saglayicilarla(
     Provider.value(
-      value: geri ?? GeriTusu(),
+      value: geri ?? HaritaBagi(),
       child: MaterialApp(
         theme: PanoTema.acik(),
         home: ValueListenableBuilder(
@@ -159,7 +159,7 @@ void main() {
   testWidgets(
       'GPS yalnızca harita görünürken açık; geri tuşu istasyon panelini kapatır',
       (tester) async {
-    final geri = GeriTusu();
+    final geri = HaritaBagi();
     final gorunur = ValueNotifier(true);
     await _kur(tester, geri: geri, gorunur: gorunur);
     await _isaretcileriBekle(tester);
@@ -172,11 +172,11 @@ void main() {
     await tester.pump();
     expect(_harita(tester).myLocationEnabled, isTrue);
 
-    expect(geri.once!(), isFalse);
+    expect(geri.geri!(), isFalse);
     _harita(tester).markers.single.onTap!();
     await tester.pump();
     expect(find.byType(IstasyonPaneli), findsOneWidget);
-    expect(geri.once!(), isTrue);
+    expect(geri.geri!(), isTrue);
     await tester.pump();
     expect(find.byType(IstasyonPaneli), findsNothing);
 

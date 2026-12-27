@@ -205,8 +205,16 @@ class _YakitSatiri extends StatelessWidget {
                   ?.copyWith(color: renk),
             ),
             if (fiyat case final fiyat?)
-              Text('${tlMetni(fiyat.price)} TL',
-                  style: PanoYazi.rakam(secili ? 26 : 18, renk: renk))
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('${tlMetni(fiyat.price)} TL',
+                      style: PanoYazi.rakam(secili ? 26 : 18, renk: renk)),
+                  // Seçili yakıtınki aşağıdaki açıklamada yazar.
+                  if (fiyat.isStale && !secili)
+                    Text('Değişmiş olabilir', style: yazilar.bodySmall),
+                ],
+              )
             else
               Text('Fiyat yok', style: yazilar.bodyMedium),
           ],

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fullet_flutter/features/kabuk/ana_kabuk.dart';
-import 'package:fullet_flutter/features/kabuk/geri_tusu.dart';
+import 'package:fullet_flutter/features/kabuk/harita_bagi.dart';
 import 'package:fullet_flutter/theme/pano.dart';
 import 'package:provider/provider.dart';
 
@@ -143,7 +143,7 @@ void main() {
       tester,
       AnaKabuk(
         harita: Builder(builder: (context) {
-          context.read<GeriTusu>().once = () {
+          context.read<HaritaBagi>().geri = () {
             final acikti = panel;
             panel = false;
             return acikti;
@@ -169,6 +169,29 @@ void main() {
     await tester.pumpAndSettle();
     _yalnizcaGorunen(KabukSekmesi.fiyatlar);
     expect(panel, isTrue);
+  });
+
+  testWidgets('sürüş takibi başka sekmede Harita ikonunda görünür',
+      (tester) async {
+    late HaritaBagi bag;
+    await _pompala(
+      tester,
+      AnaKabuk(
+        harita: Builder(builder: (context) {
+          bag = context.read<HaritaBagi>();
+          return const SizedBox.expand();
+        }),
+      ),
+    );
+    await _gec(tester, KabukSekmesi.harita);
+    bag.surusAcik.value = true;
+    await _gec(tester, KabukSekmesi.defter);
+    expect(find.bySemanticsLabel(RegExp('Sürüş takibi açık')), findsOneWidget);
+    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+
+    bag.surusAcik.value = false;
+    await tester.pump();
+    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
   });
 
   testWidgets('harita başka sekme açıkken görünmediğini bilir', (tester) async {

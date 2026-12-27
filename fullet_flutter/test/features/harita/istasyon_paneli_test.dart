@@ -85,6 +85,15 @@ void main() {
     expect(find.byTooltip('Favorilerden çıkar'), findsOneWidget);
   });
 
+  testWidgets('seçili olmayan yakıtın bayatlığı kendi satırında yazar',
+      (tester) async {
+    await _kur(tester, _istasyon({'Kursunsuz 95': 'fresh', 'LPG': 'stale'}));
+    expect(find.text('Değişmiş olabilir'), findsOneWidget);
+    await _kur(tester, _istasyon({'Kursunsuz 95': 'stale', 'LPG': 'fresh'}));
+    expect(find.text('Değişmiş olabilir'), findsNothing);
+    expect(find.textContaining(', değişmiş olabilir.'), findsOneWidget);
+  });
+
   testWidgets('doğrulama zamanı yoksa söylenir; işletmenin adı görünür',
       (tester) async {
     await _kur(

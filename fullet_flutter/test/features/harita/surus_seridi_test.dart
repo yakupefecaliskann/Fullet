@@ -47,7 +47,7 @@ void main() {
   testWidgets('en yakın istasyon, uzaklığı ve fiyatı; düğmeler çalışır',
       (tester) async {
     final olaylar = await _kur(tester, hedef: _opet);
-    await tester.tap(find.text('En yakın: Opet · 1,2 km · 90,26 TL'));
+    await tester.tap(find.text('En yakın: Opet · 1,2\u00A0km · 90,26\u00A0TL'));
     await tester.tap(find.byTooltip('Yol tarifi'));
     await tester.tap(find.byTooltip('Sürüş takibini kapat'));
     expect(olaylar, ['istasyon opet-1', 'yol opet-1', 'kapat']);
@@ -57,13 +57,15 @@ void main() {
       (tester) async {
     await _kur(tester, hedef: _opet, yaklasik: true);
     expect(find.text('Sürüş takibi açık · konumun yaklaşık'), findsOneWidget);
-    expect(
-        find.text('En yakın: Opet · yaklaşık 1 km · 90,26 TL'), findsOneWidget);
+    expect(find.text('En yakın: Opet · yaklaşık 1\u00A0km · 90,26\u00A0TL'),
+        findsOneWidget);
   });
 
   testWidgets('eski fiyat güncelmiş gibi yazılmaz', (tester) async {
     await _kur(tester, hedef: _opetKur('stale'));
-    expect(find.text('En yakın: Opet · 1,2 km · 90,26 TL, değişmiş olabilir'),
+    expect(
+        find.text(
+            'En yakın: Opet · 1,2\u00A0km · 90,26\u00A0TL, değişmiş olabilir'),
         findsOneWidget);
   });
 
