@@ -123,12 +123,12 @@ TSI = timezone(timedelta(hours=3))
 # arası en büyük sapma benzinde %2,6, motorinde %2,3'tü.
 AYKIRI_ORAN = 0.10
 
-# Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
-# sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
+# Üst üste bu kadar bölge (iki grup) okunamazsa servis erişilemez sayılır ve kalan
+# bölgeler sorulmaz; tek grubu düşüren kısa kesinti koşuyu bitirmez. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
 # oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 900 sn'lik
 # zaman aşımına kadar bekler, ikinci denemeyle koşuya ~25 dk eklerdi ve hiçbir şey
 # yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
-ARDISIK_HATA_SINIRI = 5
+ARDISIK_HATA_SINIRI = 2 * ES_ZAMANLI
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
 # olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 900 sn'de
@@ -279,7 +279,8 @@ def kazi(
 
     Döner: (kayıtlar, yanıt veren bölge, toplam bölge).
 
-    Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
+    Bir bölgenin hatası koşuyu durdurmaz: düşen bölgeler sonda bir kez daha sorulur,
+    yine okunamazsa o ilin fiyatı bu koşuda tazelenmez.
     Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
     görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
     SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz.
@@ -289,7 +290,6 @@ def kazi(
     baslangic = saat()
     bildirimler: list[Bildirim] = []
     bolge_illeri: dict[str, set[str]] = {}
-    ardisik_hata = 0
 
     def dene(kod: str) -> list[Bildirim] | None:
         try:
@@ -298,26 +298,36 @@ def kazi(
             print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
             return None
 
-    with ThreadPoolExecutor(es_zamanli) as havuz:
-        for bas in range(0, len(bolgeler), es_zamanli):
-            kalan = len(bolgeler) - bas
+    def gruplari_sor(havuz: ThreadPoolExecutor, kodlar: list[str]) -> list[str]:
+        """Okunamayan bölgeler; servis erişilemez sayıldıysa ya da süre dolduysa boş."""
+        ardisik_hata = 0
+        dusen = []
+        for bas in range(0, len(kodlar), es_zamanli):
+            kalan = len(kodlar) - bas
             if ardisik_hata >= ARDISIK_HATA_SINIRI:
                 print(f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
                       f"erişilemez sayıldı; kalan {kalan} bölge sorulmadı.")
-                break
+                return []
+            if saat() - baslangic > SURE_BUTCESI_SN:
+                print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan {kalan} bölge sorulmadı.")
+                return []
             if bas:
-                if saat() - baslangic > SURE_BUTCESI_SN:
-                    print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan {kalan} bölge sorulmadı.")
-                    break
                 bekle(ISTEK_ARASI_SN)
-            grup = bolgeler[bas:bas + es_zamanli]
+            grup = kodlar[bas:bas + es_zamanli]
             for kod, yanit in zip(grup, havuz.map(dene, grup)):
                 if yanit is None:
                     ardisik_hata += 1
+                    dusen.append(kod)
                     continue
                 ardisik_hata = 0
                 bildirimler.extend(yanit)
                 bolge_illeri[kod] = {b.il for b in yanit}
+        return dusen
+
+    with ThreadPoolExecutor(es_zamanli) as havuz:
+        dusen = gruplari_sor(havuz, bolgeler)
+        if bolge_illeri:  # hiçbiri okunamadıysa servis kapalıdır
+            gruplari_sor(havuz, dusen)
     kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
     for marka in MARKALAR.values():
         fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
@@ -351,9 +361,12 @@ def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[...
 
 
 def yedegi_kaydet(kayitlar: list[dict[str, Any]]) -> None:
-    """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse)."""
+    """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse).
+
+    Bot başarısız olunca yeniden koşar; boş kalan ikinci okuma ilkinin dosyasını ezmez.
+    """
     yol = os.environ.get(YEDEK_DOSYASI_DEGISKENI)
-    if yol:
+    if yol and kayitlar:
         Path(yol).write_text(json.dumps(kayitlar, ensure_ascii=False), encoding="utf-8")
 
 

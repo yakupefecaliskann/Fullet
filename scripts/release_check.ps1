@@ -43,6 +43,8 @@ Push-Location $Root
 try {
     Invoke-Step "Backend health check" {
         Push-Location $ScraperDir
+        # DRY_RUN=1: yerel rapor canli alarmlari acip kapatmaz, Discord'a yazmaz.
+        $env:FULLET_DRY_RUN = "1"
         try { python backend_health_check.py } finally { Pop-Location }
     }
 
@@ -54,8 +56,13 @@ try {
     Invoke-Step "Backend unit tests" {
         Push-Location $ScraperDir
         # Eskiden yalnizca 2 modul kosuyordu (test_backend_utils, test_aytemiz_bot);
-        # CI ile ayni sekilde butun test modulleri kosulur.
-        try { python -m unittest discover -p "test_*.py" } finally { Pop-Location }
+        # CI ile ayni sekilde butun test modulleri kosulur; .env'deki DRY_RUN=1
+        # yazma yolunun testlerini dusururdu.
+        $env:FULLET_DRY_RUN = "0"
+        try { python -m unittest discover -p "test_*.py" } finally {
+            Remove-Item Env:\FULLET_DRY_RUN
+            Pop-Location
+        }
     }
 
     if ($RunBotsDryRun) {

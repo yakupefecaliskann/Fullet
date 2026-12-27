@@ -57,6 +57,12 @@ class PassiveDuplicateTest(unittest.TestCase):
         survivor = merger._pick_survivor([passive_real_name, active_generic], {})
         self.assertEqual(survivor["id"], "aktif")
 
+    def test_kapanan_kayit_acik_ikizin_yerine_kalmaz(self):
+        """Kapanan kalsaydı haritadaki açık kayıt silinir, istasyon kaybolurdu."""
+        kapanan = {**_station("kapanan", name="GERÇEK AD", active=True), "kapanma_tarihi": "2026-12-27T05:00:00Z"}
+        acik = _station("acik", name="Shell", active=True)
+        self.assertEqual(merger._pick_survivor([kapanan, acik], {})["id"], "acik")
+
     def test_real_name_is_rescued_onto_generic_survivor(self):
         """Aktiflik isim kalitesinden önce geldiği için hayatta kalan jenerik
         adlı olabiliyor; gerçek ad kaybolmamalı."""

@@ -398,7 +398,24 @@ class YazmaHatasiTest(unittest.TestCase):
         client.table.side_effect = RuntimeError("bağlantı koptu")
         ozet = self._kaydet(client, _station_targets=lambda item: [{"id": item["il"]}],
                             _bulk_upsert_prices=len)
-        self.assertEqual(ozet.write_errors, 2)  # LPG ve Elektrik süpürgesi
+        self.assertEqual(ozet.write_errors, 1)  # yalnız Elektrik süpürgesi: LPG kaynakta hiç yok, süpürülmez
+
+    def test_kaynakta_hic_olmayan_yakit_gizlenmez_ve_bot_dusmus_sayilir(self):
+        """Sütun başlığı değişen LPG, 2.589 istasyonda sağlam fiyatı unknown'a çekerdi."""
+        client = _RecordingClient()
+        ozet = self._kaydet(client, _station_targets=lambda item: [{"id": item["il"]}], _bulk_upsert_prices=len)
+        supurulen = [arg[1] for _, islemler in client.executed for ad, arg in islemler
+                     if ad == "eq" and arg[0] == "yakit_tipi"]
+        self.assertNotIn("LPG", supurulen)
+        self.assertIn("Elektrik", supurulen)
+        self.assertEqual(ozet.missing_fuels, ("LPG",))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(db_utils.finish_bot_run("po_bot.py", scraped=2, summary=ozet), 1)
+
+    def test_tek_ilde_eksik_yakit_kaynagin_eksigi_sayilmaz(self):
+        satirlar = [{"marka": "Petrol Ofisi", "fiyatlar": dict.fromkeys(yakitlar, 1.0)} for yakitlar in (
+            ("Kursunsuz 95", "Motorin", "LPG"), ("Kursunsuz 95",))]
+        self.assertEqual(db_utils._kaynakta_olmayan_yakitlar(satirlar), set())
 
     def test_mevcut_fiyat_okunamazsa_hicbir_satir_yazilmaz(self):
         """Okuma hatası "hepsi yeni" sayılsaydı değişmemiş fiyatlar değişmiş görünürdü."""
