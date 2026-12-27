@@ -27,8 +27,7 @@ from datetime import datetime
 
 from http_utils import HTTP
 
-from db_utils import finish_bot_run, save_station_inventory_to_supabase
-from station_inventory_common import suzgecten_gecir
+from station_inventory_common import envanteri_isle
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -98,16 +97,16 @@ def scrape_data():
         rows = _sayfadan_istasyonlari_cikar(response.text)
     except Exception as exc:
         print(f"[WARN] Aytemiz station scrape failed: {exc}")
-        return [], 0
+        return []
 
     if not rows:
         print("[WARN] Sayfadan hicbir istasyon cikarilamadi — bicim degismis "
               "olabilir. Hicbir sey yazilmiyor.")
-        return [], 0
+        return []
 
     print(f"[INFO] Sayfadan {len(rows)} istasyon cikarildi.")
 
-    return suzgecten_gecir(({
+    return [{
         "marka": BRAND,
         "istasyon_adi": row.get("Title"),
         "resmi_unvan": row.get("Title"),
@@ -117,15 +116,8 @@ def scrape_data():
         "enlem": row.get("Lat"),
         "boylam": row.get("Lon"),
         "veri_kaynagi": SOURCE,
-    } for row in rows), BRAND)
+    } for row in rows]
 
 
 if __name__ == "__main__":
-    start_time = datetime.now()
-    data, elenen = scrape_data()
-    print(f"[INFO] Aytemiz official station rows fetched: {len(data)} "
-          f"(elenen: {elenen})")
-    summary = save_station_inventory_to_supabase(data, default_brand=BRAND)
-    print(f"[OK] Aytemiz station bot finished in "
-          f"{(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("aytemiz_station_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(envanteri_isle(scrape_data(), BRAND, "aytemiz_station_bot.py"))

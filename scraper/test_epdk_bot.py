@@ -1,10 +1,16 @@
+import json
+import os
+import tempfile
+import threading
 import unittest
 import unittest.mock
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 import config
 import epdk_bot as e
+import sanity_gate
 import zam_tespiti
 from db_utils import normalize_scraped_item
 
@@ -55,6 +61,13 @@ class YanitCozmeTest(unittest.TestCase):
              ("Shell", "Kursunsuz 95", 76.0, "ANKARA"), ("Shell", "Motorin", 87.1, "ANKARA")],
         )
         self.assertEqual({b.tarih for b in bildirimler}, {date(2026, 12, 18)})
+
+    def test_yedek_markalar_servisteki_adlariyla_taninir(self):
+        """Adlar 26 Aralık 2026 Ankara yanıtından; modülden okunursa yanlış ad yakalanmaz."""
+        servis = {"PO": "Petrol Ofisi", "TOTALENERGİES": "TotalEnergies", "AYTEMİZ": "Aytemiz",
+                  "T": "Türkiye Petrolleri"}
+        yanit = _yanit(*(_satir(ad, "Motorin", "87.1") for ad in servis))
+        self.assertEqual([b.marka for b in e.yaniti_coz(yanit)], list(servis.values()))
 
     def test_cdata_bicimi_de_okunur(self):
         cdata = _yanit(_satir("SHELL", "Motorin", "87.1"), cdata=True)
@@ -194,7 +207,7 @@ class SabitTest(unittest.TestCase):
     def test_kural_sabitleri(self):
         self.assertEqual(e.MAX_BILDIRIM_YASI, timedelta(days=21))
         self.assertEqual(e.AYKIRI_ORAN, 0.10)
-        self.assertEqual(e.ARDISIK_HATA_SINIRI, 5)
+        self.assertEqual(e.ARDISIK_HATA_SINIRI, 10)
 
 
 class TamKayitTest(unittest.TestCase):
@@ -268,7 +281,8 @@ class KaziTest(unittest.TestCase):
             return _iki(87.1, BUGUN, il={"06": "ANKARA", "35": "İZMİR"}[kod])
 
         with unittest.mock.patch("builtins.print"):
-            kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN)
+            kayitlar, basarili, toplam = e.kazi(["06", "07", "35"], sor=sor, bekle=beklemeler.append, bugun=BUGUN,
+                                                 es_zamanli=1)
         self.assertEqual((basarili, toplam), (2, 3))
         self.assertEqual(sorted(k["il"] for k in kayitlar), ["ANKARA", "İZMİR"])
         self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN] * 2)
@@ -280,11 +294,11 @@ class KaziTest(unittest.TestCase):
             sorulan.append(kod)
             raise ConnectionError("erişilemez")
 
-        bolgeler = [f"{kod:02d}" for kod in range(1, 11)]
+        bolgeler = [f"{kod:02d}" for kod in range(1, e.ARDISIK_HATA_SINIRI + 6)]
         with unittest.mock.patch("builtins.print"):
-            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+            kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
         self.assertEqual(sorulan, bolgeler[:e.ARDISIK_HATA_SINIRI])
-        self.assertEqual((kayitlar, basarili, toplam), ([], 0, 10))
+        self.assertEqual((kayitlar, basarili, toplam), ([], 0, len(bolgeler)))
 
     def test_basari_ardisik_hata_sayacini_sifirlar(self):
         """Sınırın bir eksiği kadar hata, araya giren başarı, yine aynı kadar hata: koşu sürer."""
@@ -300,9 +314,62 @@ class KaziTest(unittest.TestCase):
             return _iki(87.1, BUGUN, il=kod)
 
         with unittest.mock.patch("builtins.print"):
-            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
-        self.assertEqual(sorulan, bolgeler)
+            _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
+        self.assertEqual(sorulan[:len(bolgeler)], bolgeler)
         self.assertEqual((basarili, toplam), (2, len(bolgeler)))
+
+    def test_kisa_kesintide_dusen_grup_sonda_yeniden_sorulur(self):
+        bolgeler = [f"{kod:02d}" for kod in range(1, 4 * e.ES_ZAMANLI + 1)]
+        kesinti = set(bolgeler[e.ES_ZAMANLI:2 * e.ES_ZAMANLI])
+
+        def sor(kod):
+            if kod in kesinti:
+                kesinti.remove(kod)
+                raise ConnectionError("503")
+            return _iki(87.1, BUGUN, il=kod)
+
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, yanit_veren, _ = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(({k["il"] for k in kayitlar}, yanit_veren), (set(bolgeler), len(bolgeler)))
+
+    def test_bolgeler_gruplarla_ayni_anda_sorulur(self):
+        """Grubun üyeleri birbirini bekler: tek tek sorulsaydı bariyer zaman aşımına düşerdi."""
+        bariyer = threading.Barrier(e.ES_ZAMANLI)
+        beklemeler = []
+
+        def sor(kod):
+            bariyer.wait(timeout=5)
+            return _iki(87.1, BUGUN, il=kod)
+
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * e.ES_ZAMANLI + 1)]
+        kayitlar, yanit_veren, _ = e.kazi(bolgeler, sor=sor, bekle=beklemeler.append, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), (bolgeler, len(bolgeler)))
+        self.assertEqual(beklemeler, [e.ISTEK_ARASI_SN])  # yalnızca gruplar arasında
+
+    def test_es_zamanli_istek_sayisi_olculen_aralikta(self):
+        # 1, gece kesintisinden önce bitirmez; 5'ten fazlası kamu servisinde ölçülmedi.
+        self.assertIn(e.ES_ZAMANLI, range(3, 6))
+
+    def test_bos_yanit_hata_sayilmaz_ama_eksik_listelenir(self):
+        bolgeler = [f"{kod:02d}" for kod in range(1, 2 * e.ARDISIK_HATA_SINIRI + 1)]
+        with unittest.mock.patch("builtins.print") as yazdir:
+            kayitlar, yanit_veren, _ = e.kazi(
+                bolgeler, sor=lambda kod: _iki(87.1, BUGUN, il=kod) if kod == bolgeler[-1] else [],
+                bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren), ([bolgeler[-1]], len(bolgeler)))
+        self.assertIn(f"{len(bolgeler) - 1} bölge: 01, 02", _uyari(yazdir))
+
+    def test_servis_kesilince_en_cok_basladigi_grup_tamamlanir(self):
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            raise ConnectionError("503")
+
+        with unittest.mock.patch("builtins.print") as yazdir:
+            e.kazi([f"{kod:02d}" for kod in range(1, 21)], sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertLess(len(sorulan), e.ARDISIK_HATA_SINIRI + e.ES_ZAMANLI)
+        self.assertTrue(any("erişilemez sayıldı" in str(c) for c in yazdir.call_args_list))
 
     def test_sure_butcesi_dolunca_kalan_bolgeler_sorulmaz(self):
         sorulan, an = [], [0.0]
@@ -315,7 +382,7 @@ class KaziTest(unittest.TestCase):
         bolgeler = [f"{kod:02d}" for kod in range(1, 6)]
         with unittest.mock.patch("builtins.print"):
             kayitlar, yanit_veren, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None,
-                                                    bugun=BUGUN, saat=lambda: an[0])
+                                                    bugun=BUGUN, saat=lambda: an[0], es_zamanli=1)
         # 0, 150, 300 ve 450. saniyede başlayanlar sorulur; 600 > 540 olunca durur.
         self.assertEqual(sorulan, bolgeler[:4])
         self.assertEqual((len(kayitlar), yanit_veren, toplam), (4, 4, 5))
@@ -334,7 +401,8 @@ class KaziTest(unittest.TestCase):
         self.assertIn("POST", retry.allowed_methods)  # SOAP isteği POST: yeniden denenmeli
         self.assertEqual(asili_bolge, 129)  # epdk_bot ve run_all_bots yorumlarındaki değer
         yazma = 114 * len(e.MARKALAR)  # tam Shell yazması, yerel ölçüm (1.326 istasyon × 2 yakıt)
-        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
+        teyit = sanity_gate.TEYIT_BEKLEMESI_SN * len(e.MARKALAR)
+        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma + teyit,
                              run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
         # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.
         self.assertGreaterEqual(e.SURE_BUTCESI_SN, 1.5 * 300)
@@ -347,9 +415,14 @@ class KaziTest(unittest.TestCase):
         self.assertNotIn("34", e.BOLGE_KODLARI)
         # İstanbul önce: bütçe dolarsa en büyük bölge kesilmez.
         self.assertEqual(e.BOLGE_KODLARI[:2], ("341", "342"))
-        self.assertIn("<parametreler>06</parametreler>", e.istek_govdesi("06"))
+
+    def test_istek_sorgu_numarasi_ve_bolge_koduyla_gider(self):
+        oturum = unittest.mock.Mock()
+        oturum.post.return_value.text = ANKARA
+        self.assertEqual(len(e.bolgeyi_sor("06", oturum)), 5)
         # EPDK belgesindeki sorgu numarası; modülden okunursa değişikliği yakalamaz.
-        self.assertIn("<sorguNo>72</sorguNo>", e.istek_govdesi("06"))
+        self.assertIn("<sorguNo>72</sorguNo><parametreler>06</parametreler>",
+                      oturum.post.call_args.kwargs["data"].decode("utf-8"))
 
 
 class KayipMarkaAlarmiTest(unittest.TestCase):
@@ -359,10 +432,14 @@ class KayipMarkaAlarmiTest(unittest.TestCase):
 
     def test_hic_fiyati_gelmeyen_marka_kendi_hata_alarmini_acar(self):
         acilan, kapanan = [], []
-        e.kayip_marka_alarmi([{"marka": "Shell"}], lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
+        gelen = [{"marka": marka} for marka in ("Shell", "Petrol Ofisi", "TotalEnergies", "Aytemiz")]
+        e.kayip_marka_alarmi(gelen, lambda **k: acilan.append(k), lambda **k: kapanan.append(k))
         self.assertEqual([(a["severity"], a["source"], a["title"]) for a in acilan],
-                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi")])
-        self.assertEqual(kapanan, [{"source": "epdk", "title": "Shell: EPDK'dan hiç fiyat gelmedi"}])
+                         [("error", "epdk", "Opet: EPDK'dan hiç fiyat gelmedi"),
+                          ("warning", "epdk", "Türkiye Petrolleri: EPDK'dan hiç fiyat gelmedi")])
+        self.assertIn("48 saat sonra gizlenir", acilan[0]["message"])
+        self.assertIn("yedeği ve ikinci kaynak denetimi yok", acilan[1]["message"])
+        self.assertEqual([k["title"].split(":")[0] for k in kapanan], [k["marka"] for k in gelen])
 
     def test_servis_tumden_kapaliysa_marka_alarmi_acilmaz(self):
         import db_utils
@@ -374,6 +451,16 @@ class KayipMarkaAlarmiTest(unittest.TestCase):
              unittest.mock.patch("builtins.print"):
             e.main()
         alarm.assert_not_called()
+
+
+class YedekDosyasiTest(unittest.TestCase):
+    def test_bos_ikinci_okuma_ilkinin_dosyasini_ezmez(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "yedek.json"
+            with unittest.mock.patch.dict(os.environ, {e.YEDEK_DOSYASI_DEGISKENI: str(yol)}):
+                e.yedegi_kaydet([{"marka": "Aytemiz"}])
+                e.yedegi_kaydet([])
+            self.assertEqual(json.loads(yol.read_text(encoding="utf-8")), [{"marka": "Aytemiz"}])
 
 
 class MainTest(unittest.TestCase):

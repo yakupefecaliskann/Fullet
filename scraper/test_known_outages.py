@@ -355,12 +355,14 @@ class OpetEnvanterErisimiTest(unittest.TestCase):
         import requests
 
         import opet_station_bot
+        import station_inventory_common
 
         yanit = requests.Response()
         yanit.status_code = durum
         with unittest.mock.patch.object(opet_station_bot.HTTP, "post", return_value=yanit), \
-                unittest.mock.patch.object(opet_station_bot, "save_station_inventory_to_supabase",
+                unittest.mock.patch.object(station_inventory_common, "save_station_inventory_to_supabase",
                                            return_value=SaveSummary()) as kaydet, \
+                unittest.mock.patch.object(station_inventory_common, "supabase", None), \
                 contextlib.redirect_stdout(io.StringIO()):
             return opet_station_bot.main(), kaydet.called
 

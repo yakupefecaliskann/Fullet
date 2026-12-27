@@ -34,6 +34,15 @@ TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
 PO_SOURCE = "petrolofisi.com.tr/akaryakit-fiyatlari"
 
 
+def setUpModule():
+    # Reddedilen yakıt teyit için veritabanına bakar ve bekler (test_sanity_gate sınar).
+    yama = unittest.mock.patch.object(sanity_gate, "_piyasa_teyidi", return_value={})
+    bekleme = unittest.mock.patch.object(sanity_gate, "TEYIT_BEKLEMESI_SN", 0)
+    for y in (yama, bekleme):
+        y.start()
+        unittest.addModuleCleanup(y.stop)
+
+
 def _istemci_yamalari(client) -> list:
     """Sahte istemciyi yazma yolunun veritabanına yazan üç modülüne verir.
 
@@ -258,6 +267,20 @@ ISTANBUL_ITEMS = [
 ]
 
 
+class FiyatYoluGorunurlukYazmazTest(unittest.TestCase):
+    def test_eslesen_istasyon_gorunur_yapilmaz(self):
+        """Gorunurlugun sahibi JOB 5'tir; yazilsaydi kapanmis istasyon her fiyat kosusunda geri acilirdi."""
+        istemci = unittest.mock.MagicMock()
+        istemci.table.return_value.select.return_value.eq.return_value.eq.return_value.not_.ilike.return_value \
+            .execute.return_value.data = [{"id": "a", "isim": "A", "ilce": ""}]
+        with unittest.mock.patch.object(matching, "supabase", istemci):
+            hedefler = matching._station_targets(
+                {"marka": "Aytemiz", "il": "BOLU", "ilce": "", "veri_kaynagi": "x"})
+        self.assertEqual([hedef["id"] for hedef in hedefler], ["a"])
+        yazilan, = istemci.table.return_value.update.call_args.args
+        self.assertNotIn("visibility_status", yazilan)
+
+
 class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
     """Fiyat yazma yolu hiçbir istasyonu pasife çekmez (21 Aralık 2026).
 
@@ -375,7 +398,24 @@ class YazmaHatasiTest(unittest.TestCase):
         client.table.side_effect = RuntimeError("bağlantı koptu")
         ozet = self._kaydet(client, _station_targets=lambda item: [{"id": item["il"]}],
                             _bulk_upsert_prices=len)
-        self.assertEqual(ozet.write_errors, 2)  # LPG ve Elektrik süpürgesi
+        self.assertEqual(ozet.write_errors, 1)  # yalnız Elektrik süpürgesi: LPG kaynakta hiç yok, süpürülmez
+
+    def test_kaynakta_hic_olmayan_yakit_gizlenmez_ve_bot_dusmus_sayilir(self):
+        """Sütun başlığı değişen LPG, 2.589 istasyonda sağlam fiyatı unknown'a çekerdi."""
+        client = _RecordingClient()
+        ozet = self._kaydet(client, _station_targets=lambda item: [{"id": item["il"]}], _bulk_upsert_prices=len)
+        supurulen = [arg[1] for _, islemler in client.executed for ad, arg in islemler
+                     if ad == "eq" and arg[0] == "yakit_tipi"]
+        self.assertNotIn("LPG", supurulen)
+        self.assertIn("Elektrik", supurulen)
+        self.assertEqual(ozet.missing_fuels, ("LPG",))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(db_utils.finish_bot_run("po_bot.py", scraped=2, summary=ozet), 1)
+
+    def test_tek_ilde_eksik_yakit_kaynagin_eksigi_sayilmaz(self):
+        satirlar = [{"marka": "Petrol Ofisi", "fiyatlar": dict.fromkeys(yakitlar, 1.0)} for yakitlar in (
+            ("Kursunsuz 95", "Motorin", "LPG"), ("Kursunsuz 95",))]
+        self.assertEqual(db_utils._kaynakta_olmayan_yakitlar(satirlar), set())
 
     def test_mevcut_fiyat_okunamazsa_hicbir_satir_yazilmaz(self):
         """Okuma hatası "hepsi yeni" sayılsaydı değişmemiş fiyatlar değişmiş görünürdü."""

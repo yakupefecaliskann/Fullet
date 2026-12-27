@@ -18,6 +18,19 @@ def is_shown_price(price_row: dict) -> bool:
     """Durumu boş satırı uygulama `fresh` sayar (FuelPrice.fromJson)."""
     return (price_row.get("price_status") or "fresh") in SHOWN_PRICE_STATUSES
 
+# Her markanın kaynağının gerçekten verdiği yakıtlar. ops_report'un kapsam kontrolü
+# yalnızca bunlara bakar; biri kaynakta hiç yoksa bot başarısızdır (db_utils): TotalEnergies, Opet, TP ve Aytemiz kaynakları LPG vermiyor;
+# onların LPG'sizliği arıza değildir. Shell'in LPG'si EPDK'da var ama hangi
+# istasyonun LPG sattığı bilinmediği için yazılmıyor (bkz. epdk_bot.py).
+EXPECTED_FUELS = {
+    "Shell": ("Kursunsuz 95", "Motorin"),
+    "TotalEnergies": ("Kursunsuz 95", "Motorin"),
+    "Türkiye Petrolleri": ("Kursunsuz 95", "Motorin"),
+    "Opet": ("Kursunsuz 95", "Motorin"),
+    "Petrol Ofisi": ("Kursunsuz 95", "Motorin", "LPG"),
+    "Aytemiz": ("Kursunsuz 95", "Motorin"),
+}
+
 
 @dataclass(frozen=True)
 class SaveSummary:
@@ -29,3 +42,5 @@ class SaveSummary:
     write_errors: int = 0
     # Doluysa yazma hiç denenmedi; koşu bu nedenle başarısızdır.
     not_written_reason: str = ""
+    # Markanın kaynağında bu koşuda hiçbir satırda bulunmayan, beklenen yakıtlar.
+    missing_fuels: tuple[str, ...] = ()

@@ -34,6 +34,7 @@ const kok = (yol) => readFileSync(fileURLToPath(new URL(`../../${yol}`, import.m
 const migrationlar = () => readdirSync(fileURLToPath(new URL('../../supabase/migrations', import.meta.url)))
   .filter((ad) => ad.endsWith('.sql')).sort().map((ad) => kok(`supabase/migrations/${ad}`));
 const OPS = kok('scraper/ops_report.py');
+const MODELLER = kok('scraper/models.py');
 const MARKA_ADI = (ham) => (ham === 'normalize_brand("TP")' ? 'Türkiye Petrolleri' : JSON.parse(ham));
 const KAPANIS = { '{': '\n}', '[': '\n]', '(': '\n)' };
 
@@ -79,7 +80,7 @@ describe('scraper/ops_report.py ile aynı kurallar', () => {
   });
 
   it('beklenen yakıtlar (EXPECTED_FUELS)', () => {
-    const ops = Object.fromEntries(Object.entries(sozluk(OPS, 'EXPECTED_FUELS')).map(([m, d]) => [m, tirnakli(d)]));
+    const ops = Object.fromEntries(Object.entries(sozluk(MODELLER, 'EXPECTED_FUELS')).map(([m, d]) => [m, tirnakli(d)]));
     expect(BEKLENEN_YAKITLAR).toEqual(ops);
   });
 

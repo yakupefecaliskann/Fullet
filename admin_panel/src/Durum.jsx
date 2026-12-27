@@ -17,6 +17,7 @@ import {
   AKIS_GUN,
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
+  GOSTERILEN_ISTASYON_SAYISI,
   GOSTERILEN_SURUM_SAYISI,
   KULLANIM_PENCERELERI,
   YAKIT_ADLARI,
@@ -24,6 +25,9 @@ import {
   durumuHesapla,
 } from './ozet.js';
 import { gunluSaat, onceMetni, sonrakiZamanlama, sureMetni, tsiSaat } from './zaman.js';
+
+// Google hesabıyla açılır; proje adı uygulamanın içinde de yazan herkese açık bir addır.
+const COKME_ADRESI = 'https://console.firebase.google.com/project/fullet-d59c7/crashlytics/app/android:com.fullet.app/issues';
 
 function GenelKart({ genel }) {
   return (
@@ -198,6 +202,49 @@ function Alarmlar({ alarmlar, okunamadi, eski, simdi }) {
   );
 }
 
+function IstasyonListesi({ baslik, satirlar, zamanAdi, simdi }) {
+  if (!satirlar.length) return null;
+  return (
+    <li className="satir">
+      <Acilir
+        ozet={(
+          <span className="satir-ana">
+            <span className="satir-ad">{baslik}</span>
+            <span className="satir-deger">{sayiMetni(satirlar.length)}</span>
+          </span>
+        )}
+      >
+        <ul className="liste sik">
+          {satirlar.slice(0, GOSTERILEN_ISTASYON_SAYISI).map((s) => (
+            <li key={s.id} className="satir-not">
+              {s.marka} · {s.isim}, {s.ilce ? `${s.ilce}, ` : ''}{s.il} · {onceMetni(s[zamanAdi], simdi)}
+            </li>
+          ))}
+        </ul>
+        {satirlar.length > GOSTERILEN_ISTASYON_SAYISI ? (
+          <p className="satir-not">{sayiMetni(satirlar.length)} kaydın {GOSTERILEN_ISTASYON_SAYISI} tanesi gösteriliyor.</p>
+        ) : null}
+      </Acilir>
+    </li>
+  );
+}
+
+function IstasyonDegisimleri({ istasyonlar, okunamadi, eski, simdi }) {
+  const bos = istasyonlar && !istasyonlar.kapanan.length && !istasyonlar.izlenen.length;
+  return (
+    <Bolum id="istasyon" baslik="İstasyon değişimleri">
+      {okunamadi ? <OkunamadiNotu bolum="İstasyon değişimleri" eski={eski} simdi={simdi} /> : null}
+      {bos ? <BosDurum>Gizlenen ya da izlenen istasyon yok.</BosDurum> : null}
+      {istasyonlar && !bos ? (
+        <ul className="liste">
+          <IstasyonListesi baslik="Haritadan gizlendi" satirlar={istasyonlar.kapanan} zamanAdi="kapanma_tarihi" simdi={simdi} />
+          <IstasyonListesi baslik="Listede yok, bir hafta daha izleniyor" satirlar={istasyonlar.izlenen} zamanAdi="listede_yok_ilk" simdi={simdi} />
+        </ul>
+      ) : null}
+    </Bolum>
+  );
+}
+
 function Kullanim({ kullanim, okunamadi, eski, simdi }) {
   const pencere = KULLANIM_PENCERELERI;
   return (
@@ -222,18 +269,21 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
                 {kullanim.surumler.slice(0, GOSTERILEN_SURUM_SAYISI).map((surum) => (
                   <li key={surum.surum}>
                     <span className="surum-ad">{surum.surum}</span>
-                    <KapsamCubugu oran={kullanim.ay ? surum.sayi / kullanim.ay : 0} ton="notr" etiket={`${surum.surum} payı`} />
+                    <KapsamCubugu oran={surum.sayi / kullanim.dagilimdaki} ton="notr" etiket={`${surum.surum} payı`} />
                     <span className="surum-sayi">{sayiMetni(surum.sayi)}</span>
                   </li>
                 ))}
               </ul>
               {kullanim.kesildi ? (
-                <p className="satir-not">Dağılım yalnızca ilk {sayiMetni(kullanim.surumler.length)} cihazdan.</p>
+                <p className="satir-not">Dağılım yalnızca ilk {sayiMetni(kullanim.dagilimdaki)} cihazdan.</p>
               ) : null}
             </div>
           ) : null}
         </>
       ) : null}
+      <p className="satir-not dis-baglanti">
+        <a href={COKME_ADRESI} target="_blank" rel="noreferrer">Çökme raporlarını Firebase&apos;de aç</a>
+      </p>
     </Bolum>
   );
 }
@@ -247,7 +297,32 @@ function akisMetni(akis) {
   return `${AKIS_GUN} günde ${sayiMetni(akis.toplam)} bildirim, ${gonderim}`;
 }
 
-function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
+function gonderimMetni(gonderim) {
+  const { kabul, adet, gonderimSayisi, hataliSayisi } = gonderim;
+  let sonuc = `Google ${sayiMetni(adet)} mesajın ${kabul === adet ? 'hepsini' : `${sayiMetni(kabul)} tanesini`} kabul etti`;
+  if (kabul === null) sonuc = `${sayiMetni(adet)} mesajlık son gönderimin sonucu bilinmiyor`;
+  else if (kabul === 0) sonuc = `${sayiMetni(adet)} mesajın hiçbiri gönderilemedi`;
+  return hataliSayisi ? `${sonuc}. Son ${gonderimSayisi} gönderimin ${hataliSayisi} tanesi sorunlu.` : `${sonuc}.`;
+}
+
+function BildirimGonderimi({ gonderim, simdi }) {
+  return (
+    <li className="satir">
+      <div className="satir-ana">
+        <DurumIsareti ton={gonderim?.ton ?? 'iyi'} />
+        <span className="satir-ad">Son bildirim gönderimi</span>
+        <span className="satir-deger">{gonderim ? onceMetni(gonderim.zaman, simdi) : 'yok'}</span>
+      </div>
+      <div className="satir-alt">
+        <span className="satir-not">
+          {gonderim ? `${gonderimMetni(gonderim)} Telefona ulaşması ölçülemiyor.` : 'Henüz gönderim kaydı yok.'}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function UygulamaVerisi({ yayin, gonderim, kosularOkundu, okunamadi, eski, simdi }) {
   const zamani = yayin && !yayin.yok
     ? (yayin.yas === null ? 'üretim zamanı yok' : `${onceMetni(yayin.olusturma, simdi)} üretildi`)
     : null;
@@ -263,6 +338,7 @@ function UygulamaVerisi({ yayin, okunamadi, eski, simdi }) {
             </div>
             {yayin.yok ? null : <div className="satir-alt"><span className="satir-not">{akisMetni(yayin.akis)}</span></div>}
           </li>
+          {kosularOkundu ? <BildirimGonderimi gonderim={gonderim} simdi={simdi} /> : null}
         </ul>
       ) : null}
     </Bolum>
@@ -307,8 +383,9 @@ export default function Durum({ yuk, simdi }) {
       <GenelKart genel={durum.genel} />
       <Alarmlar alarmlar={durum.alarmlar} {...bolumDurumu('alarmlar')} />
       <FiyatKosusu ozet={durum.fiyatKosusu} {...bolumDurumu('kosular')} />
-      <UygulamaVerisi yayin={durum.yayin} {...bolumDurumu('yayin')} />
+      <UygulamaVerisi yayin={durum.yayin} gonderim={durum.gonderim} kosularOkundu={!okunamadi('kosular')} {...bolumDurumu('yayin')} />
       <Markalar markalar={durum.markalar} {...bolumDurumu('markalar')} />
+      <IstasyonDegisimleri istasyonlar={durum.istasyonlar} {...bolumDurumu('istasyonlar')} />
       <Kullanim kullanim={durum.kullanim} {...bolumDurumu('kullanim')} />
       <Diger
         diger={durum.diger}

@@ -1,7 +1,9 @@
 import os
 import argparse
+import atexit
 import concurrent.futures
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,16 +62,18 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
-    # 82 bölge yerelde 273 sn, GitHub sunucusundan 300 sn sürdü (20-21 Ara
-    # 2026); varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540)
-    # durup elindekini yazar; 900 sn o bütçenin üstüne asılı bir bölgeyi ve iki
-    # markanın yazmasını sığdırır (hesap epdk_bot.py'de).
-    "epdk_bot.py": 900,
+    # Koşu yazmayla birlikte GitHub'da 351-490 sn sürdü (Ara 2026, bölgeler tek tek
+    # sorulurken); beşerli okuma yerelde 92 sn ama yazma ~105 sn daha ekliyor, yavaş
+    # günde varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540) durup
+    # elindekini yazar; 1100 sn o bütçenin üstüne asılı bir grubu, iki markanın
+    # yazmasını ve teyit beklemesini sığdırır (hesap epdk_bot.py'de).
+    "epdk_bot.py": 1100,
     # Koşu olağan hâlde ~6 sn. En kötü durum: üst üste iki asılı il (2 × 129 sn,
-    # http_utils.scrape_targets) + ~114 sn yazma = 372 sn. Koşunun toplam süresini
+    # http_utils.scrape_targets) + ~114 sn yazma + 90 sn teyit beklemesi
+    # (sanity_gate) = 462 sn. Koşunun toplam süresini
     # uzatmaz: aynı anda çalışan epdk_bot daha uzun sürebilir.
-    "total_bot.py": 420,
-    "tp_bot.py": 420,
+    "total_bot.py": 520,
+    "tp_bot.py": 520,
     "news_bot.py": 90,
 }
 
@@ -455,11 +459,12 @@ def main():
     if args.mode in ("stations", "all"):
         _run_bot_group(STATION_BOTS, failures=failures, outages=outages, mode=args.mode)
 
-    # epdk_bot bu dosyaya öbür markaların bildirimlerini de yazar (yedek_fiyat.py).
-    yedek_dosyasi = os.path.join(tempfile.mkdtemp(prefix="fullet-"), "epdk_yedek.json")
-    os.environ[YEDEK_DOSYASI_DEGISKENI] = yedek_dosyasi
-
+    yedek_dosyasi = ""
     if args.mode in ("prices", "all"):
+        # epdk_bot bu dosyaya öbür markaların bildirimlerini de yazar (yedek_fiyat.py).
+        gecici = tempfile.mkdtemp(prefix="fullet-")
+        atexit.register(shutil.rmtree, gecici, ignore_errors=True)
+        yedek_dosyasi = os.environ[YEDEK_DOSYASI_DEGISKENI] = os.path.join(gecici, "epdk_yedek.json")
         _run_bot_group(PRICE_BOTS, failures=failures, outages=outages, mode=args.mode)
 
     if args.mode in ("news", "all"):

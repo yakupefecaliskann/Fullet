@@ -3,7 +3,7 @@ import {
 } from 'vitest';
 
 import {
-  BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, MARKALAR,
+  BILDIRIM_KOSUSU, BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, GOSTERILEN_GONDERIM_SAYISI, MARKALAR,
 } from '../src/ozet.js';
 import {
   CEVRIMDISI, SATIR_TAVANI, adminMi, birlestir, durumuYukle, okumaHatasiMetni, yayinOku, yetkiBosluguYakala,
@@ -91,7 +91,7 @@ describe('durumuYukle', () => {
     const sonuc = await durumuYukle(istemci, SIMDI);
     expect(sonuc.hatalar).toEqual([]);
     expect(Object.keys(sonuc.veri).sort()).toEqual([...BOLUMLER].sort());
-    expect(sonuc.veri.kosular).toHaveLength(FIYAT_BOTLARI.length + DIGER_BOTLAR.length);
+    expect(sonuc.veri.kosular).toHaveLength(FIYAT_BOTLARI.length + DIGER_BOTLAR.length + 1);
     expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
@@ -104,6 +104,7 @@ describe('durumuYukle', () => {
     expect(limitler).toEqual(Object.fromEntries([
       ...FIYAT_BOTLARI.map((bot) => [bot, GECMIS_KOSU_SAYISI]),
       ...DIGER_BOTLAR.map((bot) => [bot, 1]),
+      [BILDIRIM_KOSUSU, GOSTERILEN_GONDERIM_SAYISI],
     ]));
   });
 
@@ -123,7 +124,7 @@ describe('durumuYukle', () => {
       ? { count: null, error: new Error('timeout') }
       : saglikliYanit(tablo, zincir)));
     const sonuc = await durumuYukle(istemci, SIMDI);
-    expect(sonuc.hatalar.map((h) => h.bolum)).toEqual(['markalar']);
+    expect(sonuc.hatalar.map((h) => h.bolum)).toEqual(['markalar', 'istasyonlar']);
   });
 
   it('doğrulama izi yoksa son_guncelleme kullanılır (ops_report gibi)', async () => {
@@ -225,11 +226,11 @@ describe('okumaHatasiMetni', () => {
 describe('yetkiBosluguYakala', () => {
   it('hiç koşu kaydı yoksa yöneticiye açık bölümler okunamadı sayılır', () => {
     const { veri, hatalar } = yetkiBosluguYakala(
-      { kosular: [], alarmlar: [], kullanim: { sayim: {} }, markalar: {}, haber: {} },
+      { kosular: [], alarmlar: [], istasyonlar: [], kullanim: { sayim: {} }, markalar: {}, haber: {} },
       [],
     );
     expect(Object.keys(veri).sort()).toEqual(['haber', 'markalar']);
-    expect(hatalar.map((h) => h.bolum)).toEqual(['kosular', 'alarmlar', 'kullanim']);
+    expect(hatalar.map((h) => h.bolum)).toEqual(['kosular', 'alarmlar', 'istasyonlar', 'kullanim']);
   });
 
   it('koşu kaydı varsa ya da koşular zaten okunamadıysa dokunmaz', () => {

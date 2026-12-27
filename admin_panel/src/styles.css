@@ -194,6 +194,16 @@ h3 {
   padding: 0 8px;
 }
 
+.satir-not.dis-baglanti {
+  margin-top: 12px;
+}
+
+.dis-baglanti a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 /* ---- durum işareti: biçim + renk + erişilebilir ad ---- */
 
 .isaret {
@@ -530,6 +540,10 @@ h3 {
 
 .acilir summary::-webkit-details-marker {
   display: none;
+}
+
+.acilir .satir-ana {
+  flex: 1;
 }
 
 .acilir-ok {

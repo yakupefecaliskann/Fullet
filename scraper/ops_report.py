@@ -15,7 +15,7 @@ from db_utils import (
 )
 from freshness import STALE_MAX_HOURS, age_hours
 from known_outages import active_outage_for_brand
-from models import USER_VISIBLE_STATUSES, is_shown_price
+from models import EXPECTED_FUELS, USER_VISIBLE_STATUSES, is_shown_price
 from sayfalama import tum_satirlar
 
 try:
@@ -51,19 +51,6 @@ MIN_ACTIVE_STATIONS = {
     "Opet": 1100,
     "Petrol Ofisi": 2200,
     "Aytemiz": 780,
-}
-
-# Her markanın kaynağının gerçekten verdiği yakıtlar. Kapsam kontrolü yalnızca
-# bunlara bakar: TotalEnergies, Opet, TP ve Aytemiz kaynakları LPG vermiyor;
-# onların LPG'sizliği arıza değildir. Shell'in LPG'si EPDK'da var ama hangi
-# istasyonun LPG sattığı bilinmediği için yazılmıyor (bkz. epdk_bot.py).
-EXPECTED_FUELS = {
-    "Shell": ("Kursunsuz 95", "Motorin"),
-    "TotalEnergies": ("Kursunsuz 95", "Motorin"),
-    normalize_brand("TP"): ("Kursunsuz 95", "Motorin"),
-    "Opet": ("Kursunsuz 95", "Motorin"),
-    "Petrol Ofisi": ("Kursunsuz 95", "Motorin", "LPG"),
-    "Aytemiz": ("Kursunsuz 95", "Motorin"),
 }
 
 # Beklenen her yakıt, aktif istasyonların en az bu payında gösterilebilir

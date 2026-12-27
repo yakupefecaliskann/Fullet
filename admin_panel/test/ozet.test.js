@@ -15,6 +15,8 @@ import {
   genelDurum,
   kosuGecmisi,
   kosuTonu,
+  gonderimOzeti,
+  istasyonDegisimleri,
   kullanimOzeti,
   markaDurumu,
   yayinDurumu,
@@ -302,6 +304,35 @@ describe('genelDurum', () => {
   });
 });
 
+describe('gonderimOzeti', () => {
+  const gonderim = (status, saat, targets_ok) => kosu('bildirim.py', status, saat, { targets_ok, targets_total: 81 });
+
+  it('en yeni gönderimi ve sorunlu sayısını verir, öbür koşuları saymaz', () => {
+    const ozet = gonderimOzeti([gonderim('failed', 50, null), gonderim('success', 2, 81), kosu('news_bot.py', 'failed', 1)]);
+    expect(ozet).toEqual({ zaman: saatOnce(2), kabul: 81, adet: 81, ton: 'iyi', gonderimSayisi: 2, hataliSayisi: 1 });
+    expect(gonderimOzeti([gonderim('failed', 1, null)])).toMatchObject({ kabul: null, ton: 'kotu' });
+  });
+
+  it('gönderim yoksa null', () => {
+    expect(gonderimOzeti([kosu('po_bot.py', 'success', 1)])).toBeNull();
+    expect(gonderimOzeti(undefined)).toBeNull();
+  });
+});
+
+describe('istasyonDegisimleri', () => {
+  it('kapananı izlenenden ayırır, en yeniyi başa alır', () => {
+    const satir = (id, listede_yok_ilk, kapanma_tarihi = null) => ({ id, listede_yok_ilk, kapanma_tarihi });
+    const { kapanan, izlenen } = istasyonDegisimleri([
+      satir('a', '2026-12-20T01:00:00Z', '2026-12-27T01:00:00Z'),
+      satir('b', '2026-12-27T01:00:00Z'),
+      satir('c', '2026-12-13T01:00:00Z', '2027-01-03T01:00:00Z'),
+      satir('elle', null, '2026-12-28T01:00:00Z'),
+    ]);
+    expect(kapanan.map((s) => s.id)).toEqual(['c', 'elle', 'a']);
+    expect(izlenen.map((s) => s.id)).toEqual(['b']);
+  });
+});
+
 describe('acikAlarmlar ve kullanimOzeti', () => {
   it('önce hata, sonra en yeni; kapalılar düşer', () => {
     const a = acikAlarmlar([
@@ -317,6 +348,7 @@ describe('acikAlarmlar ve kullanimOzeti', () => {
     const k = kullanimOzeti({ simdi: 1, gun: 2, hafta: 3, ay: 4, yeniHafta: 1 },
       [{ app_version: '1.0.6' }, { app_version: '1.0.7' }, { app_version: '1.0.10' }, { app_version: null }, { app_version: '1.0.7' }]);
     expect(k.surumler.map((s) => s.surum)).toEqual(['1.0.7', '1.0.10', '1.0.6', 'bilinmiyor']);
+    expect(k.dagilimdaki).toBe(5);
   });
 });
 

@@ -30,12 +30,13 @@ import os
 import statistics
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from xml.etree import ElementTree
 
+import epdk_soap
 from http_utils import HTTP
 
 try:
@@ -48,6 +49,7 @@ UC_NOKTA = (
     ".bildirimPetrolAkaryakitFiyatlariHttpSoap11Endpoint"
 )
 SORGU_NO = 72
+SATIR_ETIKETI = "PetrolPiyasasiIllereGoreAkaryakitFiyatlari"
 
 # EPDK'daki marka adı → Fullet marka adı.
 MARKALAR = {"SHELL": "Shell", "OPET": "Opet"}
@@ -102,8 +104,12 @@ BOLGE_KODLARI = tuple(
 # geliyordu.
 MAX_BILDIRIM_YASI = timedelta(days=21)
 
-# Servis yanıtı bir il için ~3 sn sürüyor. Aradaki kısa bekleme, 82 isteği
-# kamu servisine art arda yığmamak için.
+# Servis yanıtı bir il için ~5 sn sürüyor. EPDK 24-27 Aralık 2026 gecelerinin dördünde de
+# en geç 00:25:30 (TSİ) sularında kesildi; bölgeler tek tek sorulurken 00:20 koşusu son
+# 7-11 bölgeyi okuyamıyordu. Kamu servisine aynı anda en çok bu kadar istek gider (LPG
+# okuması da kullanır); 82 bölge yerelde tek tek 273 sn, beşerli 92 sn sürdü ve yanıtlar
+# yavaşlamadı. Gruplar arasındaki kısa bekleme istekleri art arda yığmamak için.
+ES_ZAMANLI = 5
 ISTEK_ARASI_SN = 0.5
 ZAMAN_ASIMI = (5, 30)
 
@@ -117,22 +123,23 @@ TSI = timezone(timedelta(hours=3))
 # arası en büyük sapma benzinde %2,6, motorinde %2,3'tü.
 AYKIRI_ORAN = 0.10
 
-# Üst üste bu kadar bölge okunamazsa servis erişilemez sayılır ve kalan bölgeler
-# sorulmaz. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
-# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 900 sn'lik
-# zaman aşımına kadar bekler, ikinci denemeyle koşuya ~25 dk eklerdi ve hiçbir şey
-# yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
-ARDISIK_HATA_SINIRI = 5
+# Üst üste bu kadar bölge (iki grup) okunamazsa servis erişilemez sayılır ve kalan
+# bölgeler sorulmaz; tek grubu düşüren kısa kesinti koşuyu bitirmez. Ulaşılamayan
+# servise bölge başına ~30 sn (bağlantı zaman aşımı + oturumun yeniden denemeleri)
+# harcanır; sınır olmasa bot her denemede süre bütçesini boşa harcardı. Tek tük bölge hatası sınıra ulaşmaz.
+ARDISIK_HATA_SINIRI = 2 * ES_ZAMANLI
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
-# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 900 sn'de
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 1100 sn'de
 # öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
 # bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
 # okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma marka başına ~110 sn (PO ve
-# Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn: pay dar,
-# ama üç en kötü durumun aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
+# Aytemiz'in tam koşuları en çok 114 sn) ve fiyatı reddedilen marka teyit için
+# 90 sn bekler (sanity_gate). 540 + 129 + 2 × (114 + 90) = 1077 sn: pay dar, ama
+# bütün en kötü durumların aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
-# olağan sürenin ~1,8 katı.
+# olağan sürenin ~1,8 katı. Bunlar bölgeler tek tek sorulurkenki ölçümlerdir; gruplarla
+# süre kısalır, pay büyür.
 SURE_BUTCESI_SN = 540
 
 
@@ -145,30 +152,13 @@ class Bildirim:
     tarih: date
 
 
-def istek_govdesi(bolge_kodu: str) -> str:
-    return (
-        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
-        'xmlns:gen="http://genel.service.ws.epvys.g222.tubitak.gov.tr/">'
-        "<soapenv:Header/><soapenv:Body><gen:genelSorgu>"
-        f"<sorguNo>{SORGU_NO}</sorguNo><parametreler>{bolge_kodu}</parametreler>"
-        "</gen:genelSorgu></soapenv:Body></soapenv:Envelope>"
-    )
-
-
 def yaniti_coz(soap_metni: str) -> list[Bildirim]:
     """SOAP yanıtındaki bildirimlerden tanınan marka ve yakıtları döndürür.
 
-    Sonuç XML'i `<return>` öğesinin içinde metin olarak gelir (kaçışlı ya da
-    CDATA); XML ayrıştırıcısı ikisini de aynı metne çevirir. Fiyatı ya da
-    tarihi okunamayan satır atlanır.
+    Fiyatı ya da tarihi okunamayan satır atlanır.
     """
-    zarf = ElementTree.fromstring(soap_metni)
-    donus = next((e for e in zarf.iter() if e.tag.rsplit("}", 1)[-1] == "return"), None)
-    if donus is None or not (donus.text or "").strip():
-        return []
     bildirimler = []
-    for satir in ElementTree.fromstring(donus.text.strip()):
-        alan = {c.tag: (c.text or "").strip() for c in satir}
+    for alan in epdk_soap.satirlar(soap_metni, SATIR_ETIKETI):
         firma = alan.get("FirmaMarkasi", "")
         marka = MARKALAR.get(firma) or YEDEK_MARKALAR.get(firma)
         yakit = YAKITLAR.get(alan.get("YakitTipi", ""))
@@ -244,7 +234,7 @@ def aykirilari_ayikla(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
             orta = medyan[(kayit["marka"], yakit)]
             if abs(fiyat - orta) > AYKIRI_ORAN * orta:
                 print(f"[WARN] EPDK {kayit['marka']} {kayit['il']} {yakit}: {fiyat} TL, iller "
-                      f"medyanı {orta:.2f} TL; aykırı, yazılmadı.")
+                      f"medyanı {orta:.2f} TL; aykırı, alınmadı.")
             else:
                 fiyatlar[yakit] = fiyat
         if fiyatlar:
@@ -267,21 +257,14 @@ def tam_kayitlar(kayitlar: list[dict[str, Any]]) -> list[dict[str, Any]]:
         eksik = sorted(beklenen - set(kayit["fiyatlar"]))
         if eksik:
             print(f"[WARN] EPDK {kayit['marka']} {kayit['il']}: güncel {', '.join(eksik)} yok; "
-                  "il bu koşuda yazılmadı.")
+                  "il bu koşuda alınmadı.")
         else:
             tam.append(kayit)
     return tam
 
 
 def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
-    yanit = oturum.post(
-        UC_NOKTA,
-        data=istek_govdesi(bolge_kodu).encode("utf-8"),
-        headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"},
-        timeout=ZAMAN_ASIMI,
-    )
-    yanit.raise_for_status()
-    return yaniti_coz(yanit.text)
+    return yaniti_coz(epdk_soap.sor(oturum, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, bolge_kodu))
 
 
 def kazi(
@@ -290,74 +273,100 @@ def kazi(
     bekle: Callable[[float], None] = time.sleep,
     bugun: date | None = None,
     saat: Callable[[], float] = time.monotonic,
+    es_zamanli: int = ES_ZAMANLI,
 ) -> tuple[list[dict[str, Any]], int, int]:
-    """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
+    """Bütün bölgeleri `es_zamanli` büyüklükte gruplarla sorar.
 
-    Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
+    Döner: (kayıtlar, yanıt veren bölge, toplam bölge).
+
+    Bir bölgenin hatası koşuyu durdurmaz: düşen bölgeler sonda bir kez daha sorulur,
+    yine okunamazsa o ilin fiyatı bu koşuda tazelenmez.
     Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
     görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
-    SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
+    SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz.
     """
     bolgeler = list(bolgeler)
     bugun = bugun or datetime.now(TSI).date()
     baslangic = saat()
     bildirimler: list[Bildirim] = []
     bolge_illeri: dict[str, set[str]] = {}
-    basarili = 0
-    ardisik_hata = 0
-    for sira, kod in enumerate(bolgeler):
-        if sira:
-            if saat() - baslangic > SURE_BUTCESI_SN:
-                print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan "
-                      f"{len(bolgeler) - sira} bölge sorulmadı.")
-                break
-            bekle(ISTEK_ARASI_SN)
+
+    def dene(kod: str) -> list[Bildirim] | None:
         try:
-            yanit = sor(kod)
-            bildirimler.extend(yanit)
-            bolge_illeri[kod] = {b.il for b in yanit}
-            basarili += 1
-            ardisik_hata = 0
+            return sor(kod)
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
             print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
-            ardisik_hata += 1
+            return None
+
+    def gruplari_sor(havuz: ThreadPoolExecutor, kodlar: list[str]) -> list[str]:
+        """Okunamayan bölgeler; servis erişilemez sayıldıysa ya da süre dolduysa boş."""
+        ardisik_hata = 0
+        dusen = []
+        for bas in range(0, len(kodlar), es_zamanli):
+            kalan = len(kodlar) - bas
             if ardisik_hata >= ARDISIK_HATA_SINIRI:
-                print(
-                    f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
-                    f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
-                )
-                break
+                print(f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
+                      f"erişilemez sayıldı; kalan {kalan} bölge sorulmadı.")
+                return []
+            if saat() - baslangic > SURE_BUTCESI_SN:
+                print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan {kalan} bölge sorulmadı.")
+                return []
+            if bas:
+                bekle(ISTEK_ARASI_SN)
+            grup = kodlar[bas:bas + es_zamanli]
+            for kod, yanit in zip(grup, havuz.map(dene, grup)):
+                if yanit is None:
+                    ardisik_hata += 1
+                    dusen.append(kod)
+                    continue
+                ardisik_hata = 0
+                bildirimler.extend(yanit)
+                bolge_illeri[kod] = {b.il for b in yanit}
+        return dusen
+
+    with ThreadPoolExecutor(es_zamanli) as havuz:
+        dusen = gruplari_sor(havuz, bolgeler)
+        if bolge_illeri:  # hiçbiri okunamadıysa servis kapalıdır
+            gruplari_sor(havuz, dusen)
     kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
     for marka in MARKALAR.values():
         fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
         eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
         if eksik:
             print(f"[WARN] EPDK {marka}: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
-    return kayitlar, basarili, len(bolgeler)
+    return kayitlar, len(bolge_illeri), len(bolgeler)
 
 
-def kayip_marka_alarmi(kayitlar: list[dict[str, Any]], alarm_ac: Callable[..., None],
+def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[..., None],
                        alarm_kapat: Callable[..., None]) -> None:
-    """Hiç fiyatı gelmeyen marka için kendi hata alarmını açar, gelince kapatır.
+    """Hiç fiyatı gelmeyen marka için kendi alarmını açar, gelince kapatır.
 
     Kapsam uyarısı (run_all_bots) tek eksik ille bütün bir markanın kaybını aynı
-    başlıkla bildirir; o uyarı zaten açıksa Discord'a yeni mesaj gitmezdi.
+    başlıkla bildirir; o uyarı zaten açıksa Discord'a yeni mesaj gitmezdi. Yedek
+    markaların kaybını ise başka hiçbir denetim görmez: fiyatları kendi sitelerinden
+    gelmeye devam eder, yalnızca yedekleri ve ikinci kaynakları kalmaz.
     """
-    gelen = {kayit["marka"] for kayit in kayitlar}
-    for marka in MARKALAR.values():
+    gelen = {kayit["marka"] for kayit in bildirimler}
+    for marka in [*MARKALAR.values(), *YEDEK_MARKALAR.values()]:
         baslik = f"{marka}: EPDK'dan hiç fiyat gelmedi"
         if marka in gelen:
             alarm_kapat(source="epdk", title=baslik)
-        else:
-            alarm_ac(severity="error", source="epdk", title=baslik,
-                     message=f"{marka} için bir ilde bile güncel fiyat yok. Marka adı değişmiş ya da "
-                             "bildirim kesilmiş olabilir; fiyatlar 48 saat sonra gizlenir.")
+            continue
+        asil = marka in KAYNAKLAR
+        sonuc = ("fiyatlar 48 saat sonra gizlenir" if asil else
+                 "fiyatı kendi sitesinden geliyor ama yedeği ve ikinci kaynak denetimi yok")
+        alarm_ac(severity="error" if asil else "warning", source="epdk", title=baslik,
+                 message=f"{marka} için bir ilde bile güncel fiyat yok. EPDK'daki marka adı değişmiş ya da "
+                         f"bildirim kesilmiş olabilir; {sonuc}.")
 
 
 def yedegi_kaydet(kayitlar: list[dict[str, Any]]) -> None:
-    """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse)."""
+    """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse).
+
+    Bot başarısız olunca yeniden koşar; boş kalan ikinci okuma ilkinin dosyasını ezmez.
+    """
     yol = os.environ.get(YEDEK_DOSYASI_DEGISKENI)
-    if yol:
+    if yol and kayitlar:
         Path(yol).write_text(json.dumps(kayitlar, ensure_ascii=False), encoding="utf-8")
 
 
@@ -379,7 +388,7 @@ def main() -> int:
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
           f"{fiyatli}/{hedef} marka × bölgede güncel fiyat var.")
     if yanit_veren:  # servis tümden kapalıysa botun kendi alarmı yeter
-        kayip_marka_alarmi(kayitlar, create_system_alert, resolve_system_alerts)
+        kayip_marka_alarmi(bildirimler, create_system_alert, resolve_system_alerts)
     ozet = save_to_supabase(kayitlar)
     print(f"[OK] EPDK finished in {(datetime.now() - baslangic).total_seconds():.1f}s.")
     return finish_bot_run(
