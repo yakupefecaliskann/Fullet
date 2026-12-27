@@ -62,10 +62,11 @@ BOT_TIMEOUTS_SECONDS = {
     # 188 sn sürüyor. CI runner'ı ve kaynak yavaşladığında 600'e çarpmak,
     # tamamlanmak üzere olan bir kazımayı öldürürdü.
     "shell_station_bot.py": 900,
-    # 82 bölge yerelde 273 sn, GitHub sunucusundan 300 sn sürdü (20-21 Ara
-    # 2026); varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540)
-    # durup elindekini yazar; 900 sn o bütçenin üstüne asılı bir bölgeyi ve iki
-    # markanın yazmasını sığdırır (hesap epdk_bot.py'de).
+    # Koşu yazmayla birlikte GitHub'da 351-490 sn sürdü (Ara 2026, bölgeler tek tek
+    # sorulurken); beşerli okuma yerelde 92 sn ama yazma ~105 sn daha ekliyor, yavaş
+    # günde varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540) durup
+    # elindekini yazar; 900 sn o bütçenin üstüne asılı bir grubu ve iki markanın
+    # yazmasını sığdırır (hesap epdk_bot.py'de).
     "epdk_bot.py": 900,
     # Koşu olağan hâlde ~6 sn. En kötü durum: üst üste iki asılı il (2 × 129 sn,
     # http_utils.scrape_targets) + ~114 sn yazma = 372 sn. Koşunun toplam süresini
