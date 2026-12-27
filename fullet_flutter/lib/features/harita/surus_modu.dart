@@ -102,6 +102,7 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
 
   StreamSubscription<Position>? _konumAboneligi;
   bool _acik = false;
+  bool _arkaPlanda = false;
   bool _haritaGorunur = true;
   bool _basliyor = false;
   String? _hata;
@@ -179,7 +180,8 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
         maxResults: _cekimEnFazlaIstasyon,
       ));
       _kamerayiTasi(konum);
-      _konumuDinle();
+      // Konum beklenirken uygulamadan çıkıldıysa [surdur] dinler.
+      if (!_arkaPlanda) _konumuDinle();
       if (_haritaGorunur) unawaited(_ekraniAcikTut(true));
     } on Object catch (hata) {
       appLog('Sürüş takibi başlatılamadı: $hata');
@@ -193,11 +195,13 @@ class SurusModuDenetleyicisi extends ChangeNotifier {
   /// Uygulama arka plana geçti: takip açık kalır ama konum dinlenmez. Android
   /// 10'dan eskisinde konum arka planda da akar, pil harcardı.
   void duraklat() {
+    _arkaPlanda = true;
     _konumAboneligi?.cancel();
     _konumAboneligi = null;
   }
 
   void surdur() {
+    _arkaPlanda = false;
     if (_acik && _konumAboneligi == null) _konumuDinle();
   }
 

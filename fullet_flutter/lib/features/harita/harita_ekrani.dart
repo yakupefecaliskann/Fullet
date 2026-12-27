@@ -285,12 +285,12 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
     final prefs = context.read<UserPreferencesProvider>();
     final selectedFuel = prefs.selectedFuel;
     final zoom = _currentZoom;
+    final secili = _visibleStation;
     final displayStations = haritaIstasyonlari(
       _stations,
       fuelType: selectedFuel,
       selectedBrands: _selectedBrands,
-      secili: _visibleStation,
-    );
+    ).where((istasyon) => istasyon.id != secili?.id).toList(growable: false);
     final markerFutures = <Future<Marker>>[];
     final yogunluk = MediaQuery.devicePixelRatioOf(context);
 
@@ -334,12 +334,23 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
           selectedFuel: selectedFuel,
           compact: useCompactMarkers,
           yogunluk: yogunluk,
-          selectedStationId: _visibleStation?.id,
           onTap: () {
             _selectStation(station);
           },
         ));
       }
+    }
+    // Paneli açık istasyon süzgece, kümeye ya da seyreltmeye takılmadan çizilir:
+    // aramadan seçilen, seçili yakıtı satmayabilir.
+    if (secili != null && secili.latitude != null && secili.longitude != null) {
+      markerFutures.add(istasyonIsaretcisi(
+        station: secili,
+        selectedFuel: selectedFuel,
+        compact: false,
+        yogunluk: yogunluk,
+        onTap: () => _selectStation(secili),
+        secili: true,
+      ));
     }
 
     final markerList = await Future.wait(markerFutures);
@@ -566,12 +577,12 @@ class _HaritaEkraniState extends State<HaritaEkrani> {
   Widget build(BuildContext context) {
     final prefs = context.watch<UserPreferencesProvider>();
     final bosHarita = !_isLoading &&
+        _visibleStation == null &&
         !_haritasiz &&
         haritaIstasyonlari(
           _stations,
           fuelType: prefs.selectedFuel,
           selectedBrands: _selectedBrands,
-          secili: _visibleStation,
         ).isEmpty;
     // Alta sabitlenen kontroller altlarındaki çubuğun arkasında kalmasın diye
     // bu değer kadar yukarı kayar. AnaKabuk'un içinde değer 0: Scaffold,

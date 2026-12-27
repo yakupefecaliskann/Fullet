@@ -157,6 +157,20 @@ void main() {
     d.denetleyici.dispose();
   });
 
+  test('konum beklenirken arka plana geçilirse dönünce dinlenir', () async {
+    final konum = Completer<Position>();
+    final d = _Duzenek(anlik: () => konum.future);
+    final baslama = d.denetleyici.baslat();
+    await pumpEventQueue();
+    d.denetleyici.duraklat();
+    konum.complete(_konum(_baslangic.latitude, _baslangic.longitude));
+    await baslama;
+    expect((d.dinleniyor, d.denetleyici.acik), (false, true));
+    d.denetleyici.surdur();
+    expect(d.dinleniyor, isTrue);
+    d.denetleyici.dispose();
+  });
+
   test('başka sekmedeyken telefonun ekranı açık tutulmaz', () async {
     final d = _Duzenek();
     await d.denetleyici.baslat();

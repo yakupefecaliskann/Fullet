@@ -222,7 +222,7 @@ class _IlFiyatiNotu extends StatelessWidget {
           const SizedBox(width: PanoOlcu.bosluk),
           Expanded(
             child: Text(
-              'Markalar fiyatı il düzeyinde yayımlar; istasyonda birkaç kuruş '
+              'Markalar fiyatı il düzeyinde yayımlar; istasyondaki fiyat '
               'farklı olabilir. Sıralama alfabetik.',
               style: Theme.of(context).textTheme.bodySmall,
             ),

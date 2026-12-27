@@ -13,8 +13,8 @@ Future<Marker> istasyonIsaretcisi({
   required String selectedFuel,
   required bool compact,
   required double yogunluk,
-  required String? selectedStationId,
   required VoidCallback onTap,
+  bool secili = false,
 }) async {
   final latitude = station.latitude;
   final longitude = station.longitude;
@@ -24,7 +24,6 @@ Future<Marker> istasyonIsaretcisi({
   final stationId = station.id.isNotEmpty
       ? station.id
       : '${station.brand}-$latitude-$longitude';
-  final isSelected = station.id.isNotEmpty && station.id == selectedStationId;
   final icon = await MarkerIconFactory.stationPrice(
     brand: station.brand,
     priceText: priceNum == null ? '' : tlMetni(priceNum),
@@ -32,7 +31,7 @@ Future<Marker> istasyonIsaretcisi({
     priceStatus: priceStatus,
     compact: compact,
     yogunluk: yogunluk,
-    isSelected: isSelected,
+    isSelected: secili,
     isLowPriority: station.isLowPriority,
   );
 
@@ -41,7 +40,7 @@ Future<Marker> istasyonIsaretcisi({
     position: LatLng(latitude!, longitude!),
     icon: icon,
     alpha: hasPrice ? 1.0 : 0.5,
-    zIndexInt: isSelected ? 1 : 0,
+    zIndexInt: secili ? 1 : 0,
     onTap: onTap,
   );
 }

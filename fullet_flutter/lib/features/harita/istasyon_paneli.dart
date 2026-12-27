@@ -166,7 +166,7 @@ class IstasyonPaneli extends StatelessWidget {
     return [
       '$dogrulama${fiyat.isStale ? ', değişmiş olabilir' : ''}.',
       fiyat.isRegionalScope
-          ? 'Markanın bu il için bildirdiği fiyat. Pompada birkaç kuruş farklı '
+          ? 'Markanın bu il için bildirdiği fiyat. Pompadaki fiyat farklı '
               'olabilir.'
           : 'Bu istasyonun kendi fiyatı.',
       ...lpgBelirsiz,

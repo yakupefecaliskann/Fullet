@@ -395,6 +395,29 @@ void main() {
     await _biraz(tester);
   });
 
+  testWidgets('aramadan seçilen istasyon seçili yakıtı satmasa da işaretlenir',
+      (tester) async {
+    await hazir(tester);
+    Set<String> isaretler() =>
+        {for (final m in _harita(tester).markers) m.markerId.value};
+    expect(isaretler(), isNot(contains('9')));
+    await tester.tap(find.byType(HaritaAramaAlani));
+    await tester.pump();
+    tester
+        .widget<IstasyonAramaSayfasi>(find.byType(IstasyonAramaSayfasi))
+        .onStationSelected(Station.fromJson({
+          ..._istasyon,
+          'id': 9,
+          'fiyatlar': [
+            {'yakit_tipi': 'LPG', 'fiyat': '35', 'price_status': 'fresh'},
+          ],
+        }));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await _biraz(tester);
+    expect(isaretler(), contains('9'));
+  });
+
   /// Telefonun ekran okuyucusunu açar ya da kapatır.
   Future<void> ekranOkuyucu(WidgetTester tester, bool acik) async {
     okuyucu.bildir(acik);
