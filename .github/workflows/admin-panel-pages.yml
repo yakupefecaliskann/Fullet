@@ -315,12 +315,22 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --require-hashes -r scraper/requirements-bildirim.txt
 
-      # Yarıda düşerse kalan bildirimler kaybolur ve iş kırmızıya döner. Bu işi
-      # yeniden çalıştırmak bir şey göndermez: bildirim.py karar ile gönderimin
-      # deneme numarası farklıysa reddeder.
+      # Yarıda düşerse iş kırmızıya döner; telefona gitmediği kesin olanları sonraki
+      # otopilot koşusu gönderir. Bu işi yeniden çalıştırmak bir şey göndermez:
+      # bildirim.py karar ile gönderimin deneme numarası farklıysa reddeder.
       - name: Send notifications
         id: gonder
         working-directory: ./scraper
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: python bildirim.py gonder --dosya ../yeni-yayin/gonderilecek.json --deneme "${{ github.run_attempt }}"
+        run: >-
+          python bildirim.py gonder --dosya ../yeni-yayin/gonderilecek.json
+          --kalan-dosya ../bildirim-kalan/kalan.json --deneme "${{ github.run_attempt }}"
+
+      # otopilot'un "Restore undelivered notifications" adımı okur; yol aynı olmalı.
+      - name: Keep undelivered notifications for the next run
+        if: ${{ always() && steps.gonder.outputs.kalan > 0 }}
+        uses: actions/cache/save@v6
+        with:
+          path: bildirim-kalan
+          key: bildirim-kalan-v1-${{ github.run_id }}-${{ github.run_attempt }}

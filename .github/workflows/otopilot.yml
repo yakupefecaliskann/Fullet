@@ -318,6 +318,16 @@ jobs:
           key: yayin-v1-s1-${{ github.run_id }}
           restore-keys: yayin-v1-s1-
 
+      # Son gönderimde telefona gitmediği kesin olan bildirimler (Pages iş akışının
+      # gonder işi kaydeder); karar onları tamamlar. Kayıt yoksa kalan yoktur.
+      - name: Restore undelivered notifications
+        if: always() && steps.mode.outputs.dry_run == '0' && contains(fromJSON('["prices", "news", "all"]'), steps.mode.outputs.mode)
+        uses: actions/cache/restore@v6
+        with:
+          path: bildirim-kalan
+          key: bildirim-kalan-v1-${{ github.run_id }}
+          restore-keys: bildirim-kalan-v1-
+
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti
       # (scraper/yayin_verisi.py; alarm dışında yalnızca okur). Haber koşusu da üretir:
       # beklentiler haberden gelir. Yayın aşağıdaki `pages` işinde; service
@@ -360,7 +370,8 @@ jobs:
           GONDER=()
           if [ "$FCM_VAR" = "true" ]; then GONDER=(--gonder); fi
           python bildirim.py karar --klasor ../yayin \
-            --onceki-dosya ../yayin-son/v1/bildirimler.json --deneme "${{ github.run_attempt }}" "${GONDER[@]}"
+            --onceki-dosya ../yayin-son/v1/bildirimler.json --kalan-dosya ../bildirim-kalan/kalan.json \
+            --deneme "${{ github.run_attempt }}" "${GONDER[@]}"
 
       # Karar düşerse fiyat verisi yine yayınlanır: bildirim akışı yayınlanmaz,
       # hiçbir şey gönderilmez, adım kırmızı kalır. Sonraki koşu akışı önbellekte

@@ -192,8 +192,8 @@ FIREBASE_SERVICE_ACCOUNT     (zam bildirimleri, B8; isteğe bağlı)
 olarak. `project_id`, `client_email` ve `private_key` alanları gerekir. Hesabın
 rolü yalnızca bildirim göndermeye yetmeli ("Firebase Cloud Messaging API Admin").
 Secret yokken bildirim kararları gönderimsiz ("kuru") yazılır. Secret varken
-bozuksa kararlar "planlandi" yazılır, gönderim kırmızıya döner ve o koşunun
-bildirimleri kaybolur: ekledikten sonraki ilk zam bildirimini izleyin.
+bozuksa kararlar "planlandi" yazılır, gönderim kırmızıya döner ve mesajlar hâlâ
+doğruysa sonraki koşuya kalır: ekledikten sonraki ilk zam bildirimini izleyin.
 
 `SUPABASE_KEY` eski uyumluluk için fallback olarak kullanılabilir. Bu değer
 service-role key ise botlar yazabilir; anon key ise canlı yazma doğrulaması
@@ -244,6 +244,9 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   alır ve sorgu dizesini yok sayar. Önbellekte kayıt yoksa ilk kurulumdur: o
   anki olaylar gönderilmeden yazılır (en kötü hâl bir bildirimin kaçması; çift
   bildirim değil) ve uygulamadaki bildirim geçmişi sıfırlanır.
+- 22:00–08:00 arasında (TSİ) karar verilmez: önceki akış olduğu gibi yayınlanır,
+  günlükte "Sessiz saatler" yazar. Gece uygulanan zammın bildirimini 08:50 haber
+  koşusu gönderir (yaklaşık 08:54); o koşu düşerse sonraki koşu gönderir.
 - Denenen her gönderimde Google'ın kaç mesajı kabul ettiği `bot_runs`'a yazılır (`bildirim.py`,
   `targets_ok`/`targets_total`; boş `targets_ok`: iş yarıda düştü,
   sonuç bilinmiyor; yeniden çalıştırma kayıt yazmaz). Fullet Durum "Son bildirim
@@ -258,7 +261,12 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   hash'li `requirements-bildirim.txt`). Yalnızca yayın başarılı olduktan ve
   önbellek kaydı doğrulandıktan sonra koşar. Kayıt doğrulanamazsa iş kırmızıya
   döner ve hiçbir şey gönderilmez; sonraki koşu yeniden karar verir.
-- Gönderim yarıda düşerse kalan bildirimler kaybolur ve iş kırmızıya döner.
+- Gönderim yarıda düşerse iş kırmızıya döner. Telefona gitmediği kesin olan
+  mesajlar (denenmeyen, bağlantı kurulamayan, 400 ve 404 dışındaki HTTP hatası)
+  `bildirim-kalan-v1-<run_id>-<run_attempt>` önbelleğine yazılır; sonraki karar
+  hâlâ doğru olanları güncel fiyatla gönderir. Yanıtı gelmeyen istek yeniden
+  denenmez (Firebase almış olabilir). Koşucu ölürse kayıt yazılamaz, o
+  bildirimler kaybolur.
   **Pages işini ya da gonder işini yeniden çalıştırmak bir şey göndermez:**
   karar ile gönderimin deneme numarası farklıysa ya da karar 2 saatten eskiyse
   bildirim.py reddeder (ilk denemede giden konulara ikinci kez giderdi). Bütün
@@ -296,7 +304,8 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
     başarılı fiyat ya da haber koşusu düzeltir; o zamana kadar push yayını
     yapmayın.
 - "Bildirim gönderimi başarısız" (hata): `gonder` işi düştü ya da süresi doldu.
-  Bildirimlerin bir kısmı gitmiş olabilir; kalanlar yeniden gönderilmez.
+  Bildirimlerin bir kısmı gitmiş olabilir; gitmediği kesin olanları sonraki koşu
+  gönderir. Neden sürüyorsa (ör. bozuk Firebase anahtarı) alarm açık kalır.
 - "İl sayfaları üretilemedi" (uyarı): `/fiyat/<il>/` sayfaları önceki yayındaki
   hâliyle kaldı; uygulama verisi etkilenmez.
 
@@ -305,7 +314,7 @@ Bilinen sınırlar:
 - LPG zammı yalnızca Petrol Ofisi'nden izlenir: o kaynağın tek koşuluk bir hatası
   81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
   büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
-- İkinci marka olaya 24 saatten sonra katılırsa olay bildirilmez (bildirim.py).
+- İkinci marka olaya 34 saatten (bir gün ve sessiz saatler) sonra katılırsa olay bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
 - Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz. Fiyat koşuları
