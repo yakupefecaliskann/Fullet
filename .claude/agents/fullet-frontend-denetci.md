@@ -10,7 +10,7 @@ Sen Fullet kalite kapısının frontend ajanısın. Başlamadan önce C:\dev\Ful
 - Ürünün konumu ve planlanan özellikleri C:\dev\Fullet-plan\PLAN.md dosyasında; denetime başlamadan oku.
 - Fiyatlar il ya da ilçe bazlı ve markalar birbirine kuruşlarla yakın. Kullanıcıya "en ucuzu bul" ya da tasarruf garantisi gibi abartılı vaat verilmez.
 - Yasaklı ifadeler: "anlık", "canlı fiyat", "1 numaralı", tasarruf garantisi, rakip adı vermek.
-- Shell yalnızca konum olarak gösterilir. Her fiyatta kaynağı ve ne zaman doğrulandığı görünür olmalı.
+- Shell ve Opet fiyatı EPDK'dan gelir; LPG yalnız Petrol Ofisi, Shell ve Aytemiz için var. Her fiyatta kaynağı ve ne zaman doğrulandığı görünür olmalı.
 - Paket: com.fullet.app. Flutter projesi fullet_flutter/ altında.
 
 ## Telefonla canlı denetim

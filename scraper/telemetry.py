@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import requests
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -157,6 +159,9 @@ def _check_consecutive_failures(bot_name: str, current_status: str) -> None:
     except Exception as exc:
         print(f"[WARN] Consecutive failure check skipped: {exc}")
 
+WEBHOOK_BEKLEMESI_SN = 3
+
+
 def _send_discord_webhook(title: str, message: str, severity: str) -> None:
     webhook_url = get_env("DISCORD_WEBHOOK_URL")
     if not webhook_url:
@@ -170,15 +175,20 @@ def _send_discord_webhook(title: str, message: str, severity: str) -> None:
             "timestamp": datetime.now(timezone.utc).isoformat()
         }]
     }
-    try:
-        response = requests.post(webhook_url, json=payload, timeout=5)
-    except requests.RequestException as exc:
-        # Yalnızca hatanın türü: metni webhook adresini belirteciyle taşır ve Actions
-        # günlüğü herkese açıktır (GitHub adresin parçasını maskelemez).
-        print(f"[WARN] Discord bildirimi gönderilemedi: {type(exc).__name__}")
-        return
-    if not response.ok:
-        print(f"[WARN] Discord bildirimi reddedildi: HTTP {response.status_code}")
+    # Açık alarm için bir daha mesaj gönderilmez: kısa bir Discord hatası haberi
+    # tümden kaybettirmesin diye ikinci kez denenir.
+    for bekleme in (WEBHOOK_BEKLEMESI_SN, 0):
+        try:
+            response = requests.post(webhook_url, json=payload, timeout=5)
+        except requests.RequestException as exc:
+            # Yalnızca hatanın türü: metni webhook adresini belirteciyle taşır ve Actions
+            # günlüğü herkese açıktır (GitHub adresin parçasını maskelemez).
+            print(f"[WARN] Discord bildirimi gönderilemedi: {type(exc).__name__}")
+        else:
+            if response.ok:
+                return
+            print(f"[WARN] Discord bildirimi reddedildi: HTTP {response.status_code}")
+        time.sleep(bekleme)
 
 def create_system_alert(
     *,

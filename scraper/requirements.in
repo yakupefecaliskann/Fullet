@@ -1,0 +1,7 @@
+# Veri hattının doğrudan bağımlılıkları. Kurulan dosya requirements.txt'dir: geçişliler dahil
+# sabit ve hash'li; yoksa bir paketin yeni sürümü fiyat koşusunu bir gecede durdurabilir. Üretimi:
+#   uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes -o requirements.txt
+requests==2.33.0
+supabase==2.34.1
+python-dotenv==1.2.4
+beautifulsoup4==4.15.0

@@ -31,7 +31,7 @@ başında yazılıdır.
 Sayımlar sunucuda yapılır (`count` + `head`); telefon satır indirmez. Tek
 istisna sürüm dağılımıdır (son 30 günün cihaz satırları, en çok 1.000).
 İstasyon sayıları kullanıcının gördüğü (aktif ve görünür) istasyonlardır:
-istasyon tablosunun RLS'i yöneticiye de yalnızca bunları verir; gizlenen
+yönetici gizlenenleri de okuyabilir ama panel onları saymaz; gizlenen
 istasyonları ops_report'un kapsam alarmı yakalar.
 
 Okunamayan bölüm "temiz" sayılmaz, genel kararda "Okunamadı" olarak görünür;
@@ -70,8 +70,8 @@ VITE_SUPABASE_ANON_KEY=...
 ```
 
 İkonlar `python admin_panel/scripts/ikon_uret.py` ile üretilir: uygulama
-ikonunun pompası, ana ekranda onunla karışmasın diye ters renkte (kehribar
-zeminde siyah).
+ikonunun pompası, ana ekranda onunla karışmasın diye ters renkte (beyaz
+zeminde mavi).
 
 ## Kurulum (bir kez yapıldı)
 

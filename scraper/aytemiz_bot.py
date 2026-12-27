@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from http_utils import HTTP
 from db_utils import finish_bot_run, parse_price, save_to_supabase
+from normalization import PROVINCES, covered_provinces
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -104,4 +105,7 @@ if __name__ == "__main__":
     data = scrape_data()
     summary = save_to_supabase(data, default_brand="Aytemiz")
     print(f"[OK] Aytemiz finished in {(datetime.now() - start_time).total_seconds():.1f}s.")
-    raise SystemExit(finish_bot_run("aytemiz_bot.py", scraped=len(data), summary=summary))
+    raise SystemExit(finish_bot_run(
+        "aytemiz_bot.py", scraped=len(data), summary=summary,
+        targets_ok=covered_provinces(data), targets_total=len(PROVINCES),
+    ))

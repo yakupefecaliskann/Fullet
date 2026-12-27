@@ -97,6 +97,7 @@ class WebhookTest(unittest.TestCase):
         cikti = io.StringIO()
         with unittest.mock.patch.object(telemetry, "get_env", return_value=self.ADRES), \
              unittest.mock.patch.object(telemetry.requests, "post", **post), \
+             unittest.mock.patch.object(telemetry, "WEBHOOK_BEKLEMESI_SN", 0), \
              contextlib.redirect_stdout(cikti):
             telemetry._send_discord_webhook("başlık", "mesaj", "error")
         return cikti.getvalue()
@@ -111,6 +112,10 @@ class WebhookTest(unittest.TestCase):
         cikti = self._gonder(return_value=unittest.mock.Mock(ok=False, status_code=404))
         self.assertIn("HTTP 404", cikti)
         self.assertEqual(self._gonder(return_value=unittest.mock.Mock(ok=True)), "")
+
+    def test_kisa_hatadan_sonra_ikinci_deneme_gonderir(self):
+        cikti = self._gonder(side_effect=[requests.Timeout(), unittest.mock.Mock(ok=True)])
+        self.assertEqual(cikti.count("[WARN]"), 1)
 
 
 class DbHatasiGorunurTest(unittest.TestCase):

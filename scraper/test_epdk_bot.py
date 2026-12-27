@@ -1,11 +1,16 @@
+import json
+import os
+import tempfile
 import threading
 import unittest
 import unittest.mock
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 import config
 import epdk_bot as e
+import sanity_gate
 import zam_tespiti
 from db_utils import normalize_scraped_item
 
@@ -202,7 +207,7 @@ class SabitTest(unittest.TestCase):
     def test_kural_sabitleri(self):
         self.assertEqual(e.MAX_BILDIRIM_YASI, timedelta(days=21))
         self.assertEqual(e.AYKIRI_ORAN, 0.10)
-        self.assertEqual(e.ARDISIK_HATA_SINIRI, 5)
+        self.assertEqual(e.ARDISIK_HATA_SINIRI, 10)
 
 
 class TamKayitTest(unittest.TestCase):
@@ -289,11 +294,11 @@ class KaziTest(unittest.TestCase):
             sorulan.append(kod)
             raise ConnectionError("erişilemez")
 
-        bolgeler = [f"{kod:02d}" for kod in range(1, 11)]
+        bolgeler = [f"{kod:02d}" for kod in range(1, e.ARDISIK_HATA_SINIRI + 6)]
         with unittest.mock.patch("builtins.print"):
             kayitlar, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
         self.assertEqual(sorulan, bolgeler[:e.ARDISIK_HATA_SINIRI])
-        self.assertEqual((kayitlar, basarili, toplam), ([], 0, 10))
+        self.assertEqual((kayitlar, basarili, toplam), ([], 0, len(bolgeler)))
 
     def test_basari_ardisik_hata_sayacini_sifirlar(self):
         """Sınırın bir eksiği kadar hata, araya giren başarı, yine aynı kadar hata: koşu sürer."""
@@ -310,8 +315,22 @@ class KaziTest(unittest.TestCase):
 
         with unittest.mock.patch("builtins.print"):
             _, basarili, toplam = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN, es_zamanli=1)
-        self.assertEqual(sorulan, bolgeler)
+        self.assertEqual(sorulan[:len(bolgeler)], bolgeler)
         self.assertEqual((basarili, toplam), (2, len(bolgeler)))
+
+    def test_kisa_kesintide_dusen_grup_sonda_yeniden_sorulur(self):
+        bolgeler = [f"{kod:02d}" for kod in range(1, 4 * e.ES_ZAMANLI + 1)]
+        kesinti = set(bolgeler[e.ES_ZAMANLI:2 * e.ES_ZAMANLI])
+
+        def sor(kod):
+            if kod in kesinti:
+                kesinti.remove(kod)
+                raise ConnectionError("503")
+            return _iki(87.1, BUGUN, il=kod)
+
+        with unittest.mock.patch("builtins.print"):
+            kayitlar, yanit_veren, _ = e.kazi(bolgeler, sor=sor, bekle=lambda _: None, bugun=BUGUN)
+        self.assertEqual(({k["il"] for k in kayitlar}, yanit_veren), (set(bolgeler), len(bolgeler)))
 
     def test_bolgeler_gruplarla_ayni_anda_sorulur(self):
         """Grubun üyeleri birbirini bekler: tek tek sorulsaydı bariyer zaman aşımına düşerdi."""
@@ -382,7 +401,8 @@ class KaziTest(unittest.TestCase):
         self.assertIn("POST", retry.allowed_methods)  # SOAP isteği POST: yeniden denenmeli
         self.assertEqual(asili_bolge, 129)  # epdk_bot ve run_all_bots yorumlarındaki değer
         yazma = 114 * len(e.MARKALAR)  # tam Shell yazması, yerel ölçüm (1.326 istasyon × 2 yakıt)
-        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
+        teyit = sanity_gate.TEYIT_BEKLEMESI_SN * len(e.MARKALAR)
+        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma + teyit,
                              run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
         # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.
         self.assertGreaterEqual(e.SURE_BUTCESI_SN, 1.5 * 300)
@@ -431,6 +451,16 @@ class KayipMarkaAlarmiTest(unittest.TestCase):
              unittest.mock.patch("builtins.print"):
             e.main()
         alarm.assert_not_called()
+
+
+class YedekDosyasiTest(unittest.TestCase):
+    def test_bos_ikinci_okuma_ilkinin_dosyasini_ezmez(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "yedek.json"
+            with unittest.mock.patch.dict(os.environ, {e.YEDEK_DOSYASI_DEGISKENI: str(yol)}):
+                e.yedegi_kaydet([{"marka": "Aytemiz"}])
+                e.yedegi_kaydet([])
+            self.assertEqual(json.loads(yol.read_text(encoding="utf-8")), [{"marka": "Aytemiz"}])
 
 
 class MainTest(unittest.TestCase):
