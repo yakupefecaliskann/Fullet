@@ -21,14 +21,15 @@ class FuelPrice {
   /// eksik veride "istasyondan doğrulandı" demek yanlış yönde bir hatadır.
   final String priceScope;
 
-  final DateTime? updatedAt;
+  /// Fiyatın kaynakta son görüldüğü an (son DEĞİŞTİĞİ an değil).
+  final DateTime? verifiedAt;
 
   const FuelPrice({
     required this.fuelType,
     required this.price,
     this.priceStatus = 'fresh',
     this.priceScope = 'regional',
-    this.updatedAt,
+    this.verifiedAt,
   });
 
   factory FuelPrice.fromJson(Map<String, dynamic> json) {
@@ -46,28 +47,14 @@ class FuelPrice {
       priceStatus:
           json['price_status']?.toString().toLowerCase().trim() ?? 'fresh',
       priceScope: rawScope == 'station' ? 'station' : 'regional',
-      updatedAt: DateTime.tryParse(json['son_guncelleme']?.toString() ?? ''),
+      verifiedAt: DateTime.tryParse(json['son_dogrulama']?.toString() ?? ''),
     );
   }
 
-  bool get isFresh => priceStatus == 'fresh';
   bool get isStale => priceStatus == 'stale';
   bool get isUnknown => priceStatus == 'unknown';
   bool get isDisplayable => !isUnknown;
-  bool get isTrustedForCalculations => isFresh;
 
   /// Fiyat markanın il geneli ilan fiyatı mı (istasyondan doğrulanmış değil)?
   bool get isRegionalScope => priceScope != 'station';
-
-  /// Kullanıcıya gösterilecek kaynak açıklaması.
-  /// [province] verilirse "ANKARA geneli ilan fiyatı" gibi netleşir.
-  String scopeLabel({String? province}) {
-    if (!isRegionalScope) return 'Bu istasyondan doğrulandı';
-    final where = (province ?? '').trim();
-    return where.isEmpty
-        ? 'Markanın il geneli ilan fiyatı'
-        : '$where geneli ilan fiyatı';
-  }
-
-  String get formatted => price.toStringAsFixed(2);
 }

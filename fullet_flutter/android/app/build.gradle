@@ -29,10 +29,9 @@ if (flutterVersionName == null) {
 android {
     namespace "com.fullet.app"
     compileSdkVersion 36
-    // Eklentiler (google_sign_in_android, package_info_plus,
-    // shared_preferences_android, url_launcher_android, path_provider_android)
-    // en az NDK 27 istiyor. NDK sürümleri geriye dönük uyumlu olduğu için
-    // en yükseğini sabitlemek doğru olan.
+    // Eklentiler (package_info_plus, shared_preferences_android,
+    // url_launcher_android, path_provider_android) en az NDK 27 istiyor. NDK
+    // sürümleri geriye dönük uyumlu olduğu için en yükseği sabitlenir.
     ndkVersion "27.0.12077973"
 
     compileOptions {
@@ -147,4 +146,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar'daki org.json birim testte boş gövdelidir.
+    testImplementation 'org.json:json:20240303'
 }

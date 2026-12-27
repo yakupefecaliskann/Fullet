@@ -102,3 +102,7 @@ jobs:
           # derleme kanıtı için yer tutucu yeterli.
           MAPS_API_KEY: ci-yer-tutucu
         run: flutter build appbundle --release --obfuscate --split-debug-info=build/symbols
+
+      - name: Run Kotlin unit tests (home screen widget)
+        working-directory: ./fullet_flutter/android
+        run: bash ./gradlew :app:testDebugUnitTest --console=plain

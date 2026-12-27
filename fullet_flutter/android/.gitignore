@@ -11,3 +11,6 @@ key.properties
 
 # Gradle 9 rapor çıktısı (problems-report.html)
 /build/
+
+# Kotlin 2 derleme oturumu verisi
+/.kotlin/

@@ -1,0 +1,385 @@
+{
+ "surum": 1,
+ "olusturma": "2026-12-22T03:30:00Z",
+ "zam_akisi": [
+  {
+   "yakit": "Motorin",
+   "yon": "zam",
+   "fark": 2.1,
+   "zaman": "2026-12-21T21:30:00Z",
+   "markalar": {
+    "Opet": 2.1,
+    "Petrol Ofisi": 2.1
+   },
+   "teyitli": true,
+   "supheli": false,
+   "supheli_neden": null
+  },
+  {
+   "yakit": "LPG",
+   "yon": "indirim",
+   "fark": -4.0,
+   "zaman": "2026-12-19T03:30:00Z",
+   "markalar": {
+    "Petrol Ofisi": -4.0
+   },
+   "teyitli": false,
+   "supheli": true,
+   "supheli_neden": "duzeltme"
+  }
+ ],
+ "beklentiler": [
+  {
+   "yakit": "Kursunsuz 95",
+   "yon": "zam",
+   "tutar": 1.5,
+   "kaynak_sayisi": 3,
+   "karsi_kaynak_sayisi": 0,
+   "bildirime_uygun": true,
+   "ilk_haber": "2026-12-21T22:30:00Z",
+   "son_haber": "2026-12-22T00:30:00Z",
+   "durum": "beklenen",
+   "gerceklesen_fark": null,
+   "gerceklesme": null
+  },
+  {
+   "yakit": "LPG",
+   "yon": "indirim",
+   "tutar": null,
+   "kaynak_sayisi": 2,
+   "karsi_kaynak_sayisi": 0,
+   "bildirime_uygun": false,
+   "ilk_haber": "2026-12-21T18:30:00Z",
+   "son_haber": "2026-12-21T19:30:00Z",
+   "durum": "beklenen",
+   "gerceklesen_fark": null,
+   "gerceklesme": null
+  }
+ ],
+ "iller": {
+  "ADANA": {
+   "ad": "Adana",
+   "dosya": "il/adana.json"
+  },
+  "ADIYAMAN": {
+   "ad": "Adıyaman",
+   "dosya": "il/adiyaman.json"
+  },
+  "AFYONKARAHISAR": {
+   "ad": "Afyonkarahisar",
+   "dosya": "il/afyonkarahisar.json"
+  },
+  "AGRI": {
+   "ad": "Ağrı",
+   "dosya": "il/agri.json"
+  },
+  "AKSARAY": {
+   "ad": "Aksaray",
+   "dosya": "il/aksaray.json"
+  },
+  "AMASYA": {
+   "ad": "Amasya",
+   "dosya": "il/amasya.json"
+  },
+  "ANKARA": {
+   "ad": "Ankara",
+   "dosya": "il/ankara.json"
+  },
+  "ANTALYA": {
+   "ad": "Antalya",
+   "dosya": "il/antalya.json"
+  },
+  "ARDAHAN": {
+   "ad": "Ardahan",
+   "dosya": "il/ardahan.json"
+  },
+  "ARTVIN": {
+   "ad": "Artvin",
+   "dosya": "il/artvin.json"
+  },
+  "AYDIN": {
+   "ad": "Aydın",
+   "dosya": "il/aydin.json"
+  },
+  "BALIKESIR": {
+   "ad": "Balıkesir",
+   "dosya": "il/balikesir.json"
+  },
+  "BARTIN": {
+   "ad": "Bartın",
+   "dosya": "il/bartin.json"
+  },
+  "BATMAN": {
+   "ad": "Batman",
+   "dosya": "il/batman.json"
+  },
+  "BAYBURT": {
+   "ad": "Bayburt",
+   "dosya": "il/bayburt.json"
+  },
+  "BILECIK": {
+   "ad": "Bilecik",
+   "dosya": "il/bilecik.json"
+  },
+  "BINGOL": {
+   "ad": "Bingöl",
+   "dosya": "il/bingol.json"
+  },
+  "BITLIS": {
+   "ad": "Bitlis",
+   "dosya": "il/bitlis.json"
+  },
+  "BOLU": {
+   "ad": "Bolu",
+   "dosya": "il/bolu.json"
+  },
+  "BURDUR": {
+   "ad": "Burdur",
+   "dosya": "il/burdur.json"
+  },
+  "BURSA": {
+   "ad": "Bursa",
+   "dosya": "il/bursa.json"
+  },
+  "CANAKKALE": {
+   "ad": "Çanakkale",
+   "dosya": "il/canakkale.json"
+  },
+  "CANKIRI": {
+   "ad": "Çankırı",
+   "dosya": "il/cankiri.json"
+  },
+  "CORUM": {
+   "ad": "Çorum",
+   "dosya": "il/corum.json"
+  },
+  "DENIZLI": {
+   "ad": "Denizli",
+   "dosya": "il/denizli.json"
+  },
+  "DIYARBAKIR": {
+   "ad": "Diyarbakır",
+   "dosya": "il/diyarbakir.json"
+  },
+  "DUZCE": {
+   "ad": "Düzce",
+   "dosya": "il/duzce.json"
+  },
+  "EDIRNE": {
+   "ad": "Edirne",
+   "dosya": "il/edirne.json"
+  },
+  "ELAZIG": {
+   "ad": "Elazığ",
+   "dosya": "il/elazig.json"
+  },
+  "ERZINCAN": {
+   "ad": "Erzincan",
+   "dosya": "il/erzincan.json"
+  },
+  "ERZURUM": {
+   "ad": "Erzurum",
+   "dosya": "il/erzurum.json"
+  },
+  "ESKISEHIR": {
+   "ad": "Eskişehir",
+   "dosya": "il/eskisehir.json"
+  },
+  "GAZIANTEP": {
+   "ad": "Gaziantep",
+   "dosya": "il/gaziantep.json"
+  },
+  "GIRESUN": {
+   "ad": "Giresun",
+   "dosya": "il/giresun.json"
+  },
+  "GUMUSHANE": {
+   "ad": "Gümüşhane",
+   "dosya": "il/gumushane.json"
+  },
+  "HAKKARI": {
+   "ad": "Hakkari",
+   "dosya": "il/hakkari.json"
+  },
+  "HATAY": {
+   "ad": "Hatay",
+   "dosya": "il/hatay.json"
+  },
+  "IGDIR": {
+   "ad": "Iğdır",
+   "dosya": "il/igdir.json"
+  },
+  "ISPARTA": {
+   "ad": "Isparta",
+   "dosya": "il/isparta.json"
+  },
+  "ISTANBUL": {
+   "ad": "İstanbul",
+   "dosya": "il/istanbul.json"
+  },
+  "IZMIR": {
+   "ad": "İzmir",
+   "dosya": "il/izmir.json"
+  },
+  "KAHRAMANMARAS": {
+   "ad": "Kahramanmaraş",
+   "dosya": "il/kahramanmaras.json"
+  },
+  "KARABUK": {
+   "ad": "Karabük",
+   "dosya": "il/karabuk.json"
+  },
+  "KARAMAN": {
+   "ad": "Karaman",
+   "dosya": "il/karaman.json"
+  },
+  "KARS": {
+   "ad": "Kars",
+   "dosya": "il/kars.json"
+  },
+  "KASTAMONU": {
+   "ad": "Kastamonu",
+   "dosya": "il/kastamonu.json"
+  },
+  "KAYSERI": {
+   "ad": "Kayseri",
+   "dosya": "il/kayseri.json"
+  },
+  "KILIS": {
+   "ad": "Kilis",
+   "dosya": "il/kilis.json"
+  },
+  "KIRIKKALE": {
+   "ad": "Kırıkkale",
+   "dosya": "il/kirikkale.json"
+  },
+  "KIRKLARELI": {
+   "ad": "Kırklareli",
+   "dosya": "il/kirklareli.json"
+  },
+  "KIRSEHIR": {
+   "ad": "Kırşehir",
+   "dosya": "il/kirsehir.json"
+  },
+  "KOCAELI": {
+   "ad": "Kocaeli",
+   "dosya": "il/kocaeli.json"
+  },
+  "KONYA": {
+   "ad": "Konya",
+   "dosya": "il/konya.json"
+  },
+  "KUTAHYA": {
+   "ad": "Kütahya",
+   "dosya": "il/kutahya.json"
+  },
+  "MALATYA": {
+   "ad": "Malatya",
+   "dosya": "il/malatya.json"
+  },
+  "MANISA": {
+   "ad": "Manisa",
+   "dosya": "il/manisa.json"
+  },
+  "MARDIN": {
+   "ad": "Mardin",
+   "dosya": "il/mardin.json"
+  },
+  "MERSIN": {
+   "ad": "Mersin",
+   "dosya": "il/mersin.json"
+  },
+  "MUGLA": {
+   "ad": "Muğla",
+   "dosya": "il/mugla.json"
+  },
+  "MUS": {
+   "ad": "Muş",
+   "dosya": "il/mus.json"
+  },
+  "NEVSEHIR": {
+   "ad": "Nevşehir",
+   "dosya": "il/nevsehir.json"
+  },
+  "NIGDE": {
+   "ad": "Niğde",
+   "dosya": "il/nigde.json"
+  },
+  "ORDU": {
+   "ad": "Ordu",
+   "dosya": "il/ordu.json"
+  },
+  "OSMANIYE": {
+   "ad": "Osmaniye",
+   "dosya": "il/osmaniye.json"
+  },
+  "RIZE": {
+   "ad": "Rize",
+   "dosya": "il/rize.json"
+  },
+  "SAKARYA": {
+   "ad": "Sakarya",
+   "dosya": "il/sakarya.json"
+  },
+  "SAMSUN": {
+   "ad": "Samsun",
+   "dosya": "il/samsun.json"
+  },
+  "SANLIURFA": {
+   "ad": "Şanlıurfa",
+   "dosya": "il/sanliurfa.json"
+  },
+  "SIIRT": {
+   "ad": "Siirt",
+   "dosya": "il/siirt.json"
+  },
+  "SINOP": {
+   "ad": "Sinop",
+   "dosya": "il/sinop.json"
+  },
+  "SIRNAK": {
+   "ad": "Şırnak",
+   "dosya": "il/sirnak.json"
+  },
+  "SIVAS": {
+   "ad": "Sivas",
+   "dosya": "il/sivas.json"
+  },
+  "TEKIRDAG": {
+   "ad": "Tekirdağ",
+   "dosya": "il/tekirdag.json"
+  },
+  "TOKAT": {
+   "ad": "Tokat",
+   "dosya": "il/tokat.json"
+  },
+  "TRABZON": {
+   "ad": "Trabzon",
+   "dosya": "il/trabzon.json"
+  },
+  "TUNCELI": {
+   "ad": "Tunceli",
+   "dosya": "il/tunceli.json"
+  },
+  "USAK": {
+   "ad": "Uşak",
+   "dosya": "il/usak.json"
+  },
+  "VAN": {
+   "ad": "Van",
+   "dosya": "il/van.json"
+  },
+  "YALOVA": {
+   "ad": "Yalova",
+   "dosya": "il/yalova.json"
+  },
+  "YOZGAT": {
+   "ad": "Yozgat",
+   "dosya": "il/yozgat.json"
+  },
+  "ZONGULDAK": {
+   "ad": "Zonguldak",
+   "dosya": "il/zonguldak.json"
+  }
+ }
+}

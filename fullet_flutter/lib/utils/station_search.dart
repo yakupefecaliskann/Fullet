@@ -1,14 +1,11 @@
 import '../models/station.dart';
-import 'brand_utils.dart';
 import 'distance_calculator.dart';
-import 'price_formatter.dart';
 import 'text_normalize.dart';
 
 /// Arama sonuç listesinde gösterilen en fazla kayıt sayısı.
 const int kStationSearchResultLimit = 50;
 
-/// Arama sonucu tek satırı. Eskiden `modern_map_screen.dart` içinde private bir
-/// sınıftı; M1 düzeltmesinin regresyon testi yazılabilsin diye buraya taşındı.
+/// Arama sonucunun tek satırı.
 class StationSearchResult {
   final Station station;
   final double? distanceKm;
@@ -51,24 +48,21 @@ int stationSearchPinRank(StationSearchResult result) {
 List<StationSearchResult> rankStationSearchResults({
   required List<Station> stations,
   required String query,
-  required Set<String> selectedBrands,
   required Set<String> favoriteStationIds,
   required List<String> recentStationIds,
-  required double latitude,
-  required double longitude,
+  required double? latitude,
+  required double? longitude,
   int limit = kStationSearchResultLimit,
 }) {
   final normalizedQuery = normalizeTurkish(query);
+  // Sözcükler hangi sırayla yazılırsa yazılsın hepsi geçmeli: "izmir opet".
+  final sozcukler = normalizedQuery.split(RegExp(r'\s+'));
 
   var filtered = stations.where((station) {
-    if (selectedBrands.isNotEmpty &&
-        !selectedBrands.contains(canonicalBrandKey(station.brand))) {
-      return false;
-    }
     if (!station.isVisibleInApp) return false;
     if (normalizedQuery.isEmpty) return true;
     // M2: istasyon başına bir kez hesaplanıp saklanan normalize metin.
-    return station.searchHaystack.contains(normalizedQuery);
+    return sozcukler.every(station.searchHaystack.contains);
   }).toList();
 
   // Sorgu boşken liste "hızlı erişim" listesidir: yalnızca favoriler ve son
@@ -76,7 +70,8 @@ List<StationSearchResult> rankStationSearchResults({
   if (normalizedQuery.isEmpty) {
     filtered = filtered
         .where((s) =>
-            favoriteStationIds.contains(s.id) || recentStationIds.contains(s.id))
+            favoriteStationIds.contains(s.id) ||
+            recentStationIds.contains(s.id))
         .toList();
   }
 
@@ -97,12 +92,10 @@ List<StationSearchResult> rankStationSearchResults({
   results.sort((a, b) {
     if (normalizedQuery.isNotEmpty) {
       // M2: karşılaştırıcı her çağrıldığında yeniden normalize etmiyor.
-      final aStarts =
-          a.station.normalizedDisplayName.startsWith(normalizedQuery) ||
-              a.station.normalizedBrand.startsWith(normalizedQuery);
-      final bStarts =
-          b.station.normalizedDisplayName.startsWith(normalizedQuery) ||
-              b.station.normalizedBrand.startsWith(normalizedQuery);
+      final aStarts = a.station.normalizedName.startsWith(normalizedQuery) ||
+          a.station.normalizedBrand.startsWith(normalizedQuery);
+      final bStarts = b.station.normalizedName.startsWith(normalizedQuery) ||
+          b.station.normalizedBrand.startsWith(normalizedQuery);
       if (aStarts != bStarts) return aStarts ? -1 : 1;
     }
     final pinCompare =
@@ -121,53 +114,5 @@ List<StationSearchResult> rankStationSearchResults({
   if (normalizedQuery.isNotEmpty && results.length > limit) {
     return results.sublist(0, limit);
   }
-  return results;
-}
-
-/// Fiyata göre sıralanmış liste — `(price_status_rank, fiyat)` ile sıralar.
-/// Bayat/bilinmeyen bir fiyat doğrulanmış bir fiyattan asla "daha ucuz"
-/// görünmez (fresh her zaman önce), aksi halde ürünün "yanlış fiyat
-/// göstermeme" ilkesi ihlal edilir. Bu liste kırpılmaz.
-List<StationSearchResult> rankStationsByPrice({
-  required List<Station> stations,
-  required String selectedFuel,
-  required Set<String> selectedBrands,
-  required Set<String> favoriteStationIds,
-  required List<String> recentStationIds,
-  required double latitude,
-  required double longitude,
-}) {
-  final filtered = stations.where((station) {
-    if (selectedBrands.isNotEmpty &&
-        !selectedBrands.contains(canonicalBrandKey(station.brand))) {
-      return false;
-    }
-    if (!station.isVisibleInApp) return false;
-    return station.hasDisplayablePriceFor(selectedFuel);
-  }).toList();
-
-  final results = filtered.map((station) {
-    return StationSearchResult(
-      station: station,
-      distanceKm: getDistanceKm(
-        latitude,
-        longitude,
-        station.latitude,
-        station.longitude,
-      ),
-      isFavorite: favoriteStationIds.contains(station.id),
-      recentIndex: recentStationIds.indexOf(station.id),
-    );
-  }).toList();
-
-  results.sort((a, b) {
-    final rankCompare = priceStatusRank(a.station.priceStatusFor(selectedFuel))
-        .compareTo(priceStatusRank(b.station.priceStatusFor(selectedFuel)));
-    if (rankCompare != 0) return rankCompare;
-    final aPrice = a.station.priceValueFor(selectedFuel) ?? double.maxFinite;
-    final bPrice = b.station.priceValueFor(selectedFuel) ?? double.maxFinite;
-    return aPrice.compareTo(bPrice);
-  });
-
   return results;
 }

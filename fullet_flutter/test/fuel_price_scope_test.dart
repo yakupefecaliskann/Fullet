@@ -41,27 +41,6 @@ void main() {
       expect(price.priceScope, 'regional');
     });
 
-    test('kapsam etiketi il adini kullanir', () {
-      const price = FuelPrice(
-        fuelType: 'Motorin',
-        price: 82.16,
-        priceScope: 'regional',
-      );
-
-      expect(price.scopeLabel(province: 'ANKARA'), 'ANKARA geneli ilan fiyatı');
-      expect(price.scopeLabel(), 'Markanın il geneli ilan fiyatı');
-    });
-
-    test('istasyon kapsaminda il adi kullanilmaz', () {
-      const price = FuelPrice(
-        fuelType: 'Motorin',
-        price: 82.16,
-        priceScope: 'station',
-      );
-
-      expect(price.scopeLabel(province: 'ANKARA'), 'Bu istasyondan doğrulandı');
-    });
-
     test('kapsam, fiyat durumundan bagimsizdir', () {
       // Bayat bir fiyat da il geneli olabilir; iki kavram karistirilmamali.
       final price = FuelPrice.fromJson({
