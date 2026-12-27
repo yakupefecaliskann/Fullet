@@ -45,8 +45,8 @@ function satirlar(sonuc) {
   return sonuc.data || [];
 }
 
-// RLS yalnızca aktif ve görünür istasyonları verir (bkz. ozet.MIN_AKTIF_ISTASYON);
-// sorgudaki süzgeç ops_report ile aynı tanımı açıkça yazar.
+// Yönetici gizli istasyonları da okur; kullanıcının gördüğünü süzgeç belirler
+// (ops_report ile aynı tanım, bkz. ozet.MIN_AKTIF_ISTASYON).
 async function markaSayimi(supabase, marka, sinyal) {
   const fiyat = (secim, secenek) => supabase
     .from('fiyatlar')
@@ -130,10 +130,10 @@ export async function adminMi(supabase) {
 
 // RLS'e takılan sorgu hata vermez, boş döner. Hiçbir botun hiç koşu kaydı yoksa
 // bu gerçek bir boşluk değil yetki kaybıdır: yalnızca yöneticiye açık bölümler
-// (koşular, alarmlar, kullanım) sıfır değil "okunamadı" sayılır.
+// (koşular, alarmlar, istasyon değişimleri, kullanım) sıfır değil "okunamadı" sayılır.
 export function yetkiBosluguYakala(veri, hatalar) {
   if (!Array.isArray(veri.kosular) || veri.kosular.length) return { veri, hatalar };
-  const yalnizYonetici = ['kosular', 'alarmlar', 'kullanim'];
+  const yalnizYonetici = ['kosular', 'alarmlar', 'istasyonlar', 'kullanim'];
   const kalan = Object.fromEntries(Object.entries(veri).filter(([ad]) => !yalnizYonetici.includes(ad)));
   const ekHatalar = yalnizYonetici
     .filter((ad) => !hatalar.some((h) => h.bolum === ad))
@@ -205,6 +205,13 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
       const sayimlar = await Promise.all(MARKALAR.map((marka) => markaSayimi(supabase, marka, sinyal)));
       return Object.fromEntries(MARKALAR.map((marka, i) => [marka, sayimlar[i]]));
     },
+    istasyonlar: async () => satirlar(await supabase
+      .from('istasyonlar')
+      .select('id, marka, isim, il, ilce, listede_yok_ilk, kapanma_tarihi')
+      .or('listede_yok_ilk.not.is.null,kapanma_tarihi.not.is.null')
+      .order('listede_yok_ilk', { ascending: false })
+      .limit(SATIR_TAVANI)
+      .abortSignal(sinyal)),
     kullanim: () => kullanimSayimi(supabase, simdi, sinyal),
     haber: async () => {
       const [son, gun] = await Promise.all([

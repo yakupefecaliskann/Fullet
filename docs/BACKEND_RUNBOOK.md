@@ -418,6 +418,39 @@ Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatla
 koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`), hiçbir şey
 yazılmaz. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
 
+## 7.1.2 Kapanan ve yanlış konumlu istasyonlar — `scraper/station_inventory_common.py`
+
+Her pazar istasyon botları markanın listesini bizdekilerle karşılaştırır. Listede 1 km içinde karşılığı
+olmayan istasyon ilk hafta işaretlenir (`listede_yok_ilk`), sonraki hafta da yoksa kapanmış sayılır
+(`kapanma_tarihi`) ve JOB 5 onu bir saat içinde gizler. **Hiçbir kayıt silinmez**; listeye dönen istasyon
+kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede yokmuş gibi işlenir.
+
+Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
+işaretlenmez ve alarm açılır (kaynak `istasyon_listesi`). Tek koşuda 15'ten çok istasyon kapanırsa da aynı
+alarm açılır; sonraki olağan koşu onu kapatır, bu yüzden gizlenenlere panelden bakılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
+
+Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür (grup başına 50 kayıt; hepsi için
+`SELECT marka, isim, il FROM public.istasyonlar WHERE kapanma_tarihi IS NOT NULL`). Elle gizlenende yalnız
+`kapanma_tarihi` doldurulur: kural ona dokunmaz, istasyon listede dursa da gizli kalır. Listeye dönünce
+kendiliğinden açılsın isteniyorsa iki sütun birden doldurulur.
+
+```sql
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = now() WHERE id = '...';  -- gizle
+-- geri al
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE id = '...';
+```
+
+Kuralın bütün kararlarını geri almak (elle gizlenenlere dokunmaz; kod geri alınırsa bu da çalıştırılır):
+
+```sql
+UPDATE public.istasyonlar SET listede_yok_ilk = NULL, kapanma_tarihi = NULL WHERE listede_yok_ilk IS NOT NULL;
+```
+
+Fiyat koşusu görünürlük yazmaz: fiyatı uzun bir kesintiden sonra geri gelen istasyonu JOB 5 en geç bir saat
+içinde açar, il özetine bir sonraki yayında girer.
+
+Migration `20261227120000`, bot kodundan önce uygulanmalıdır: botlar bu iki sütunu okur.
+
 ## 7.2 Dashboard "Database Webhooks" kullanmayın
 
 18 Eyl 2026'da Dashboard arayüzüyle kurulmuş tek bir webhook kaldırıldı ve
@@ -749,6 +782,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |
 | `zamanlayici` | `Otopilot zamanında başlatılamadı` | Koşuyu Supabase değil GitHub'ın yedek zamanlaması başlattı: §6. |
 | `bekci` | `Fiyat koşuları durdu` | 8 saattir hiç fiyat koşusu başlamadı (kritik): §6, "Bekçi". Koşu başlayınca kapanır. |
+| `istasyon_listesi` | `<marka>: istasyon listesi beklenenden farklı` | Marka listesi eksik geldi ya da tek koşuda 15'ten çok istasyon gizlendi: §7.1.2. Türkiye Petrolleri'nde ilk istasyon temizliğine kadar açık kalması beklenir (listede 161/212). |
 
 Bağımlılık kurulumu (`pip install`) düşerse hiçbir Python adımı, dolayısıyla sağlık
 kontrolü de çalışmaz ve alarm açılmaz; bunu GitHub'ın e-postası, sürerse 8 saat sonra

@@ -15,6 +15,7 @@ import {
   genelDurum,
   kosuGecmisi,
   kosuTonu,
+  istasyonDegisimleri,
   kullanimOzeti,
   markaDurumu,
   yayinDurumu,
@@ -299,6 +300,20 @@ describe('genelDurum', () => {
   it('haber 48 saatten eskiyse uyarı', () => {
     expect(genelDurum({ ...temiz, sonHaber: saatOnce(49) }, SIMDI).nedenler[0].metin).toBe('Son haber 2 gün önce');
     expect(genelDurum({ ...temiz, sonHaber: null }, SIMDI).nedenler[0].metin).toBe('Haber yok');
+  });
+});
+
+describe('istasyonDegisimleri', () => {
+  it('kapananı izlenenden ayırır, en yeniyi başa alır', () => {
+    const satir = (id, listede_yok_ilk, kapanma_tarihi = null) => ({ id, listede_yok_ilk, kapanma_tarihi });
+    const { kapanan, izlenen } = istasyonDegisimleri([
+      satir('a', '2026-12-20T01:00:00Z', '2026-12-27T01:00:00Z'),
+      satir('b', '2026-12-27T01:00:00Z'),
+      satir('c', '2026-12-13T01:00:00Z', '2027-01-03T01:00:00Z'),
+      satir('elle', null, '2026-12-28T01:00:00Z'),
+    ]);
+    expect(kapanan.map((s) => s.id)).toEqual(['c', 'elle', 'a']);
+    expect(izlenen.map((s) => s.id)).toEqual(['b']);
   });
 });
 

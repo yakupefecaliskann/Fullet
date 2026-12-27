@@ -24,7 +24,7 @@ def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _station_targets(item: dict[str, Any]) -> list[dict[str, Any]]:
-    """İl (ya da ilçe) fiyatının yazılacağı istasyonlar; hepsini görünür yapar."""
+    """İl (ya da ilçe) fiyatının yazılacağı istasyonlar; hepsini etkin yapar."""
     assert supabase is not None
     brand = item["marka"]
     city = item["il"]
@@ -51,10 +51,11 @@ def _station_targets(item: dict[str, Any]) -> list[dict[str, Any]]:
         station_ids = [target["id"] for target in targets]
         from database_writes import _chunks
         for batch in _chunks(station_ids):
+            # Görünürlük yazılmaz: sahibi JOB 5'tir. Burada `visible` yazılsaydı kapanmış
+            # istasyon her fiyat koşusunda bir saatliğine geri açılırdı.
             supabase.table("istasyonlar").update({
                 "veri_kaynagi": item["veri_kaynagi"],
                 "aktif": True, # Keep for backward compatibility
-                "visibility_status": "visible",
                 "guncellenme_tarihi": datetime.now(timezone.utc).isoformat(),
             }).in_("id", batch).execute()
     return targets
@@ -85,7 +86,7 @@ NAME_MATCH_RADIUS_METERS = 1000.0
 
 # Hücre kenarı yarıçaptan büyük seçilir ve 3x3 komşuluk taranır; böylece kova
 # SINIRINDA duran çiftler de bulunur (kova-eşitliğinin asıl kırıldığı yer).
-_PROXIMITY_CELL_DEGREES = 0.01  # ~1,1 km
+_PROXIMITY_CELL_DEGREES = 0.01  # kuzey-güney ~1,1 km, doğu-batı ~0,85 km
 
 
 class StationProximityIndex:
@@ -93,13 +94,14 @@ class StationProximityIndex:
 
     def __init__(self, radius_meters: float = STATION_MATCH_RADIUS_METERS) -> None:
         self._radius_km = radius_meters / 1000.0
+        # Türkiye'nin en kuzeyinde bir boylam derecesi ~82 km'dir.
+        self._cell_degrees = max(_PROXIMITY_CELL_DEGREES, self._radius_km / 80)
         self._cells: dict[tuple[str, int, int], list[tuple[float, float, str]]] = {}
 
-    @staticmethod
-    def _cell(latitude: float, longitude: float) -> tuple[int, int]:
+    def _cell(self, latitude: float, longitude: float) -> tuple[int, int]:
         return (
-            int(math.floor(latitude / _PROXIMITY_CELL_DEGREES)),
-            int(math.floor(longitude / _PROXIMITY_CELL_DEGREES)),
+            int(math.floor(latitude / self._cell_degrees)),
+            int(math.floor(longitude / self._cell_degrees)),
         )
 
     def add(self, brand: Any, latitude: float, longitude: float, station_id: str) -> None:

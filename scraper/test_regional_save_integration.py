@@ -258,6 +258,20 @@ ISTANBUL_ITEMS = [
 ]
 
 
+class FiyatYoluGorunurlukYazmazTest(unittest.TestCase):
+    def test_eslesen_istasyon_gorunur_yapilmaz(self):
+        """Gorunurlugun sahibi JOB 5'tir; yazilsaydi kapanmis istasyon her fiyat kosusunda geri acilirdi."""
+        istemci = unittest.mock.MagicMock()
+        istemci.table.return_value.select.return_value.eq.return_value.eq.return_value.not_.ilike.return_value \
+            .execute.return_value.data = [{"id": "a", "isim": "A", "ilce": ""}]
+        with unittest.mock.patch.object(matching, "supabase", istemci):
+            hedefler = matching._station_targets(
+                {"marka": "Aytemiz", "il": "BOLU", "ilce": "", "veri_kaynagi": "x"})
+        self.assertEqual([hedef["id"] for hedef in hedefler], ["a"])
+        yazilan, = istemci.table.return_value.update.call_args.args
+        self.assertNotIn("visibility_status", yazilan)
+
+
 class FiyatYoluIstasyonKapatmazTest(unittest.TestCase):
     """Fiyat yazma yolu hiçbir istasyonu pasife çekmez (21 Aralık 2026).
 
