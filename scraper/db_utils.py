@@ -9,7 +9,7 @@ from typing import Any, Iterable
 # modüller `from db_utils import ...` ile alıyor; statik linter'lar bunları
 # "kullanılmıyor" sanır.
 from telemetry import record_bot_run, create_system_alert, resolve_system_alerts
-from models import SaveSummary
+from models import EXPECTED_FUELS, SaveSummary
 from known_outages import EXIT_SOURCE_GONE
 
 # Export config & utilities
@@ -68,11 +68,13 @@ def _apply_sanity_gate_for_brands(
 # sayılır — gerekçe için bkz. finish_bot_run.
 MIN_TARGET_COVERAGE = 0.70
 # Hedefi il olan botlarda her ilden fiyat beklenir (Aralık 2026: EPDK 2 marka × 82 bölge,
-# Total ve TP 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek
+# öbürleri 81/81 il; hedef sayısı sabittir, kaynağın listesinden okunmaz); tek
 # eksik il, markanın o ildeki bütün istasyonlarının fiyatı tazelenmedi demektir
 # (ör. İstanbul Avrupa'da 111 Shell istasyonu).
 # %70'lik genel eşik bunu 25 il düşene kadar göstermezdi.
-MIN_TARGET_COVERAGE_BY_BOT = {"epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0}
+MIN_TARGET_COVERAGE_BY_BOT = {
+    "epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0, "po_bot.py": 1.0, "aytemiz_bot.py": 1.0,
+}
 
 
 def min_target_coverage(bot_name: str) -> float:
@@ -156,6 +158,13 @@ def finish_bot_run(
         print(
             f"[FAIL] {bot_name}: {summary.write_errors} veritabanı yazması düştü — "
             "veri eksik yazıldı."
+        )
+        return 1
+
+    if summary and summary.missing_fuels:
+        print(
+            f"[FAIL] {bot_name}: kaynakta hiç {', '.join(summary.missing_fuels)} fiyatı yok — "
+            "sütun başlığı değişmiş olabilir. Eldeki fiyatlar korundu."
         )
         return 1
 
@@ -385,7 +394,7 @@ def _prepare_prices(
 ) -> tuple[list[dict[str, Any]], set[str], SaveSummary]:
     """Kazınan fiyatları doğrular ve çapraz doğrulama kapısından geçirir.
 
-    Döner: (yazılacak satırlar, kapının reddettiği yakıtlar, özet). Yazılacak satır
+    Döner: (yazılacak satırlar, süpürülmeyecek yakıtlar, özet). Yazılacak satır
     yoksa (dry-run, yazma izni yok, kapı her şeyi reddetti) özet koşunun sonucudur.
     """
     normalized, skipped = normalize_scraped_data(data, default_brand=default_brand)
@@ -418,7 +427,22 @@ def _prepare_prices(
     skipped += len(normalized) - len(kept)
     if not kept:
         print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
-    return kept, rejected_fuels, SaveSummary(skipped_items=skipped)
+    eksik = _kaynakta_olmayan_yakitlar(normalized)
+    return kept, rejected_fuels | eksik, SaveSummary(skipped_items=skipped, missing_fuels=tuple(sorted(eksik)))
+
+
+def _kaynakta_olmayan_yakitlar(items: list[dict[str, Any]]) -> set[str]:
+    """Markanın bu koşuda hiçbir satırda bulunmayan, beklenen yakıtları.
+
+    Bir ilde eksik yakıt olağandır; hiçbir ilde olmaması kaynaktaki sütunun
+    okunamadığını gösterir. Süpürge bu yakıta dokunmaz: dokunsaydı başlığı değişen
+    tek sütun, markanın bütün istasyonlarında sağlam fiyatları gizlerdi.
+    """
+    gelen: dict[str, set[str]] = {}
+    for item in items:
+        gelen.setdefault(item["marka"], set()).update(item["fiyatlar"])
+    return {yakit for marka, yakitlar in gelen.items()
+            for yakit in EXPECTED_FUELS.get(marka, ()) if yakit not in yakitlar}
 
 
 def _sweep_unreported_fuels(
@@ -427,7 +451,8 @@ def _sweep_unreported_fuels(
 ) -> tuple[int, int]:
     """Bu koşuda fiyatı gelmeyen yakıtları unknown yapar; (değişen satır, düşen yazma) döner.
 
-    Kapının reddettiği yakıt "raporlanmadı" sayılmaz: reddetmek "bu değere
+    `rejected_fuels` süpürülmez: kapının reddettikleri ve markanın kaynağında hiç
+    bulunmayanlar. Kapının reddettiği yakıt "raporlanmadı" sayılmaz: reddetmek "bu değere
     güvenmiyorum" demektir, "bu istasyonda bu yakıt yok" demek değildir. Muaf
     tutulmazsa kapı, koruması gereken sağlam fiyatları unknown'a çevirirdi.
     """
@@ -519,6 +544,7 @@ def save_regional_prices_to_supabase(
         skipped_items=summary.skipped_items,
         brands=tuple(sorted(brands_touched)),
         write_errors=write_errors,
+        missing_fuels=summary.missing_fuels,
     )
 
 
@@ -579,6 +605,7 @@ def save_to_supabase(
         skipped_items=skipped,
         brands=tuple(sorted(brands_touched)),
         write_errors=write_errors + sweep_errors,
+        missing_fuels=summary.missing_fuels,
     )
 
 

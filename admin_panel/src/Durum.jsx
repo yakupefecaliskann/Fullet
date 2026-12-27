@@ -269,13 +269,13 @@ function Kullanim({ kullanim, okunamadi, eski, simdi }) {
                 {kullanim.surumler.slice(0, GOSTERILEN_SURUM_SAYISI).map((surum) => (
                   <li key={surum.surum}>
                     <span className="surum-ad">{surum.surum}</span>
-                    <KapsamCubugu oran={kullanim.ay ? surum.sayi / kullanim.ay : 0} ton="notr" etiket={`${surum.surum} payı`} />
+                    <KapsamCubugu oran={surum.sayi / kullanim.dagilimdaki} ton="notr" etiket={`${surum.surum} payı`} />
                     <span className="surum-sayi">{sayiMetni(surum.sayi)}</span>
                   </li>
                 ))}
               </ul>
               {kullanim.kesildi ? (
-                <p className="satir-not">Dağılım yalnızca ilk {sayiMetni(kullanim.surumler.length)} cihazdan.</p>
+                <p className="satir-not">Dağılım yalnızca ilk {sayiMetni(kullanim.dagilimdaki)} cihazdan.</p>
               ) : null}
             </div>
           ) : null}

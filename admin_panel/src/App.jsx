@@ -170,6 +170,20 @@ function useDurumVerisi(yukleyici) {
   return { yuk, yukleniyor, hata, simdi, yenile };
 }
 
+function CikisDugmesi({ cikis, cikilamadi }) {
+  return (
+    <>
+      <button type="button" className="dugme dugme-ikincil cikis" onClick={cikis}>
+        <LogOut aria-hidden="true" />
+        Çıkış yap
+      </button>
+      {cikilamadi ? (
+        <p className="mesaj mesaj-hata" role="alert">Çıkış yapılamadı. Bağlantını kontrol edip yeniden dene.</p>
+      ) : null}
+    </>
+  );
+}
+
 function DurumEkrani({ yukleyici, cikis }) {
   const { yuk, yukleniyor, hata, simdi, yenile } = useDurumVerisi(yukleyici);
   const sag = (
@@ -182,12 +196,7 @@ function DurumEkrani({ yukleyici, cikis }) {
     <Kabuk sag={sag}>
       {hata ? <p className="mesaj mesaj-hata" role="alert">{hata}</p> : null}
       {yuk ? <Durum yuk={yuk} simdi={simdi} /> : <p className="yukleniyor">Yükleniyor…</p>}
-      {cikis ? (
-        <button type="button" className="dugme dugme-ikincil cikis" onClick={cikis}>
-          <LogOut aria-hidden="true" />
-          Çıkış yap
-        </button>
-      ) : null}
+      {cikis}
     </Kabuk>
   );
 }
@@ -203,6 +212,8 @@ function OrnekEkran() {
 function CanliUygulama() {
   const [oturum, setOturum] = useState(undefined);
   const [yetki, setYetki] = useState({ durum: 'bekliyor', hata: '' });
+  const [yetkiDenemesi, setYetkiDenemesi] = useState(0);
+  const [cikilamadi, setCikilamadi] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setOturum(data.session || null));
@@ -221,11 +232,20 @@ function CanliUygulama() {
       .then((izin) => { if (!iptal) setYetki({ durum: izin ? 'admin' : 'degil', hata: '' }); })
       .catch((e) => { if (!iptal) setYetki({ durum: 'hata', hata: okumaHatasiMetni(e.message || String(e)) }); });
     return () => { iptal = true; };
-  }, [eposta]);
+  }, [eposta, yetkiDenemesi]);
+
+  const yetkiyiYenidenOku = () => {
+    setYetki({ durum: 'bekliyor', hata: '' });
+    setYetkiDenemesi((n) => n + 1);
+  };
 
   const yukleyici = useCallback((simdi) => durumuYukle(supabase, simdi), []);
   const cikis = useCallback(async () => {
-    await supabase.auth.signOut();
+    // Sunucuya ulaşılamazsa oturum silinmez: çıkılmış gibi gösterilseydi sayfa
+    // yenilenince geri gelirdi.
+    const { error } = await supabase.auth.signOut();
+    setCikilamadi(Boolean(error));
+    if (error) return;
     setOturum(null);
   }, []);
 
@@ -237,16 +257,24 @@ function CanliUygulama() {
     return (
       <Kabuk>
         <div className="giris">
-          <h1>Erişim yok</h1>
+          <h1>{yetki.durum === 'hata' ? 'Yetki okunamadı' : 'Erişim yok'}</h1>
           <p className="satir-not">
-            {yetki.durum === 'hata' ? `Yetki okunamadı: ${yetki.hata}` : `${eposta} yönetici listesinde değil.`}
+            {yetki.durum === 'hata' ? yetki.hata : `${eposta} yönetici listesinde değil.`}
           </p>
-          <button type="button" className="dugme dugme-ikincil" onClick={cikis}>Çıkış yap</button>
+          {yetki.durum === 'hata' ? (
+            <button type="button" className="dugme" onClick={yetkiyiYenidenOku}>Yeniden dene</button>
+          ) : null}
+          <CikisDugmesi cikis={cikis} cikilamadi={cikilamadi} />
         </div>
       </Kabuk>
     );
   }
-  return <DurumEkrani yukleyici={yukleyici} cikis={cikis} />;
+  return (
+    <DurumEkrani
+      yukleyici={yukleyici}
+      cikis={<CikisDugmesi cikis={cikis} cikilamadi={cikilamadi} />}
+    />
+  );
 }
 
 export default function App() {

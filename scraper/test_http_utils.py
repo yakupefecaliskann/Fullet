@@ -11,6 +11,7 @@ import total_bot
 import tp_bot
 from normalization import PROVINCES, covered_provinces
 from run_all_bots import BOT_TIMEOUTS_SECONDS
+from sanity_gate import TEYIT_BEKLEMESI_SN
 
 
 def _oku(sonuclar):
@@ -77,7 +78,7 @@ class IlBazliBotlarTest(unittest.TestCase):
         bekleme = sum(retry.backoff_factor * 2 ** (n - 1) for n in range(2, retry.total + 1))
         asili_il = (retry.total + 1) * 30 + bekleme
         for bot in ("total_bot.py", "tp_bot.py"):
-            self.assertLessEqual(http_utils.MAX_CONSECUTIVE_TARGET_ERRORS * asili_il + 114,
+            self.assertLessEqual(http_utils.MAX_CONSECUTIVE_TARGET_ERRORS * asili_il + 114 + TEYIT_BEKLEMESI_SN,
                                  BOT_TIMEOUTS_SECONDS[bot])
             # Aynı anda çalışırlar: koşunun süresini en uzun bot belirler.
             self.assertLess(BOT_TIMEOUTS_SECONDS[bot], BOT_TIMEOUTS_SECONDS["epdk_bot.py"])

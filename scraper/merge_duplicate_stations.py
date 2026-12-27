@@ -169,6 +169,7 @@ def _pick_survivor(
         )
         created = parse_timestamp(station.get("olusturulma_tarihi"))
         return (
+            1 if station.get("kapanma_tarihi") else 0,   # listeden düşüp gizlenen en son
             0 if station.get("aktif") else 1,             # AKTİF olan önce
             0 if not _is_generic_name(station) else 1,   # jenerik olmayan önce
             -fresh_count,                                 # çok taze fiyat önce
@@ -229,7 +230,7 @@ def main() -> int:
     print(f"Yarıçap: {STATION_MATCH_RADIUS_METERS:.0f} m\n")
 
     stations = _page_all(
-        "istasyonlar", "id,marka,isim,il,ilce,enlem,boylam,aktif,olusturulma_tarihi,veri_kaynagi"
+        "istasyonlar", "id,marka,isim,il,ilce,enlem,boylam,aktif,kapanma_tarihi,olusturulma_tarihi,veri_kaynagi"
     )
     for station in stations:
         station["_coord"] = station_coordinates(station)

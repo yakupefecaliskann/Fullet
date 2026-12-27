@@ -347,7 +347,9 @@ export function kullanimOzeti({ simdi, gun, hafta, ay, yeniHafta }, surumSatirla
     .sort((a, b) => bilinmeyen(a) - bilinmeyen(b)
       || b.sayi - a.sayi
       || b.surum.localeCompare(a.surum, 'tr', { numeric: true }));
-  return { simdi, gun, hafta, ay, yeniHafta, surumler, kesildi };
+  // Payların paydası: dağılıma giren cihazlar (kesildiyse `ay`dan azdır).
+  const dagilimdaki = surumler.reduce((toplam, s) => toplam + s.sayi, 0);
+  return { simdi, gun, hafta, ay, yeniHafta, surumler, dagilimdaki, kesildi };
 }
 
 export function alarmTonu(alarm) {

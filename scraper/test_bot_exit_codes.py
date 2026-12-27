@@ -106,7 +106,7 @@ class TargetCoverageTest(unittest.TestCase):
     def test_hedefi_il_olan_botta_tek_eksik_il_degraded(self):
         """Tek eksik il, markanın o ildeki bütün istasyonlarının fiyatının tazelenmemesidir."""
         for bot, beklenen in (("epdk_bot.py", True), ("total_bot.py", True), ("tp_bot.py", True),
-                              ("shell_station_bot.py", False)):
+                              ("po_bot.py", True), ("aytemiz_bot.py", True), ("shell_station_bot.py", False)):
             buffer = io.StringIO()
             with self.subTest(bot=bot), contextlib.redirect_stdout(buffer):
                 code = finish_bot_run(bot, scraped=81, summary=SaveSummary(1, 1), targets_ok=81, targets_total=82)

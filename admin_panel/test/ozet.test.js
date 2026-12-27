@@ -348,6 +348,7 @@ describe('acikAlarmlar ve kullanimOzeti', () => {
     const k = kullanimOzeti({ simdi: 1, gun: 2, hafta: 3, ay: 4, yeniHafta: 1 },
       [{ app_version: '1.0.6' }, { app_version: '1.0.7' }, { app_version: '1.0.10' }, { app_version: null }, { app_version: '1.0.7' }]);
     expect(k.surumler.map((s) => s.surum)).toEqual(['1.0.7', '1.0.10', '1.0.6', 'bilinmiyor']);
+    expect(k.dagilimdaki).toBe(5);
   });
 });
 
