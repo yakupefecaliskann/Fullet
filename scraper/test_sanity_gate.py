@@ -1,5 +1,18 @@
+import contextlib
+import io
 import unittest
 import unittest.mock
+from datetime import timedelta
+
+import sanity_gate
+
+
+def setUpModule():
+    # Reddedilen yakıt teyit için veritabanına bakar ve bekler; testler canlıya bağlanmaz.
+    for ad, deger in (("supabase", None), ("TEYIT_BEKLEMESI_SN", 0)):
+        yama = unittest.mock.patch.object(sanity_gate, ad, deger)
+        yama.start()
+        unittest.addModuleCleanup(yama.stop)
 
 
 def _items(fuel, price, count=10):
@@ -354,6 +367,89 @@ class TotalLpgVakasiTest(unittest.TestCase):
         self.assertIn("reddedilmediyse", warning.kwargs["message"])
 
 
+class PiyasaTeyidiTest(unittest.TestCase):
+    """13 Ağustos 2026: motorin 81,8'den 72,7'ye inince altı marka da reddedilmişti."""
+
+    ESKI, YENI = 81.8, 72.7
+
+    def _kapidan_gecir(self, marka="Petrol Ofisi", kaynak="petrolofisi.com.tr/x", *,
+                       redler=(), sonraki_redler=None, kayitli=(), fiyatlar=None):
+        """(reddedilenler, açılan alarmlar, bekleme sayısı). `redler`: kapının önceki retleri."""
+        istemci = unittest.mock.MagicMock()
+        sorgu = istemci.table.return_value.select.return_value.like.return_value
+        yanitlar = [redler, redler if sonraki_redler is None else sonraki_redler]
+        sorgu.order.return_value.limit.return_value.execute.side_effect = [
+            unittest.mock.Mock(data=[{"metadata": red} for red in yanit]) for yanit in yanitlar]
+        ogeler = [{"marka": marka, "il": f"IL{i}", "veri_kaynagi": kaynak,
+                   "fiyatlar": dict(fiyatlar or {"Motorin": self.YENI})} for i in range(10)]
+        alarmlar = []
+        yama = unittest.mock.patch.object
+        with yama(sanity_gate, "supabase", istemci), \
+                yama(sanity_gate, "_reference_medians", return_value={"Motorin": self.ESKI, "Kursunsuz 95": 68.2}), \
+                yama(sanity_gate, "tum_satirlar", return_value=list(kayitli)), \
+                yama(sanity_gate, "create_system_alert", lambda **k: alarmlar.append(k)), \
+                yama(sanity_gate, "resolve_system_alerts"), \
+                yama(sanity_gate.time, "sleep") as bekle, \
+                contextlib.redirect_stdout(io.StringIO()):
+            _, reddedilen = sanity_gate.apply_sanity_gate(ogeler, marka)
+        return reddedilen, alarmlar, bekle.call_count
+
+    @staticmethod
+    def _red(marka="Aytemiz", kaynak="Aytemiz", medyan=72.67, yas=timedelta(minutes=1), yakit="Motorin"):
+        an = sanity_gate.iso_utc(sanity_gate.now_utc() - yas)
+        return {"brand": marka, "fuel": yakit, "kaynak": kaynak, "gelen_medyan": medyan, "an": an}
+
+    @staticmethod
+    def _satirlar(marka, fiyat, kaynak="x", il_sayisi=10):
+        return [{"fiyat": fiyat, "veri_kaynagi": kaynak, "istasyonlar": {"marka": marka, "il": f"IL{i}"}}
+                for i in range(il_sayisi)]
+
+    def test_baska_marka_da_ayni_seviyede_reddedildiyse_yazilir(self):
+        self.assertEqual(self._kapidan_gecir(redler=[self._red()]), (set(), [], 0))
+
+    def test_ilk_reddedilen_marka_obur_botlari_bekler(self):
+        reddedilen, alarmlar, bekleme = self._kapidan_gecir(sonraki_redler=[self._red()])
+        self.assertEqual((reddedilen, bekleme), (set(), 1))
+        # Beklemeden önceki alarm, aynı anda çalışan markanın okuyacağı kayıttır.
+        kayit = alarmlar[0]["metadata"]
+        self.assertEqual((kayit["fuel"], kayit["gelen_medyan"], kayit["kaynak"]), ("Motorin", 72.7, "Petrol Ofisi"))
+        self.assertEqual(self._kapidan_gecir("Aytemiz", "aytemiz.com.tr/x", redler=[kayit])[0], set())
+
+    def test_yeni_seviyeye_gecmis_kayitli_marka_teyit_eder(self):
+        self.assertEqual(self._kapidan_gecir(kayitli=self._satirlar("Aytemiz", 72.6))[0], set())
+
+    def test_teyit_sayilmayanlar(self):
+        for ad, secenekler in {
+            "teyit yok": {},
+            "başka seviye": {"redler": [self._red(medyan=67.17)]},
+            "başka yakıt": {"redler": [self._red(yakit="LPG")]},
+            "kendi önceki reddi": {"redler": [self._red("Petrol Ofisi", "Petrol Ofisi")]},
+            "eski ret": {"redler": [self._red(yas=timedelta(hours=25))]},
+            "eski sürümün alarmı": {"redler": [{"brand": "Aytemiz", "fuel": "Motorin"}]},
+            "tek kayıtlı gözlem": {"kayitli": self._satirlar("Aytemiz", 72.6, il_sayisi=1)},
+            "eski seviyedeki marka": {"kayitli": self._satirlar("Aytemiz", 81.8)},
+        }.items():
+            with self.subTest(ad):
+                reddedilen, alarmlar, bekleme = self._kapidan_gecir(**secenekler)
+                self.assertEqual((reddedilen, len(alarmlar), bekleme), ({"Motorin"}, 1, 1))
+
+    def test_ayni_kaynaktan_okunan_markalar_birbirini_teyit_etmez(self):
+        """Shell ve Opet EPDK'dan; botu düşen markanın yedeği de EPDK'dan yazılır."""
+        opet = self._red("Opet", "EPDK")
+        for marka in ("Shell", "Petrol Ofisi"):
+            reddedilen, *_ = self._kapidan_gecir(marka, "epdk.gov.tr/bildirim/x", redler=[opet],
+                                                 kayitli=self._satirlar("Aytemiz", 72.6, "epdk.gov.tr/bildirim/aytemiz"))
+            self.assertEqual(reddedilen, {"Motorin"}, marka)
+
+    def test_teyitli_yakit_kardesini_supheli_yapmaz(self):
+        fiyatlar = {"Motorin": self.YENI, "Kursunsuz 95": 64.86}
+        self.assertEqual(self._kapidan_gecir(redler=[self._red()], fiyatlar=fiyatlar)[0], set())
+
+    def test_teyit_okunamazsa_ret_gecerli(self):
+        with unittest.mock.patch.object(sanity_gate, "_teyit_eden", side_effect=TimeoutError()):
+            self.assertEqual(self._kapidan_gecir()[0], {"Motorin"})
+
+
 class ReferansOkumaTest(unittest.TestCase):
     """Diğer markalar okunamazsa kapı açık kalmaz: marka o koşuda yazılmaz."""
 
@@ -361,11 +457,7 @@ class ReferansOkumaTest(unittest.TestCase):
 
     def _kaydet(self, *okuma_sonuclari):
         """Fiyatı kaydetmeyi dener; (özet, açılan ve kapatılan alarm kaynakları) döner."""
-        import contextlib
-        import io
-
         import db_utils
-        import sanity_gate
 
         acilan, kapanan = [], []
         yama = unittest.mock.patch.object

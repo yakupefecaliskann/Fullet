@@ -53,16 +53,29 @@ Petrol Ofisi'nin DOĞRU LPG'sini (46,80) %32,8 sapma ile 12 Aralık'tan
 itibaren reddetti; 15 Aralık'tan sonra hiç geçemedi, ülke genelinde LPG
 haritası 90 istasyona düştü. Referans artık istasyonları değil, bağımsız
 gözlemleri (marka + il + fiyat) sayıyor.
+
+Ana kuralın istisnası PİYASA TEYİDİdir (13 Ağustos 2026):
+
+    Reddedilen medyanı bağımsız kaynaktan bir başka marka da görüyorsa sorun
+    kolon değil piyasadır; yakıt yazılır.
+
+O gün motorin bütün ülkede 81,8'den 72,7 TL'ye indi. Her marka öbürlerinin henüz
+eski olan kayıtlı fiyatıyla kıyaslandığı için altısı da %11 sapmayla reddedildi;
+kimse yazamadığından referans da yenilenmedi ve eski fiyat 12 saat yayında kaldı.
 """
 
 from __future__ import annotations
 
 import statistics
-from typing import Any, Iterable
+import time
+from datetime import timedelta
+from typing import Any, Iterable, Mapping
 
 from config import supabase
+from freshness import iso_utc, now_utc, parse_timestamp
 from sayfalama import tum_satirlar
 from telemetry import create_system_alert, resolve_system_alerts
+from zam_tespiti import ORTAK_KAYNAK
 
 # Medyan sapma toleransı. %10, bölgesel fiyat farklarının çok üstünde
 # (canlı ölçüm: iller arası medyan fark %0,1) ama birim hatalarının
@@ -103,6 +116,13 @@ SIBLING_SUSPICION_DEVIATION = 0.03
 # silinmez, korunur (bkz. apply_sanity_gate).
 LPG_TO_GASOLINE_MIN_RATIO = 0.30
 LPG_TO_GASOLINE_MAX_RATIO = 0.85
+
+# Piyasa teyidi: iki markanın yeni medyanı en çok bu oranda ayrışabilir (markalar
+# arası olağan fark kuruş düzeyindedir) ve reddedilen fiyat bu süre sonra teyit sayılmaz.
+TEYIT_ORANI = 0.03
+TEYIT_SURESI = timedelta(hours=24)
+# Botlar aynı anda çalışır: ilk reddedilen marka öbürlerinin okumasını bir kez bekler.
+TEYIT_BEKLEMESI_SN = 90
 
 
 class ReferansOkunamadi(Exception):
@@ -305,11 +325,69 @@ def _incoming_medians(items: Iterable[dict[str, Any]]) -> dict[str, list[float]]
     return by_fuel
 
 
+def _kaynak(marka: str, veri_kaynagi: Any) -> str:
+    """Fiyatın bağımsız kaynağı; aynı kaynaktan okunan markalar birbirini teyit etmez."""
+    return "EPDK" if str(veri_kaynagi or "").startswith("epdk.gov.tr") else ORTAK_KAYNAK.get(marka, marka)
+
+
+def _teyit_eden(yakit: str, medyan: float, kaynak: str) -> str | None:
+    """`medyan`ı bağımsız kaynaktan gören marka; yoksa None.
+
+    İki yerde aranır: kapının son TEYIT_SURESI içinde reddettiği medyanlar (alarm
+    kayıtları) ve yeni seviyeye çoktan geçmiş markaların kayıtlı taze fiyatları.
+    """
+    def ayni_seviye(deger: float) -> bool:
+        return abs(deger - medyan) <= TEYIT_ORANI * medyan
+
+    esik = now_utc() - TEYIT_SURESI
+    alarmlar = (
+        supabase.table("system_alerts").select("metadata").like("source", "sanity_gate:%")
+        .order("id", desc=True).limit(50).execute().data or []
+    )
+    for alarm in alarmlar:
+        red = alarm.get("metadata") or {}
+        an = parse_timestamp(red.get("an"))
+        if (red.get("fuel") == yakit and red.get("kaynak") not in (None, kaynak)
+                and an is not None and an >= esik and ayni_seviye(float(red["gelen_medyan"]))):
+            return red["brand"]
+
+    satirlar = tum_satirlar(
+        lambda: supabase.table("fiyatlar")
+        .select("fiyat, veri_kaynagi, istasyonlar!inner(marka, il)")
+        .eq("yakit_tipi", yakit).eq("price_status", "fresh")
+    )
+    gozlemler: dict[str, set[tuple[str, float]]] = {}
+    for satir in satirlar:
+        marka = satir["istasyonlar"]["marka"]
+        if _kaynak(marka, satir["veri_kaynagi"]) != kaynak:
+            gozlemler.setdefault(marka, set()).add((satir["istasyonlar"]["il"], round(float(satir["fiyat"]), 2)))
+    for marka, gozlem in gozlemler.items():
+        if len(gozlem) >= MIN_SAMPLES_FOR_GATE and ayni_seviye(statistics.median(f for _, f in gozlem)):
+            return marka
+    return None
+
+
+def _piyasa_teyidi(medyanlar: Mapping[str, float], kaynak: str) -> dict[str, str]:
+    """Reddedilen yakıt -> onu teyit eden marka. Okunamazsa ret geçerli kalır."""
+    if supabase is None:
+        return {}
+    try:
+        bulunan = {yakit: _teyit_eden(yakit, medyan, kaynak) for yakit, medyan in medyanlar.items()}
+    except Exception as exc:
+        print(f"[WARN] Piyasa teyidi okunamadı, ret geçerli: {exc}")
+        return {}
+    return {yakit: marka for yakit, marka in bulunan.items() if marka}
+
+
 def check_fuel_sanity(
     items: list[dict[str, Any]],
     brand: str,
+    teyitli: Iterable[str] = (),
 ) -> tuple[set[str], dict[str, str]]:
     """Yazılmaması gereken yakıtları belirler.
+
+    `teyitli` yakıtın ana eşiği aşması ne kendisi ne kardeşleri için şüphedir. Eşiğin
+    altındaki yakıtı ise teyit kurtarmaz: kaynağı bozuksa kardeş kuralı yine reddeder.
 
     Döner: (reddedilen yakıtlar, yakıt -> gerekçe metni)
     """
@@ -335,6 +413,8 @@ def check_fuel_sanity(
             continue
         incoming_median = statistics.median(values)
         deviation = abs(incoming_median - reference_median) / reference_median
+        if deviation > MAX_MEDIAN_DEVIATION and fuel in teyitli:
+            continue
         sapmalar[fuel] = deviation
         if deviation > MAX_MEDIAN_DEVIATION:
             rejected.add(fuel)
@@ -426,27 +506,42 @@ def apply_sanity_gate(
         )
         raise
     resolve_system_alerts(source=reference_source)
-    if lpg_systematic:
-        rejected.add("LPG")
     source = f"sanity_gate:{brand}"
 
-    if not rejected:
-        resolve_system_alerts(source=source)
-        return items, rejected
+    def basliklar(yakitlar: Iterable[str]) -> list[str]:
+        return [f"{brand} {fuel} çapraz doğrulamayı geçemedi" for fuel in sorted(yakitlar)]
 
-    for fuel in sorted(rejected):
-        if fuel not in reasons:
-            # Sistematik LPG oranı reddi: alarmı _gate_lpg_ratio kendi
-            # kaynağıyla açtı; burada ikinci kez açılmaz.
-            continue
-        print(f"[CRITICAL] {reasons[fuel]}")
-        create_system_alert(
-            severity="critical",
-            source=source,
-            title=f"{brand} {fuel} çapraz doğrulamayı geçemedi",
-            message=reasons[fuel],
-            metadata={"brand": brand, "fuel": fuel},
-        )
+    if rejected:
+        medyanlar = {fuel: statistics.median(values)
+                     for fuel, values in _incoming_medians(items).items() if fuel in rejected}
+        kaynak = _kaynak(brand, items[0].get("veri_kaynagi"))
+
+        def haber_ver() -> None:
+            for fuel, baslik in zip(sorted(rejected), basliklar(rejected)):
+                print(f"[CRITICAL] {reasons[fuel]}")
+                create_system_alert(
+                    severity="critical", source=source, title=baslik, message=reasons[fuel],
+                    # `_teyit_eden` öbür markaların koşusunda bu kaydı okur.
+                    metadata={"brand": brand, "fuel": fuel, "kaynak": kaynak,
+                              "gelen_medyan": round(medyanlar[fuel], 2), "an": iso_utc(now_utc())},
+                )
+
+        teyitler = _piyasa_teyidi(medyanlar, kaynak)
+        if not teyitler:
+            haber_ver()
+            time.sleep(TEYIT_BEKLEMESI_SN)
+            teyitler = _piyasa_teyidi(medyanlar, kaynak)
+        if teyitler:
+            for fuel, marka in teyitler.items():
+                print(f"[OK] {brand} {fuel} {medyanlar[fuel]:.2f} TL: {marka} de aynı seviyede, piyasa hareketi; yazılıyor.")
+            rejected, reasons = check_fuel_sanity(items, brand, teyitli=teyitler)
+            haber_ver()
+    # Sistematik LPG oranı reddinin alarmını _gate_lpg_ratio kendi kaynağıyla açtı.
+    resolve_system_alerts(source=source, except_titles=basliklar(rejected))
+    if lpg_systematic:
+        rejected.add("LPG")
+    if not rejected:
+        return items, rejected
 
     filtered: list[dict[str, Any]] = []
     for item in items:

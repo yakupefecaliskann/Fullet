@@ -34,6 +34,15 @@ TOTAL_SOURCE = "apimobile.guzelenerji.com.tr/exapi/fuel_prices"
 PO_SOURCE = "petrolofisi.com.tr/akaryakit-fiyatlari"
 
 
+def setUpModule():
+    # Reddedilen yakıt teyit için veritabanına bakar ve bekler (test_sanity_gate sınar).
+    yama = unittest.mock.patch.object(sanity_gate, "_piyasa_teyidi", return_value={})
+    bekleme = unittest.mock.patch.object(sanity_gate, "TEYIT_BEKLEMESI_SN", 0)
+    for y in (yama, bekleme):
+        y.start()
+        unittest.addModuleCleanup(y.stop)
+
+
 def _istemci_yamalari(client) -> list:
     """Sahte istemciyi yazma yolunun veritabanına yazan üç modülüne verir.
 

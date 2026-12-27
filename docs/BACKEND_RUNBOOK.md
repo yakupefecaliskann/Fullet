@@ -770,7 +770,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `bot:<bot>` | `<bot> arka arkaya başarısız` | En az iki deneme üst üste başarısız (kritik); bir koşunun iki denemesi de sayılır. |
 | `bot:<bot>` | `<bot> hedeflerin bir kısmını okuyamadı` | Koşu `degraded`: yazılan veri doğru, okunamayan illerin fiyatı eskir. |
 | `bot:<bot>` | `<bot> kaynağı kapalı (bilinen arıza)` | §7.1'deki kayıt; gözden geçirme tarihi mesajda. |
-| `sanity_gate:<marka>` | `<marka> <yakıt> çapraz doğrulamayı geçemedi` | Yalnız o yakıt yazılmadı, markanın öbür yakıtları yazıldı. |
+| `sanity_gate:<marka>` | `<marka> <yakıt> çapraz doğrulamayı geçemedi` | Yalnız o yakıt yazılmadı, markanın öbür yakıtları yazıldı. Bütün piyasa bir gecede %10'dan fazla oynarsa ilk marka için açılıp kendiliğinden kapanabilir: bağımsız bir marka da aynı seviyeyi görünce yakıt yazılır (`sanity_gate`, piyasa teyidi). |
 | `sanity_gate_lpg_orani:<marka>` | `<marka> LPG satır oranı tutarsız` | Yalnız bozuk satırların LPG'si yazılmadı. |
 | `sanity_gate_lpg_orani:<marka>` | `<marka> LPG oranı sistematik olarak bant dışında` | Markanın bütün LPG'si yazılmadı, eski fiyatlar korundu (kritik). |
 | `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı; marka o koşuda hiç yazılmadı. Sonraki başarılı okumada kapanır. |
