@@ -315,7 +315,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: yayin-son
-          key: yayin-v1-s1-${{ github.run_id }}
+          # Anahtar hiçbir kaydın ön eki değil: run_id olsa yeniden çalıştırılan eski koşu,
+          # en yeni kayıt yerine kendi kaydını bulurdu.
+          key: yayin-v1-s1-son
           restore-keys: yayin-v1-s1-
 
       # Son gönderimde telefona gitmediği kesin olan bildirimler (Pages iş akışının
@@ -325,7 +327,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: bildirim-kalan
-          key: bildirim-kalan-v1-${{ github.run_id }}
+          key: bildirim-kalan-v1-son
           restore-keys: bildirim-kalan-v1-
 
       # B8 yayını: zam akışı, haberden beklenen değişimler ve il fiyat özeti

@@ -193,7 +193,7 @@ olarak. `project_id`, `client_email` ve `private_key` alanları gerekir. Hesabı
 rolü yalnızca bildirim göndermeye yetmeli ("Firebase Cloud Messaging API Admin").
 Secret yokken bildirim kararları gönderimsiz ("kuru") yazılır. Secret varken
 bozuksa kararlar "planlandi" yazılır, gönderim kırmızıya döner ve mesajlar hâlâ
-doğruysa sonraki koşuya kalır: ekledikten sonraki ilk zam bildirimini izleyin.
+doğruysa sonraki karara kalır: ekledikten sonraki ilk zam bildirimini izleyin.
 
 `SUPABASE_KEY` eski uyumluluk için fallback olarak kullanılabilir. Bu değer
 service-role key ise botlar yazabilir; anon key ise canlı yazma doğrulaması
@@ -262,11 +262,12 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   önbellek kaydı doğrulandıktan sonra koşar. Kayıt doğrulanamazsa iş kırmızıya
   döner ve hiçbir şey gönderilmez; sonraki koşu yeniden karar verir.
 - Gönderim yarıda düşerse iş kırmızıya döner. Telefona gitmediği kesin olan
-  mesajlar (denenmeyen, bağlantı kurulamayan, 400 ve 404 dışındaki HTTP hatası)
+  mesajlar (denenmeyen, bağlantı kurulamayan, 400, 404 ve 504 dışındaki HTTP hatası)
   `bildirim-kalan-v1-<run_id>-<run_attempt>` önbelleğine yazılır; sonraki karar
   hâlâ doğru olanları güncel fiyatla gönderir. Yanıtı gelmeyen istek yeniden
-  denenmez (Firebase almış olabilir). Koşucu ölürse kayıt yazılamaz, o
-  bildirimler kaybolur.
+  denenmez (Firebase almış olabilir). İş gönderim adımından önce düşerse (ör.
+  kurulum), koşucu ölürse ya da önbellek kaydı yazılamazsa kalan kaydı oluşmaz;
+  o bildirimler kaybolur.
   **Pages işini ya da gonder işini yeniden çalıştırmak bir şey göndermez:**
   karar ile gönderimin deneme numarası farklıysa ya da karar 2 saatten eskiyse
   bildirim.py reddeder (ilk denemede giden konulara ikinci kez giderdi). Bütün
@@ -304,8 +305,8 @@ düzelince kapanır; alarm mesajındaki koşuyu açıp kırmızı adıma bakın.
     başarılı fiyat ya da haber koşusu düzeltir; o zamana kadar push yayını
     yapmayın.
 - "Bildirim gönderimi başarısız" (hata): `gonder` işi düştü ya da süresi doldu.
-  Bildirimlerin bir kısmı gitmiş olabilir; gitmediği kesin olanları sonraki koşu
-  gönderir. Neden sürüyorsa (ör. bozuk Firebase anahtarı) alarm açık kalır.
+  Bildirimlerin bir kısmı gitmiş olabilir; kalan kaydı yazılabildiyse gitmeyenleri
+  sonraki karar gönderir (gece düşerse sabah 08:50). Neden sürüyorsa (ör. bozuk Firebase anahtarı) alarm açık kalır.
 - "İl sayfaları üretilemedi" (uyarı): `/fiyat/<il>/` sayfaları önceki yayındaki
   hâliyle kaldı; uygulama verisi etkilenmez.
 
@@ -314,7 +315,8 @@ Bilinen sınırlar:
 - LPG zammı yalnızca Petrol Ofisi'nden izlenir: o kaynağın tek koşuluk bir hatası
   81 il konusuna bildirim olarak gider. zam_tespiti'nin şüpheli kuralı (oran)
   büyük sıçramayı ayırır, küçük bir hatayı ayıramaz.
-- İkinci marka olaya 34 saatten (bir gün ve sessiz saatler) sonra katılırsa olay bildirilmez (bildirim.py).
+- İkinci marka olaya 34 saatten (bir gün ve sessiz saatler) sonra katılırsa olay
+  bildirilmez (bildirim.py).
 - Bildirim gittiği anda CDN 10 dakikaya kadar eski `ozet.json` verebilir;
   uygulama bildirime dokunulunca bunu hesaba katmalı.
 - Zamanlanmış koşu hiç başlamazsa (GitHub atlarsa) hiçbir iş koşmaz. Fiyat koşuları
@@ -346,7 +348,7 @@ cd scraper
 python yayin_verisi.py --gun 14 --klasor ..\yayin\v1  # --onceki <klasör>: okunamayan LPG'yi önceki yayından taşır
 # -f: canlıda akış yoksa 404 sayfası dosyaya yazılmaz, karar ilk kurulum olur
 curl.exe -sf -o ..\yayin\onceki.json https://yakupefecaliskann.github.io/Fullet/veri/v1/bildirimler.json
-python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\yayin\onceki.json
+python bildirim.py karar --klasor ..\yayin --onceki-dosya ..\yayin\onceki.json --kalan-dosya ..\yayin\kalan.json
 ```
 
 ## 6.1 Bakım Araçları (elle çalıştırılır, otomasyonda yoktur)

@@ -94,7 +94,7 @@ def kurallar(uretim: str, yukleme: str, karar: str, pages: str, yayin: str, il_s
               acilir=il_sayfalari == "failure", kapanir=il_sayfalari == "success"),
         Kural(GONDERIM_BASLIGI, "error",
               "Bildirim gönderimi düştü ya da süresi doldu. Bildirimlerin bir kısmı gitmiş olabilir; "
-              "gitmediği kesin olanları sonraki koşu gönderir (runbook B8).",
+              "kalan kaydı yazılabildiyse gitmeyenleri sonraki karar gönderir (runbook B8).",
               acilir=gonderim in ("failure", "cancelled"), kapanir=gonderim == "success"),
     ]
 

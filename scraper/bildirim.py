@@ -40,7 +40,8 @@ olan mesajların konularını kalan.json'a yazar (Pages iş akışı önbelleğe
   kalanları o devralmıştır.
 - Bildirim artık doğru değilse (ör. beklenen zam bu arada geldi ya da olay
   pencereden çıktı) gönderilmez.
-- Koşucu gönderirken ölürse kalan.json yazılamaz; o bildirimler kaybolur.
+- İş gönderim adımından önce düşerse, koşucu gönderirken ölürse ya da önbellek kaydı
+  yazılamazsa kalan kaydı oluşmaz; o bildirimler kaybolur.
 
 Konular, uygulamanın abone olacağı adlardır. Sözleşmedir: değişirse eski
 uygulamalar bildirim alamaz.
@@ -143,8 +144,9 @@ KAYIT_ALANLARI = ("kimlik", "tur", "yakit", "yon", "olay_zamani", "karar")
 # Kalan mesajı sonraki kararda tanıtan alanlar. Kimlik yok: beklentininki yeni
 # haberle değişebilir (_beklenen_kaydi).
 KALAN_ALANLARI = ("tur", "yakit", "yon", "konu")
-# Firebase bunları her denemede reddeder (bozuk mesaj ya da konu): kalan sayılmaz.
-KALICI_HATALAR = frozenset({400, 404})
+# Kalan sayılmayan yanıtlar: Firebase 400 ve 404'ü her denemede verir (bozuk mesaj ya da
+# konu), 504'te mesajı almış olabilir.
+TEKRARSIZ_YANITLAR = frozenset({400, 404, 504})
 
 # yakıt → (konu eki, metindeki adı, yönelme hâli)
 YAKITLAR: dict[str, tuple[str, str, str]] = {
@@ -328,8 +330,8 @@ def karar_ver(
             bekleyen.difference_update(map(_kalan_anahtari, tam_mesajlar))
 
     sinir = simdi - AKIS_SURESI
-    kalan = [k for k in eski_kayitlar if parse_timestamp(k["karar"]) >= sinir]
-    akis = sorted(yeniler + kalan, key=lambda k: (k["karar"], k["olay_zamani"]), reverse=True)
+    saklanan = [k for k in eski_kayitlar if parse_timestamp(k["karar"]) >= sinir]
+    akis = sorted(yeniler + saklanan, key=lambda k: (k["karar"], k["olay_zamani"]), reverse=True)
     return {"surum": SURUM, "guncelleme": iso_utc(simdi), "bildirimler": akis[:AKIS_UZUNLUGU]}, gonderilecek
 
 
@@ -469,7 +471,7 @@ def gonder(
             continue
         if yanit.status_code != 200:
             hatalar.append(GonderimHatasi(mesaj, f"HTTP {yanit.status_code}: {yanit.text[:200]}",
-                                          tekrar=yanit.status_code not in KALICI_HATALAR))
+                                          tekrar=yanit.status_code not in TEKRARSIZ_YANITLAR))
     return hatalar
 
 
@@ -499,12 +501,13 @@ def karar_komutu(args: argparse.Namespace, simdi: datetime | None = None) -> int
         print(f"[WARN] Önceki bildirim akışı yok ({args.onceki_dosya}): ilk kurulum, "
               "bugünkü olaylar gönderilmeden yazılır.")
     simdi = simdi or datetime.now(timezone.utc)
-    kalan = kalani_oku(args.kalan_dosya, onceki)
-    akis, gonderilecek = karar_ver(ozet, iller, onceki, simdi, args.gonder, kalan)
+    kalan: set[tuple[str, ...]] = set()
     if onceki is not None and sessiz_mi(simdi):
-        print(f"[OK] Sessiz saatler ({SESSIZ_BASLANGIC:02}:00–{SESSIZ_BITIS:02}:00): "
-              f"{len(gonderilecek)} mesaj sabahki kararı bekliyor.")
+        print(f"[OK] Sessiz saatler ({SESSIZ_BASLANGIC:02}:00–{SESSIZ_BITIS:02}:00): karar sabaha bırakıldı.")
         akis, gonderilecek = onceki, []
+    else:
+        kalan = kalani_oku(args.kalan_dosya, onceki)
+        akis, gonderilecek = karar_ver(ozet, iller, onceki, simdi, args.gonder, kalan)
     _json_yaz(os.path.join(yayin, "bildirimler.json"), akis)
     _json_yaz(os.path.join(args.klasor, "gonderilecek.json"),
               {"olusturma": iso_utc(simdi), "deneme": args.deneme, "mesajlar": gonderilecek})
@@ -571,7 +574,7 @@ def _kalani_yaz(yol: str, karar: str, hatalar: Iterable[GonderimHatasi]) -> int:
     if kalan:
         os.makedirs(os.path.dirname(yol) or ".", exist_ok=True)
         _json_yaz(yol, {"karar": karar, "mesajlar": kalan})
-        print(f"[OK] {len(kalan)} mesajı sonraki koşu yeniden deneyecek.")
+        print(f"[OK] {len(kalan)} mesajı sonraki karar yeniden deneyecek.")
     return len(kalan)
 
 
@@ -583,7 +586,7 @@ def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, 
     if not adet:
         print("[OK] Gönderilecek bildirim yok.")
         return 0
-    kalan = 0
+    kalan_sayisi = 0
     if dosya["deneme"] != args.deneme:
         print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
               f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {adet} mesaj "
@@ -592,12 +595,12 @@ def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, 
     else:
         hatalar = _denetle_ve_gonder(dosya["mesajlar"], dosya["olusturma"], belirtec_al, oturum, simdi, saat)
         kabul = adet - len(hatalar)
-        kalan = _kalani_yaz(args.kalan_dosya, dosya["olusturma"], hatalar)
+        kalan_sayisi = _kalani_yaz(args.kalan_dosya, dosya["olusturma"], hatalar)
     if cikti := os.environ.get("GITHUB_OUTPUT"):
         # kabul: yayin_alarmi işi bot_runs'a yazar, Supabase anahtarı bu işe girmez.
         # kalan: sıfırdan büyükse iş akışı kalan.json'u önbelleğe kaydeder.
         with open(cikti, "a", encoding="utf-8") as adim_ciktisi:
-            adim_ciktisi.write(f"kabul={kabul}\nkalan={kalan}\n")
+            adim_ciktisi.write(f"kabul={kabul}\nkalan={kalan_sayisi}\n")
     return 0 if kabul == adet else 1
 
 
@@ -608,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--klasor", required=True, help="yayın kökü (içinde v1/ olan klasör)")
     k.add_argument("--onceki-dosya", required=True,
                    help="önceki yayının bildirimler.json'u (Actions önbelleği); dosya yoksa ilk kurulum")
-    k.add_argument("--kalan-dosya", default="", help="önceki gönderimin kalan.json'u; yoksa boş sayılır")
+    k.add_argument("--kalan-dosya", required=True, help="önceki gönderimin kalan.json'u; dosya yoksa boş sayılır")
     k.add_argument("--gonder", action="store_true", help="Firebase anahtarı var; mesajları planla")
     k.add_argument("--deneme", type=int, default=1, help="Actions deneme numarası (github.run_attempt)")
     g = alt.add_parser("gonder", help="gonderilecek.json'daki mesajları Firebase'e gönder")
