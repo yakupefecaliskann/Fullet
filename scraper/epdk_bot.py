@@ -124,19 +124,19 @@ TSI = timezone(timedelta(hours=3))
 AYKIRI_ORAN = 0.10
 
 # Üst üste bu kadar bölge (iki grup) okunamazsa servis erişilemez sayılır ve kalan
-# bölgeler sorulmaz; tek grubu düşüren kısa kesinti koşuyu bitirmez. Ulaşılamayan servise bölge başına ~30 sn (bağlantı zaman aşımı +
-# oturumun yeniden denemeleri) harcanır; sınır olmasa bot her denemede 900 sn'lik
-# zaman aşımına kadar bekler, ikinci denemeyle koşuya ~25 dk eklerdi ve hiçbir şey
-# yazamazdı. Tek tük bölge hatası sınıra ulaşmaz.
+# bölgeler sorulmaz; tek grubu düşüren kısa kesinti koşuyu bitirmez. Ulaşılamayan
+# servise bölge başına ~30 sn (bağlantı zaman aşımı + oturumun yeniden denemeleri)
+# harcanır; sınır olmasa bot her denemede süre bütçesini boşa harcardı. Tek tük bölge hatası sınıra ulaşmaz.
 ARDISIK_HATA_SINIRI = 2 * ES_ZAMANLI
 
 # Yavaş ama ayakta bir serviste kalan bölgeler bu süre dolunca sorulmaz ve elde
-# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 900 sn'de
+# olan yazılır; eksik bölgeler kapsamda görünür. run_all_bots botu 1100 sn'de
 # öldürür ve yazma en sonda olduğu için o durumda hiçbir şey yazılmazdı. Pay:
 # bütçe dolmadan hemen önce başlayan bölge, asılı bir serviste 4 deneme × 30 sn
 # okuma + 0/3/6 sn bekleme ≈ 129 sn sürebilir; yazma marka başına ~110 sn (PO ve
-# Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn: pay dar,
-# ama üç en kötü durumun aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
+# Aytemiz'in tam koşuları en çok 114 sn) ve fiyatı reddedilen marka teyit için
+# 90 sn bekler (sanity_gate). 540 + 129 + 2 × (114 + 90) = 1077 sn: pay dar, ama
+# bütün en kötü durumların aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
 # olağan sürenin ~1,8 katı. Bunlar bölgeler tek tek sorulurkenki ölçümlerdir; gruplarla
 # süre kısalır, pay büyür.

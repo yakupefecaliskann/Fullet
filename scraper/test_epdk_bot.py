@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 
 import config
 import epdk_bot as e
+import sanity_gate
 import zam_tespiti
 from db_utils import normalize_scraped_item
 
@@ -400,7 +401,8 @@ class KaziTest(unittest.TestCase):
         self.assertIn("POST", retry.allowed_methods)  # SOAP isteği POST: yeniden denenmeli
         self.assertEqual(asili_bolge, 129)  # epdk_bot ve run_all_bots yorumlarındaki değer
         yazma = 114 * len(e.MARKALAR)  # tam Shell yazması, yerel ölçüm (1.326 istasyon × 2 yakıt)
-        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma,
+        teyit = sanity_gate.TEYIT_BEKLEMESI_SN * len(e.MARKALAR)
+        self.assertLessEqual(e.SURE_BUTCESI_SN + asili_bolge + yazma + teyit,
                              run_all_bots.BOT_TIMEOUTS_SECONDS["epdk_bot.py"])
         # GitHub sunucusundan 82 bölge 300 sn sürdü: bütçe bunun altına inmemeli.
         self.assertGreaterEqual(e.SURE_BUTCESI_SN, 1.5 * 300)

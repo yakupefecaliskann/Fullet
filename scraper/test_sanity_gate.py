@@ -373,19 +373,21 @@ class PiyasaTeyidiTest(unittest.TestCase):
     ESKI, YENI = 81.8, 72.7
 
     def _kapidan_gecir(self, marka="Petrol Ofisi", kaynak="petrolofisi.com.tr/x", *,
-                       redler=(), sonraki_redler=None, kayitli=(), fiyatlar=None):
+                       redler=(), sonraki_redler=None, kayitli=(), fiyatlar=None, referanslar=None):
         """(reddedilenler, açılan alarmlar, bekleme sayısı). `redler`: kapının önceki retleri."""
         istemci = unittest.mock.MagicMock()
         sorgu = istemci.table.return_value.select.return_value.like.return_value
         yanitlar = [redler, redler if sonraki_redler is None else sonraki_redler]
-        sorgu.order.return_value.limit.return_value.execute.side_effect = [
-            unittest.mock.Mock(data=[{"metadata": red} for red in yanit]) for yanit in yanitlar]
+        # Beklemeden önce ilk, sonra ikinci yanıt okunur.
+        sorgu.order.return_value.limit.return_value.execute.side_effect = lambda: unittest.mock.Mock(
+            data=[{"metadata": red} for red in yanitlar[bekle.call_count]])
         ogeler = [{"marka": marka, "il": f"IL{i}", "veri_kaynagi": kaynak,
                    "fiyatlar": dict(fiyatlar or {"Motorin": self.YENI})} for i in range(10)]
         alarmlar = []
         yama = unittest.mock.patch.object
         with yama(sanity_gate, "supabase", istemci), \
-                yama(sanity_gate, "_reference_medians", return_value={"Motorin": self.ESKI, "Kursunsuz 95": 68.2}), \
+                yama(sanity_gate, "_reference_medians", side_effect=referanslar,
+                     return_value={"Motorin": self.ESKI, "Kursunsuz 95": 68.2}), \
                 yama(sanity_gate, "tum_satirlar", return_value=list(kayitli)), \
                 yama(sanity_gate, "create_system_alert", lambda **k: alarmlar.append(k)), \
                 yama(sanity_gate, "resolve_system_alerts"), \
@@ -414,6 +416,21 @@ class PiyasaTeyidiTest(unittest.TestCase):
         kayit = alarmlar[0]["metadata"]
         self.assertEqual((kayit["fuel"], kayit["gelen_medyan"], kayit["kaynak"]), ("Motorin", 72.7, "Petrol Ofisi"))
         self.assertEqual(self._kapidan_gecir("Aytemiz", "aytemiz.com.tr/x", redler=[kayit])[0], set())
+
+    def test_bir_yakitin_teyidi_oburunun_beklemesini_atlatmaz(self):
+        """Öbür bot alarmlarını sırayla yazar; arada okuyan yalnız ilkini görür."""
+        fiyatlar = {"Motorin": self.YENI, "Kursunsuz 95": 60.0}
+        benzin = self._red(yakit="Kursunsuz 95", medyan=60.1)
+        reddedilen, _, bekleme = self._kapidan_gecir(redler=[benzin], sonraki_redler=[benzin, self._red()],
+                                                     fiyatlar=fiyatlar)
+        self.assertEqual((reddedilen, bekleme), (set(), 1))
+
+    def test_beklerken_referans_degisip_baska_yakit_reddedilirse_alarm_acilir(self):
+        onceki, sonraki = ({"Motorin": self.ESKI, "Kursunsuz 95": 68.2}, {"Motorin": self.YENI, "Kursunsuz 95": 90.0})
+        fiyatlar = {"Motorin": self.YENI, "Kursunsuz 95": 68.0}
+        reddedilen, alarmlar, _ = self._kapidan_gecir(fiyatlar=fiyatlar, referanslar=[onceki, onceki, sonraki])
+        self.assertEqual(reddedilen, {"Kursunsuz 95"})
+        self.assertEqual(alarmlar[-1]["metadata"]["fuel"], "Kursunsuz 95")
 
     def test_yeni_seviyeye_gecmis_kayitli_marka_teyit_eder(self):
         self.assertEqual(self._kapidan_gecir(kayitli=self._satirlar("Aytemiz", 72.6))[0], set())

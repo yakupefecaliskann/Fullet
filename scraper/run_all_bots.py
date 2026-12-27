@@ -65,14 +65,15 @@ BOT_TIMEOUTS_SECONDS = {
     # Koşu yazmayla birlikte GitHub'da 351-490 sn sürdü (Ara 2026, bölgeler tek tek
     # sorulurken); beşerli okuma yerelde 92 sn ama yazma ~105 sn daha ekliyor, yavaş
     # günde varsayılan 300 sn yetmez. Bot epdk_bot.SURE_BUTCESI_SN'de (540) durup
-    # elindekini yazar; 900 sn o bütçenin üstüne asılı bir grubu ve iki markanın
-    # yazmasını sığdırır (hesap epdk_bot.py'de).
-    "epdk_bot.py": 900,
+    # elindekini yazar; 1100 sn o bütçenin üstüne asılı bir grubu, iki markanın
+    # yazmasını ve teyit beklemesini sığdırır (hesap epdk_bot.py'de).
+    "epdk_bot.py": 1100,
     # Koşu olağan hâlde ~6 sn. En kötü durum: üst üste iki asılı il (2 × 129 sn,
-    # http_utils.scrape_targets) + ~114 sn yazma = 372 sn. Koşunun toplam süresini
+    # http_utils.scrape_targets) + ~114 sn yazma + 90 sn teyit beklemesi
+    # (sanity_gate) = 462 sn. Koşunun toplam süresini
     # uzatmaz: aynı anda çalışan epdk_bot daha uzun sürebilir.
-    "total_bot.py": 420,
-    "tp_bot.py": 420,
+    "total_bot.py": 520,
+    "tp_bot.py": 520,
     "news_bot.py": 90,
 }
 

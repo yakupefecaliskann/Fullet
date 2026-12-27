@@ -57,7 +57,8 @@ gözlemleri (marka + il + fiyat) sayıyor.
 Ana kuralın istisnası PİYASA TEYİDİdir (13 Ağustos 2026):
 
     Reddedilen medyanı bağımsız kaynaktan bir başka marka da görüyorsa sorun
-    kolon değil piyasadır; yakıt yazılır.
+    kolon değil piyasadır; yakıt yazılır. (İki ayrı sitenin aynı gün aynı hatayı
+    yapması bu kuraldan geçer; kabul edilen risk.)
 
 O gün motorin bütün ülkede 81,8'den 72,7 TL'ye indi. Her marka öbürlerinin henüz
 eski olan kayıtlı fiyatıyla kıyaslandığı için altısı da %11 sapmayla reddedildi;
@@ -512,12 +513,12 @@ def apply_sanity_gate(
         return [f"{brand} {fuel} çapraz doğrulamayı geçemedi" for fuel in sorted(yakitlar)]
 
     if rejected:
-        medyanlar = {fuel: statistics.median(values)
-                     for fuel, values in _incoming_medians(items).items() if fuel in rejected}
+        medyanlar = {fuel: statistics.median(values) for fuel, values in _incoming_medians(items).items()}
+        reddedilen = {fuel: medyanlar[fuel] for fuel in rejected}
         kaynak = _kaynak(brand, items[0].get("veri_kaynagi"))
 
-        def haber_ver() -> None:
-            for fuel, baslik in zip(sorted(rejected), basliklar(rejected)):
+        def haber_ver(yakitlar: set[str]) -> None:
+            for fuel, baslik in zip(sorted(yakitlar), basliklar(yakitlar)):
                 print(f"[CRITICAL] {reasons[fuel]}")
                 create_system_alert(
                     severity="critical", source=source, title=baslik, message=reasons[fuel],
@@ -526,16 +527,20 @@ def apply_sanity_gate(
                               "gelen_medyan": round(medyanlar[fuel], 2), "an": iso_utc(now_utc())},
                 )
 
-        teyitler = _piyasa_teyidi(medyanlar, kaynak)
-        if not teyitler:
-            haber_ver()
-            time.sleep(TEYIT_BEKLEMESI_SN)
-            teyitler = _piyasa_teyidi(medyanlar, kaynak)
-        if teyitler:
+        def teyitle_degerlendir() -> tuple[set[str], dict[str, str]]:
+            teyitler = _piyasa_teyidi(reddedilen, kaynak)
             for fuel, marka in teyitler.items():
                 print(f"[OK] {brand} {fuel} {medyanlar[fuel]:.2f} TL: {marka} de aynı seviyede, piyasa hareketi; yazılıyor.")
-            rejected, reasons = check_fuel_sanity(items, brand, teyitli=teyitler)
-            haber_ver()
+            return check_fuel_sanity(items, brand, teyitli=teyitler)
+
+        rejected, reasons = teyitle_degerlendir()
+        if rejected:
+            # Alarmı aynı anda çalışan öbür botlar okur; onların alarmı da beklenir.
+            bildirilen = rejected
+            haber_ver(bildirilen)
+            time.sleep(TEYIT_BEKLEMESI_SN)
+            rejected, reasons = teyitle_degerlendir()
+            haber_ver(rejected - bildirilen)
     # Sistematik LPG oranı reddinin alarmını _gate_lpg_ratio kendi kaynağıyla açtı.
     resolve_system_alerts(source=source, except_titles=basliklar(rejected))
     if lpg_systematic:
