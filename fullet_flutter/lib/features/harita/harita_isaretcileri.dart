@@ -7,7 +7,7 @@ import '../../utils/turkce_bicim.dart';
 import 'harita_kumeleme.dart';
 
 /// Tek istasyonun işaretçisi: seçili yakıtın fiyatı; seçiliyse büyük ve üstte.
-/// Fiyatı olmayan (konum) istasyon yarı saydam çizilir.
+/// Fiyatı olmayan istasyon, seçili değilse yarı saydam çizilir.
 Future<Marker> istasyonIsaretcisi({
   required Station station,
   required String selectedFuel,
@@ -39,7 +39,7 @@ Future<Marker> istasyonIsaretcisi({
     markerId: MarkerId(stationId),
     position: LatLng(latitude!, longitude!),
     icon: icon,
-    alpha: hasPrice ? 1.0 : 0.5,
+    alpha: hasPrice || secili ? 1.0 : 0.5,
     zIndexInt: secili ? 1 : 0,
     onTap: onTap,
   );
