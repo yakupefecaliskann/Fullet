@@ -30,6 +30,7 @@ import os
 import statistics
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -103,8 +104,12 @@ BOLGE_KODLARI = tuple(
 # geliyordu.
 MAX_BILDIRIM_YASI = timedelta(days=21)
 
-# Servis yanıtı bir il için ~3 sn sürüyor. Aradaki kısa bekleme, 82 isteği
-# kamu servisine art arda yığmamak için.
+# Servis yanıtı bir il için ~5 sn sürüyor. EPDK 24-27 Aralık 2026 gecelerinin dördünde de
+# en geç 00:25:30 (TSİ) sularında kesildi; bölgeler tek tek sorulurken 00:20 koşusu son
+# 7-11 bölgeyi okuyamıyordu. Kamu servisine aynı anda en çok bu kadar istek gider (LPG
+# okuması da kullanır); 82 bölge yerelde tek tek 273 sn, beşerli 92 sn sürdü ve yanıtlar
+# yavaşlamadı. Gruplar arasındaki kısa bekleme istekleri art arda yığmamak için.
+ES_ZAMANLI = 5
 ISTEK_ARASI_SN = 0.5
 ZAMAN_ASIMI = (5, 30)
 
@@ -133,7 +138,8 @@ ARDISIK_HATA_SINIRI = 5
 # Aytemiz'in tam koşuları en çok 114 sn). 540 + 129 + 2 × 114 = 897 sn: pay dar,
 # ama üç en kötü durumun aynı koşuya denk gelmesi içindir. 82 bölge yerelde 273 sn
 # (20 Aralık 2026), GitHub sunucusundan 300 sn sürdü (21 Aralık 2026): bütçe
-# olağan sürenin ~1,8 katı.
+# olağan sürenin ~1,8 katı. Bunlar bölgeler tek tek sorulurkenki ölçümlerdir; gruplarla
+# süre kısalır, pay büyür.
 SURE_BUTCESI_SN = 540
 
 
@@ -267,50 +273,58 @@ def kazi(
     bekle: Callable[[float], None] = time.sleep,
     bugun: date | None = None,
     saat: Callable[[], float] = time.monotonic,
+    es_zamanli: int = ES_ZAMANLI,
 ) -> tuple[list[dict[str, Any]], int, int]:
-    """Bütün bölgeleri sorar; (kayıtlar, yanıt veren bölge, toplam bölge) döndürür.
+    """Bütün bölgeleri `es_zamanli` büyüklükte gruplarla sorar.
+
+    Döner: (kayıtlar, yanıt veren bölge, toplam bölge).
 
     Bir bölgenin hatası koşuyu durdurmaz: o ilin fiyatı bu koşuda tazelenmez.
     Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
     görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
-    SURE_BUTCESI_SN dolarsa kalanlar sorulmaz.
+    SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz.
     """
     bolgeler = list(bolgeler)
     bugun = bugun or datetime.now(TSI).date()
     baslangic = saat()
     bildirimler: list[Bildirim] = []
     bolge_illeri: dict[str, set[str]] = {}
-    basarili = 0
     ardisik_hata = 0
-    for sira, kod in enumerate(bolgeler):
-        if sira:
-            if saat() - baslangic > SURE_BUTCESI_SN:
-                print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan "
-                      f"{len(bolgeler) - sira} bölge sorulmadı.")
-                break
-            bekle(ISTEK_ARASI_SN)
+
+    def dene(kod: str) -> list[Bildirim] | None:
         try:
-            yanit = sor(kod)
-            bildirimler.extend(yanit)
-            bolge_illeri[kod] = {b.il for b in yanit}
-            basarili += 1
-            ardisik_hata = 0
+            return sor(kod)
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
             print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
-            ardisik_hata += 1
+            return None
+
+    with ThreadPoolExecutor(es_zamanli) as havuz:
+        for bas in range(0, len(bolgeler), es_zamanli):
+            kalan = len(bolgeler) - bas
             if ardisik_hata >= ARDISIK_HATA_SINIRI:
-                print(
-                    f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
-                    f"erişilemez sayıldı; kalan {len(bolgeler) - sira - 1} bölge sorulmadı."
-                )
+                print(f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
+                      f"erişilemez sayıldı; kalan {kalan} bölge sorulmadı.")
                 break
+            if bas:
+                if saat() - baslangic > SURE_BUTCESI_SN:
+                    print(f"[WARN] EPDK: {SURE_BUTCESI_SN} sn bütçe doldu; kalan {kalan} bölge sorulmadı.")
+                    break
+                bekle(ISTEK_ARASI_SN)
+            grup = bolgeler[bas:bas + es_zamanli]
+            for kod, yanit in zip(grup, havuz.map(dene, grup)):
+                if yanit is None:
+                    ardisik_hata += 1
+                    continue
+                ardisik_hata = 0
+                bildirimler.extend(yanit)
+                bolge_illeri[kod] = {b.il for b in yanit}
     kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
     for marka in MARKALAR.values():
         fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
         eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
         if eksik:
             print(f"[WARN] EPDK {marka}: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
-    return kayitlar, basarili, len(bolgeler)
+    return kayitlar, len(bolge_illeri), len(bolgeler)
 
 
 def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[..., None],
