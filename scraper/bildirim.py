@@ -436,30 +436,26 @@ def karar_komutu(args: argparse.Namespace, simdi: datetime | None = None) -> int
     return 0
 
 
-def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, Any]], str] = erisim_belirteci,
-                  oturum: requests.Session | None = None, simdi: datetime | None = None,
-                  saat: Callable[[], float] = time.monotonic) -> int:
+# `kabul` çıktısı: yeniden çalıştırma reddedildi. İlk denemenin kaydı bot_runs'ta
+# duruyor, yayin_alarmi üstüne yanlış bir 0 yazmaz.
+YENIDEN = "yeniden"
+
+
+def _denetle_ve_gonder(mesajlar: list[dict[str, Any]], karar_ani: str,
+                       belirtec_al: Callable[[Mapping[str, Any]], str], oturum: requests.Session | None,
+                       simdi: datetime | None, saat: Callable[[], float]) -> int:
+    """Google'ın kabul ettiği mesaj sayısı; gönderilemeyenin nedeni günlüğe yazılır."""
     # Süre belirteç isteğini de kapsar: ikisi birlikte gonder işinin sınırına sığmalı.
     son = saat() + GONDERIM_SURESI.total_seconds()
-    dosya = _json_oku(args.dosya)
-    mesajlar = dosya["mesajlar"]
-    if not mesajlar:
-        print("[OK] Gönderilecek bildirim yok.")
-        return 0
-    if dosya["deneme"] != args.deneme:
-        print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
-              f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {len(mesajlar)} mesaj "
-              "gönderilmedi.")
-        return 1
-    yas = (simdi or datetime.now(timezone.utc)) - parse_timestamp(dosya["olusturma"])
+    yas = (simdi or datetime.now(timezone.utc)) - parse_timestamp(karar_ani)
     if yas > GONDERIM_GECIKME_SINIRI:
         print(f"[FAIL] Karar {yas.total_seconds() / 3600:.1f} saat önce verilmiş (sınır "
               f"{GONDERIM_GECIKME_SINIRI.total_seconds() / 3600:.0f} sa); {len(mesajlar)} mesaj gönderilmedi.")
-        return 1
+        return 0
     ham = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not ham:
         print(f"[FAIL] FIREBASE_SERVICE_ACCOUNT yok; {len(mesajlar)} mesaj gönderilemedi.")
-        return 1
+        return 0
     try:
         hesap = json.loads(ham)
         proje = hesap["project_id"]
@@ -467,18 +463,40 @@ def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, 
         # Kararlar "planlandi" yazıldı; bu mesajlar kaybolur. Biçim: docs/BACKEND_RUNBOOK.md §6.
         print(f"[FAIL] FIREBASE_SERVICE_ACCOUNT servis hesabı JSON'u değil ya da project_id yok; "
               f"{len(mesajlar)} mesaj gönderilemedi.")
-        return 1
+        return 0
     try:
         belirtec = belirtec_al(hesap)
     except Exception as hata:  # noqa: BLE001 - google-auth'un hata türleri çok; hepsinde sonuç aynı
         print(f"[FAIL] Firebase erişim belirteci alınamadı ({type(hata).__name__}: {str(hata)[:200]}); "
               f"{len(mesajlar)} mesaj gönderilemedi.")
-        return 1
+        return 0
     hatalar = gonder(mesajlar, proje, belirtec, oturum, saat, son)
     for konu, neden in hatalar:
         print(f"[FAIL] {konu}: {neden}")
     print(f"[{'FAIL' if hatalar else 'OK'}] {len(mesajlar) - len(hatalar)}/{len(mesajlar)} mesaj gönderildi.")
-    return 1 if hatalar else 0
+    return len(mesajlar) - len(hatalar)
+
+
+def gonder_komutu(args: argparse.Namespace, belirtec_al: Callable[[Mapping[str, Any]], str] = erisim_belirteci,
+                  oturum: requests.Session | None = None, simdi: datetime | None = None,
+                  saat: Callable[[], float] = time.monotonic) -> int:
+    dosya = _json_oku(args.dosya)
+    adet = len(dosya["mesajlar"])
+    if not adet:
+        print("[OK] Gönderilecek bildirim yok.")
+        return 0
+    if dosya["deneme"] != args.deneme:
+        print(f"[FAIL] Karar {dosya['deneme']}. denemede verildi, bu {args.deneme}. deneme: yeniden "
+              f"çalıştırmada gönderilmez (ilk denemede giden konulara ikinci kez giderdi). {adet} mesaj "
+              "gönderilmedi.")
+        kabul = YENIDEN
+    else:
+        kabul = _denetle_ve_gonder(dosya["mesajlar"], dosya["olusturma"], belirtec_al, oturum, simdi, saat)
+    if cikti := os.environ.get("GITHUB_OUTPUT"):
+        # yayin_alarmi işi bot_runs'a yazar: Supabase anahtarı bu işe girmez.
+        with open(cikti, "a", encoding="utf-8") as adim_ciktisi:
+            adim_ciktisi.write(f"kabul={kabul}\n")
+    return 0 if kabul == adet else 1
 
 
 def main(argv: list[str] | None = None) -> int:

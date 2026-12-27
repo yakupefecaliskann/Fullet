@@ -244,6 +244,10 @@ Aynı koşuda `scraper/bildirim.py karar` zam ve indirim bildirimlerini seçer
   alır ve sorgu dizesini yok sayar. Önbellekte kayıt yoksa ilk kurulumdur: o
   anki olaylar gönderilmeden yazılır (en kötü hâl bir bildirimin kaçması; çift
   bildirim değil) ve uygulamadaki bildirim geçmişi sıfırlanır.
+- Denenen her gönderimde Google'ın kaç mesajı kabul ettiği `bot_runs`'a yazılır (`bildirim.py`,
+  `targets_ok`/`targets_total`; boş `targets_ok`: iş yarıda düştü,
+  sonuç bilinmiyor; yeniden çalıştırma kayıt yazmaz). Fullet Durum "Son bildirim
+  gönderimi" satırı bunu okur. Kabul, telefona ulaştı demek değildir.
 - `FIREBASE_SERVICE_ACCOUNT` yoksa kararlar `"gonderim": "kuru"` yazılır, mesaj
   üretilmez.
 - Karar düşerse (önceki akış okunamaz ya da bozuk) fiyat verisi yine yayınlanır;

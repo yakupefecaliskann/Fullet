@@ -4,7 +4,8 @@
 // megabaytlarca veri demekti. Tek istisna sürüm dağılımıdır (son 30 günün
 // cihaz satırları, en çok SATIR_TAVANI).
 import {
-  BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, KULLANIM_PENCERELERI, MARKALAR, YAKITLAR,
+  BILDIRIM_KOSUSU, BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, GOSTERILEN_GONDERIM_SAYISI,
+  KULLANIM_PENCERELERI, MARKALAR, YAKITLAR,
 } from './ozet.js';
 
 // models.USER_VISIBLE_STATUSES: RLS'in istasyon satırlarını gösterdiği durumlar.
@@ -191,6 +192,7 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
       const sonuclar = await Promise.all([
         ...FIYAT_BOTLARI.map((bot) => kosuSorgusu(supabase, bot, GECMIS_KOSU_SAYISI, sinyal)),
         ...DIGER_BOTLAR.map((bot) => kosuSorgusu(supabase, bot, 1, sinyal)),
+        kosuSorgusu(supabase, BILDIRIM_KOSUSU, GOSTERILEN_GONDERIM_SAYISI, sinyal),
       ]);
       return sonuclar.flatMap(satirlar);
     },
