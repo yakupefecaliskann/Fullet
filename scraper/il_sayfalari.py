@@ -33,8 +33,8 @@ AYLAR = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
 YAKITLAR = {"Kursunsuz 95": "Benzin", "Motorin": "Motorin", "LPG": "LPG"}
 
 STIL = """
-:root{color-scheme:light dark;--zemin:#F4F4F0;--yuzey:#FFF;--ink:#111;--soluk:#5C5C57;--cizgi:#DEDED8;--zam:#B83E0B;--indirim:#1D4ED8}
-@media(prefers-color-scheme:dark){:root{--zemin:#0B0B0C;--yuzey:#17171A;--ink:#F5F5F2;--soluk:#A1A19A;--cizgi:#2A2A2E;--zam:#FB923C;--indirim:#60A5FA}}
+:root{color-scheme:light dark;--zemin:#F4F4F0;--yuzey:#FFF;--ink:#111;--soluk:#5C5C57;--cizgi:#DEDED8;--zam:#B83E0B;--indirim:#14703A;--marka:#1748D6;--ustu:#FFF}
+@media(prefers-color-scheme:dark){:root{--zemin:#0B0B0C;--yuzey:#17171A;--ink:#F5F5F2;--soluk:#A1A19A;--cizgi:#2A2A2E;--zam:#FB923C;--indirim:#4ADE80;--marka:#7AA2FF;--ustu:#111}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--zemin);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .w{max-width:720px;margin:0 auto;padding:20px 16px 48px}
@@ -44,7 +44,7 @@ nav a,.iller a{display:inline-block;padding:10px 0}
 h1{font-size:clamp(28px,7vw,40px);line-height:1.15;margin:20px 0 6px;letter-spacing:-.02em}
 h2{font-size:21px;margin:32px 0 10px}
 .s{color:var(--soluk);font-size:15px;margin:0}
-.b{border-left:4px solid #FFB000;padding:2px 0 2px 12px;margin:20px 0 0}
+.b{border-left:4px solid var(--marka);padding:2px 0 2px 12px;margin:20px 0 0}
 table{width:100%;border-collapse:collapse;background:var(--yuzey);border-radius:16px;overflow:hidden}
 th,td{text-align:left;padding:12px 16px;border-top:1px solid var(--cizgi);vertical-align:top}
 thead th{border-top:0;color:var(--soluk);font-size:14px;font-weight:500}
@@ -52,9 +52,9 @@ td:last-child,th:last-child{text-align:right;white-space:nowrap}
 .f{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 small{display:block;color:var(--soluk);font-size:14px;font-weight:400}
 .zam{color:var(--zam)}.indirim{color:var(--indirim)}
-.u{background:#FFB000;color:#111;border-radius:16px;padding:18px 20px;margin:36px 0 0}
+.u{background:var(--marka);color:var(--ustu);border-radius:16px;padding:18px 20px;margin:36px 0 0}
 .u b{display:block;font-size:19px}
-.u a{display:inline-block;margin-top:12px;background:#111;color:#FFF;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:600}
+.u a{display:inline-block;margin-top:12px;background:var(--ustu);color:var(--marka);padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:600}
 .iller{columns:2 150px;list-style:none;padding:0;margin:16px 0 0}
 .iller li{break-inside:avoid}
 """.strip()
