@@ -129,7 +129,7 @@ class MainTest(unittest.TestCase):
         tablolar = self._tablolar(81)
         tablolar["istasyonlar"].append({"id": "shell", "marka": "Shell", "il": "ISTANBUL", "ilce": "KADIKOY",
                                         "aktif": True, "visibility_status": "visible"})
-        for izin, alarm_sayisi in (("1", 1), ("0", 0)):
+        for izin, alarmlar in (("1", (1, 2)), ("0", (0, 0))):  # Aytemiz açılır, Shell ve Total kapanır
             with self.subTest(izin=izin), \
                  unittest.mock.patch.dict(os.environ, {"FULLET_ALLOW_DB_WRITE": izin}), \
                  unittest.mock.patch("telemetry.create_system_alert") as ac, \
@@ -138,7 +138,7 @@ class MainTest(unittest.TestCase):
                 sonuc = y.main(["--gun", "14", "--klasor", self.klasor], istemci=_SahteIstemci(tablolar),
                                lpg_oku=lambda: ({("Shell", "341"): 47.9, ("Shell", "342"): 48.3}, ["Aytemiz"]))
                 self.assertEqual(sonuc, 0)
-                self.assertEqual((ac.call_count, kapat.call_count), (alarm_sayisi, alarm_sayisi))
+                self.assertEqual((ac.call_count, kapat.call_count), alarmlar)
             with open(os.path.join(self.klasor, "il", "istanbul.json"), encoding="utf-8") as dosya:
                 kayit, = json.load(dosya)["yakitlar"]["LPG"]
             self.assertEqual((kayit["marka"], kayit["fiyat"]), ("Shell", 47.9))  # yalnız Anadolu yakası

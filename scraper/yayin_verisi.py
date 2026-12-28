@@ -2,7 +2,7 @@
 
 zam_tespiti'nin özetini (gerçekleşen zam/indirim akışı, haberden beklenen
 değişimler, il × marka × yakıt fiyatı) GitHub Pages'te durağan dosyalara böler.
-Shell ve Aytemiz'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg); okunamazsa önceki
+Shell, Aytemiz ve TotalEnergies'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg); okunamazsa önceki
 yayındaki (`--onceki`) kendi doğrulama zamanıyla taşınır. Uygulama ve web
 sayfaları veritabanına gitmeden okur; veritabanına alarm dışında bir şey
 yazılmaz. Otopilot her fiyat ve haber koşusundan sonra üretir, Pages iş akışı

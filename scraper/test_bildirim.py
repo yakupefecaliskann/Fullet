@@ -275,6 +275,10 @@ class BeklenenKararTest(unittest.TestCase):
         self.assertEqual(kayit["kimlik"], f"beklenti:Motorin:zam:{_saat_once(22)}")
         self.assertEqual([(m["konu"], m["metin"]) for m in gonderilecek], [("beklenti_motorin", kayit["metin"])])
 
+    def test_beklenen_gun_metne_girer(self):
+        [kayit] = _karar(beklentiler=[{**_beklenti(), "beklenen_gun": "2027-01-01"}])[0]["bildirimler"]
+        self.assertEqual(kayit["metin"], "1 Ocak için 4 haber kaynağı yazıyor; kesinleşmedi.")
+
     def test_tutarsiz_beklenti(self):
         [kayit] = _karar(beklentiler=[_beklenti("LPG", "indirim", None)])[0]["bildirimler"]
         self.assertEqual((kayit["baslik"], kayit["tutar"]), ("LPG'ye indirim bekleniyor", None))

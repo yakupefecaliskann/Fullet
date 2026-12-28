@@ -309,6 +309,35 @@ class QuarantineDecisionTest(unittest.TestCase):
             self.assertEqual(_quarantine_decision(mode, {"FULLET_ALLOW_DB_WRITE": "1"}), "none")
 
 
+class HaberKosusuTest(unittest.TestCase):
+    """Haber fiyat koşusunda da okunur ama onu başarısız saydırmaz."""
+
+    def _kos(self, mode, haber_sonucu):
+        import run_all_bots
+
+        kosulan = []
+
+        def bot(ad, *_, **__):
+            kosulan.append(ad)
+            return haber_sonucu if ad == "news_bot.py" else run_all_bots.OUTCOME_OK
+
+        patch = unittest.mock.patch.object
+        with patch(run_all_bots, "run_bot_with_retries", bot), \
+                patch(run_all_bots, "parse_args", return_value=unittest.mock.Mock(mode=mode)), \
+                patch(run_all_bots, "_quarantine_decision", return_value="none"), \
+                patch(run_all_bots, "fail_on_bot_error", return_value=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return run_all_bots.main(), kosulan
+
+    def test_fiyat_kosusunda_haber_dusse_de_kosu_basarili(self):
+        import run_all_bots
+
+        cikis, kosulan = self._kos("prices", run_all_bots.OUTCOME_FAILED)
+        self.assertEqual((cikis, kosulan[-1]), (0, "news_bot.py"))
+        self.assertEqual(self._kos("news", run_all_bots.OUTCOME_FAILED), (1, ["news_bot.py"]))
+        self.assertNotIn("news_bot.py", self._kos("stations", run_all_bots.OUTCOME_OK)[1])
+
+
 class KapsamAlarmiTest(unittest.TestCase):
     """run_all_bots kapsam alarmını bot başına eşikle açar ve aynı başlıkla kapatır."""
 

@@ -208,11 +208,14 @@ python scraper\run_all_bots.py --mode news
 python scraper\run_all_bots.py --mode all
 ```
 
+Haberler `prices` kipinde de okunur (günde altı kez); orada haberin düşmesi koşuyu
+başarısız saymaz.
+
 ### Yayın verisi (B8): zam akışı ve il fiyat özeti
 
 Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
 okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları üretir (alan
-tanımları modülün başında). Shell ve Aytemiz'in il LPG fiyatını EPDK'dan ekler
+tanımları modülün başında). Shell, Aytemiz ve TotalEnergies'in il LPG fiyatını EPDK'dan ekler
 (`epdk_lpg.py`); veritabanına yalnızca bu okumanın alarmını yazar:
 
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
@@ -791,7 +794,7 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
-| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell/Aytemiz LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell, Aytemiz ya da TotalEnergies (Milangaz) LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |

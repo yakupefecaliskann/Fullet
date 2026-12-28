@@ -467,8 +467,11 @@ def main():
         yedek_dosyasi = os.environ[YEDEK_DOSYASI_DEGISKENI] = os.path.join(gecici, "epdk_yedek.json")
         _run_bot_group(PRICE_BOTS, failures=failures, outages=outages, mode=args.mode)
 
-    if args.mode in ("news", "all"):
-        _run_news_bot(failures=failures, outages=outages, mode=args.mode)
+    # Fiyat koşusunda da: haber koşusu günde iki kez, "bekleniyor" haberleri ise gün
+    # içinde çıkıyor. Orada haberin düşmesi fiyat koşusunu başarısız saymaz.
+    if args.mode in ("prices", "news", "all"):
+        haber_dusen = [] if args.mode == "prices" else failures
+        _run_news_bot(failures=haber_dusen, outages=outages, mode=args.mode)
 
     # Fiyat tazeliği bakımı her fiyat koşusundan sonra çalışmalı. Eskiden bu
     # blok yalnızca mode == "all" iken çalışıyordu — ama cron hiçbir zaman

@@ -239,6 +239,7 @@ class BaglantiTest(unittest.TestCase):
             return unittest.mock.Mock(returncode=0)
 
         with unittest.mock.patch.object(run_all_bots, "_run_bot_group", grup), \
+             unittest.mock.patch.object(run_all_bots, "_run_news_bot"), \
              unittest.mock.patch.object(run_all_bots.subprocess, "run", kos), \
              unittest.mock.patch.object(run_all_bots, "resolve_system_alerts"), \
              unittest.mock.patch.dict(os.environ, {"FULLET_ALLOW_DB_WRITE": "1"}), \

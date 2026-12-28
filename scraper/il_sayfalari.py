@@ -126,11 +126,21 @@ def _satir(kayit: Mapping[str, Any]) -> str:
             f'<td><span class="f">{tl(kayit["fiyat"])}</span> TL{aralik}</td></tr>')
 
 
+def beklenti_kaynagi(beklenti: Mapping[str, Any]) -> str:
+    """'1 Ocak için 10 haber kaynağı yazıyor; kesinleşmedi.' Gün belli değilse onsuz."""
+    gun = beklenti.get("beklenen_gun")
+    once = ""
+    if gun:
+        _, ay, gun_no = map(int, gun.split("-"))
+        once = f"{gun_no} {AYLAR[ay - 1]} için "
+    return f"{once}{beklenti['kaynak_sayisi']} haber kaynağı yazıyor; kesinleşmedi."
+
+
 def _beklenti_metni(beklentiler: Iterable[Mapping[str, Any]]) -> str:
     """Bildirim kuralını geçen haber beklentileri; öbürleri sayfaya girmez."""
     return "".join(
         f'<p class="b"><b>{YAKITLAR[b["yakit"]]} için {b["yon"]} bekleniyor.</b> '
-        f'{b["kaynak_sayisi"]} haber kaynağı yazıyor; kesinleşmedi.</p>\n'
+        f'{beklenti_kaynagi(b)}</p>\n'
         for b in beklentiler
         if b["durum"] == "beklenen" and b["bildirime_uygun"] and b["yakit"] in YAKITLAR
     )

@@ -58,6 +58,12 @@ class IlBazliBotlarTest(unittest.TestCase):
             satirlar = total_bot.scrape_data()
         self.assertEqual([s["il"] for s in satirlar], ["BOLU", "RIZE"])
 
+    def test_total_kendi_servisindeki_otogazi_okumaz(self):
+        satir = {"county_name": "MERKEZ-ANADOLU", "motorin": "87,10", "otogaz": "69,64"}
+        with unittest.mock.patch.object(total_bot, "_get_json", return_value=[satir]):
+            [kayit] = total_bot._scrape_city({"city_id": 1, "city_name": "ISTANBUL"})
+        self.assertEqual(kayit["fiyatlar"], {"Motorin": 87.1})
+
     def test_listeden_cikan_il_kapsamda_eksiktir(self):
         """Payda kaynağın listesi değil 81 il: liste kısalsa da kapsam %100 görünmez."""
         self.assertEqual(len(PROVINCES), 81)

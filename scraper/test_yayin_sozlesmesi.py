@@ -55,10 +55,10 @@ def ornekleri_uret() -> dict[str, dict]:
          "son_dogrulama": _an(20)},
     ]
     haberler = [
-        {"baslik": "Benzine 1,50 TL zam bekleniyor", "kaynak": kaynak, "tarih": _an(saat)}
+        {"baslik": f"Benzine 1 Ocak'ta 1,50 TL zam bekleniyor | {kaynak}", "kaynak": kaynak, "tarih": _an(saat)}
         for kaynak, saat in (("NTV", 5), ("Sözcü", 4), ("Hürriyet", 3))
     ] + [
-        {"baslik": "LPG'ye indirim bekleniyor", "kaynak": kaynak, "tarih": _an(saat)}
+        {"baslik": f"LPG'ye indirim bekleniyor | {kaynak}", "kaynak": kaynak, "tarih": _an(saat)}
         for kaynak, saat in (("NTV", 9), ("Habertürk", 8))
     ]
     ozet = ozet_olustur(gecmis, fiyatlar, istasyonlar, SIMDI, haberler)
