@@ -17,6 +17,7 @@ def _ozet(il_sayisi=81):
         "olusturma": "2026-12-22T00:30:00Z",
         "zam_akisi": [{"yakit": "Motorin", "yon": "zam", "fark": 2.1}],
         "beklentiler": [{"yakit": "Motorin", "yon": "zam", "durum": "beklenen"}],
+        "haberler": [{"baslik": "Motorine zam geliyor"}],
         "iller": {il: {"Motorin": [{"marka": "Opet", "fiyat": 87.8}]} for il in IL_ADLARI[:il_sayisi]},
     }
 
@@ -29,6 +30,7 @@ class BolmeTest(unittest.TestCase):
         self.assertEqual((ozet["surum"], ozet["olusturma"]), (1, "2026-12-22T00:30:00Z"))
         self.assertEqual(ozet["zam_akisi"], _ozet()["zam_akisi"])
         self.assertEqual(ozet["beklentiler"], _ozet()["beklentiler"])
+        self.assertEqual(ozet["haberler"], _ozet()["haberler"])
         self.assertEqual(ozet["iller"]["ILAA"], {"ad": "ILAA", "dosya": "il/ilaa.json"})
         self.assertEqual({x["dosya"] for x in ozet["iller"].values()}, set(dosyalar) - {"ozet.json"})
         self.assertEqual(dosyalar["il/ilaa.json"], {

@@ -338,6 +338,28 @@ class KaynakKimligiTest(unittest.TestCase):
         self.assertEqual(zb.kaynak_kimligi("Haber"), "haber")
 
 
+class HaberAkisiTest(unittest.TestCase):
+    def _akis(self, *satirlar):
+        return zb.haber_akisi([{"baslik": b, "kaynak": k, "tarih": (T0 - timedelta(hours=saat)).isoformat(),
+                                "link": f"https://ornek.test/{saat}"} for b, k, saat in satirlar], T0)
+
+    def test_ilgili_basliklar_en_yeni_once_kopyalar_tek(self):
+        akis = self._akis(
+            ("MOTORİNE İNDİRİM GELİYOR", "Kopya", 1), ("Motorine indirim geliyor", "https://www.ntv.com.tr/", 5),
+            ("Benzine zam geldi, motorine indirim yolda", "Aydın Haber, Son Dakika | aydin.com", 2),
+            ("Akaryakıta zam var mı?", "Soru", 3), ("Benzin ve motorin fiyatları 10 Aralık", "Liste", 3),
+            ("ABD'de akaryakıt indirimi", "Dış", 4),
+            ("Asgari ücret öncesi zam: gıda ve akaryakıt", "Genel", 4), ("Akaryakıta zam bekleniyor", "Eski", 24 * 8))
+        self.assertEqual([(h["kaynak"], h["yon"], h["yakitlar"]) for h in akis],
+                         [("Aydın Haber", None, ["Kursunsuz 95", "Motorin"]), ("ntv.com.tr", "indirim", ["Motorin"])])
+        self.assertEqual(akis[1]["tarih"], "2026-12-10T01:00:00Z")
+
+    def test_sinir_ve_guvenli_baglanti(self):
+        self.assertEqual(len(self._akis(*((f"Benzine {n} TL zam geldi", "A", n) for n in range(60)))), zb.HABER_SINIRI)
+        self.assertEqual(zb.haber_akisi([{"baslik": "Benzine zam geldi", "kaynak": "A", "tarih": T0.isoformat(),
+                                          "link": "javascript:alert(1)"}], T0), [])
+
+
 class KumeKesmeTest(unittest.TestCase):
     def test_gerceklesen_olaydan_sonraki_iddia_yeni_beklentidir_sinir_dahil(self):
         pay = zb.KESME_PAYI / timedelta(hours=1)

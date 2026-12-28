@@ -11,6 +11,8 @@ RSS = """<rss><channel><item><title>Benzine zam geldi - Örnek Haber</title>
 <link>https://ornek.test/1</link><source>Örnek Haber</source>
 <pubDate>Wed, 23 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>""".encode()
 
+TARIH = "<pubDate>Wed, 23 Dec 2026 08:00:00 GMT</pubDate>"
+
 
 class GeciciHataTest(unittest.TestCase):
     """Google News ara sıra 503 döndürüyor (21 ve 22 Aralık 2026)."""
@@ -50,22 +52,23 @@ class GeciciHataTest(unittest.TestCase):
 
 
 class GenisTaramaTest(unittest.TestCase):
-    def test_ek_sonuclardan_yalniz_beklenti_bildirenler_alinir(self):
+    def test_ek_sonuclardan_yalniz_zam_ve_indirim_haberleri_alinir(self):
         def rss(*basliklar):
             return mock.Mock(content=("<rss><channel>" + "".join(
-                f"<item><title>{b} - Yayın</title><link>{b}</link><source>Yayın</source></item>" for b in basliklar
+                f"<item><title>{b} - Yayın</title><link>{b}</link><source>Yayın</source>{TARIH}</item>" for b in basliklar
             ) + "</channel></rss>").encode())
 
         genel = [f"Akaryakıt fiyatları {n}" for n in range(news_bot.GENEL_BASLIK)]
         yanitlar = [
             rss(*genel, "Güncel fiyatlar", "Benzine zam bekleniyor"),
-            rss("Motorine indirim geliyor", "Benzine zam bekleniyor"),
+            rss("Motorine indirim geliyor", "Benzine zam bekleniyor", "İndirim mi? Benzine zam yolda"),
             rss("Motorine zam geldi", "Motorine zam gelecek mi?"),
         ]
         with mock.patch.object(news_bot.HTTP, "get", side_effect=yanitlar), contextlib.redirect_stdout(io.StringIO()):
             haberler = news_bot.scrape_fuel_news()
-        self.assertEqual([h["baslik"] for h in haberler], [*genel, "Benzine zam bekleniyor", "Motorine indirim geliyor"])
-        self.assertIsNone(haberler[0]["tarih"])
+        self.assertEqual([h["baslik"] for h in haberler], [*genel, "Benzine zam bekleniyor", "Motorine indirim geliyor",
+                                                        "İndirim mi? Benzine zam yolda",
+                                                        "Motorine zam geldi"])
 
 
 class BaslikSiniriTest(unittest.TestCase):
@@ -80,23 +83,25 @@ class BaslikSiniriTest(unittest.TestCase):
 
 
 class YazmaTest(unittest.TestCase):
-    HABERLER = [{"baslik": f"b{n}", "link": f"l{n}", "kaynak": "k", "tarih": None} for n in range(3)]
+    HABERLER = [{"baslik": f"b{n}", "link": f"l{n}", "kaynak": "k", "tarih": "2026-12-23T08:00:00+00:00"}
+                for n in range(3)]
 
-    def _kaydet(self, *sonuclar):
+    def _kaydet(self, sonuc):
         tablo = mock.MagicMock()
-        tablo.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
-        ekle = tablo.table.return_value.insert.return_value.execute
-        ekle.side_effect = [s if isinstance(s, Exception) else mock.Mock(data=[{}]) for s in sonuclar]
+        yaz = tablo.table.return_value.upsert
+        yaz.return_value.execute.side_effect = [sonuc]
         with mock.patch.object(news_bot, "supabase", tablo), \
                 mock.patch.object(news_bot, "is_write_allowed", return_value=True), \
                 mock.patch.dict("os.environ", {"FULLET_DRY_RUN": "0"}), contextlib.redirect_stdout(io.StringIO()):
-            return news_bot.save_news(self.HABERLER), ekle.call_count
+            sayi = news_bot.save_news(self.HABERLER)
+        yaz.assert_called_once_with(self.HABERLER, on_conflict="link")
+        return sayi
 
-    def test_tek_dusen_yazma_kosuyu_dusurur_oburleri_yazilir(self):
-        self.assertEqual(self._kaydet(1, RuntimeError("22001"), 1), (-1, 3))
+    def test_hepsi_tek_istekte_yazilir(self):
+        self.assertEqual(self._kaydet(mock.Mock(data=[{}] * 3)), 3)
 
-    def test_hepsi_yazilirsa_sayi_doner(self):
-        self.assertEqual(self._kaydet(1, 1, 1), (3, 3))
+    def test_dusen_yazma_kosuyu_dusurur(self):
+        self.assertEqual(self._kaydet(RuntimeError("22001")), -1)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ yayınlar.
 
 Dosyalar (sürüm 1, adres öneki `/Fullet/veri/v1/`):
 
-- `ozet.json`: `surum`, `olusturma` (UTC ISO-8601), `zam_akisi` ve
-  `beklentiler` (alanları zam_tespiti.piyasa_olayi_json ve
+- `ozet.json`: `surum`, `olusturma` (UTC ISO-8601), `haberler`
+  (zam_beklentisi.haber_akisi), `zam_akisi` ve `beklentiler` (alanları zam_tespiti.piyasa_olayi_json ve
   zam_beklentisi.beklenti_json'da), `iller` (il kimliği → `ad`: Türkçe
   yazılışı, `dosya`: il dosyasının yolu).
 - `il/<il>.json`: `surum`, `olusturma`, `il`, `ad`, `yakitlar` (yakıt → marka
@@ -74,6 +74,7 @@ def dosyalara_bol(ozet: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             **ortak,
             "zam_akisi": ozet["zam_akisi"],
             "beklentiler": ozet["beklentiler"],
+            "haberler": ozet["haberler"],
             "iller": {il: {"ad": il_adi(il), "dosya": il_dosyasi(il)} for il in sorted(iller)},
         },
     }

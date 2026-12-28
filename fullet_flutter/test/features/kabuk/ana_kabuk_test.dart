@@ -37,6 +37,7 @@ class _SahteHaritaState extends State<_SahteHarita> {
 /// Sekme seçiliyken ekranda görünmesi gereken metin.
 String _icerikMetni(KabukSekmesi sekme) => switch (sekme) {
       KabukSekmesi.fiyatlar => 'Zam akışı',
+      KabukSekmesi.haberler => 'Haber başlıkları',
       KabukSekmesi.harita => 'sahte harita',
       KabukSekmesi.defter => 'Henüz dolum yok',
     };
@@ -73,17 +74,15 @@ void _yalnizcaGorunen(KabukSekmesi sekme) {
 }
 
 void main() {
-  testWidgets('üç sekme bu sırayla görünür: Fiyatlar, Harita, Defter',
-      (tester) async {
+  testWidgets('sekmeler bu sırayla görünür', (tester) async {
+    const sira = ['Fiyatlar', 'Haberler', 'Harita', 'Defter'];
     await _kur(tester);
 
-    expect(KabukSekmesi.values.map((s) => s.etiket),
-        ['Fiyatlar', 'Harita', 'Defter']);
+    expect(KabukSekmesi.values.map((s) => s.etiket), sira);
     final x = [
-      for (final etiket in ['Fiyatlar', 'Harita', 'Defter'])
-        tester.getCenter(_cubukta(etiket)).dx,
+      for (final etiket in sira) tester.getCenter(_cubukta(etiket)).dx,
     ];
-    expect(x[0] < x[1] && x[1] < x[2], isTrue, reason: 'konumlar: $x');
+    expect(x, [...x]..sort());
   });
 
   testWidgets('Fiyatlar ile açılır; harita ilk geçişte kurulur, bir daha değil',
