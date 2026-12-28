@@ -8,7 +8,7 @@
 // - Fiyat koşusunun yaşı: ops_report'ta yok; backend_health_check 12 sa uyarı /
 //   24 sa hata, panel 12 sa uyarı / 18 sa sorun (yine uygulamadaki bayat eşiği).
 import { sayiMetni } from './bicim.js';
-import { GUN_ESIGI_SAAT, onceMetni, saatOnce } from './zaman.js';
+import { saatOnce, tsiGunu, zamanMs } from './zaman.js';
 
 export const MARKALAR = ['Petrol Ofisi', 'Opet', 'Shell', 'TotalEnergies', 'Aytemiz', 'Türkiye Petrolleri'];
 
@@ -62,6 +62,9 @@ export const BAYAT_SAAT = 48;
 // fiyatlar uygulamada bayatlamaya başladı.
 export const FIYAT_KOSU_SAATLERI_UTC = [3, 9, 15, 21];
 export const FIYAT_KOSU_DAKIKASI = 20;
+// Haber koşusu, aynı zamanlayıcı.
+export const HABER_KOSU_SAATLERI_UTC = [5, 17];
+export const HABER_KOSU_DAKIKASI = 50;
 export const KOSU_GECIKTI_SAAT = 12;
 export const KOSU_ACIL_SAAT = TAZE_SAAT;
 export const HABER_BAYAT_SAAT = 48;
@@ -85,6 +88,11 @@ export const KULLANIM_PENCERELERI = {
 };
 // Ekranda gösterilen en çok sürüm sayısı (geri kalanı listede yok, sayıda var).
 export const GOSTERILEN_SURUM_SAYISI = 5;
+export const GRAFIK_GUN = 30;
+// "Onarıldı" listesinin kapsadığı süre.
+export const ONARILAN_GUN = 7;
+// bildirim.SESSIZ_BASLANGIC ve SESSIZ_BITIS (Türkiye saati).
+export const SESSIZ_SAATLER = [22, 8];
 export const GOSTERILEN_ISTASYON_SAYISI = 50;
 
 // run_all_bots.PRICE_BOTS.
@@ -191,6 +199,8 @@ export function fiyatKosusuOzeti(kosular, simdi = Date.now()) {
       gecikti: yasTonu(yas) !== 'iyi',
       yas,
       kapsam,
+      gelen: kosu.targets_ok ?? null,
+      toplam: kosu.targets_total ?? null,
       sure: kosu.duration_seconds,
       yazilan: kosu.records_written,
       baslangic: kosu.started_at,
@@ -333,192 +343,96 @@ export function istasyonDegisimleri(satirlar) {
   };
 }
 
-// kesildi: sürüm satırları sunucunun satır tavanına (1000) takıldı; dağılım ilk
-// 1000 cihazdan hesaplanmıştır.
-export function kullanimOzeti({ simdi, gun, hafta, ay, yeniHafta }, surumSatirlari, kesildi = false) {
-  const sayac = new Map();
-  for (const satir of surumSatirlari || []) {
-    const surum = satir.app_version || BILINMEYEN_SURUM;
-    sayac.set(surum, (sayac.get(surum) || 0) + 1);
+const surumSirasi = (a, b) => b.localeCompare(a, 'tr', { numeric: true });
+
+// Cihaz ilk gününden sonraki bir günde de açtıysa geri dönmüştür. Google'ın
+// inceleme cihazları ve bir kez bakıp silenler bu sayıya girmez.
+export function geriDondu(cihaz) {
+  const ilk = zamanMs(cihaz.first_seen);
+  const son = zamanMs(cihaz.last_seen);
+  return ilk !== null && son !== null && tsiGunu(son) > tsiGunu(ilk);
+}
+
+// cihazlar: son 30 günde görülen cihaz satırları. gunluk: kullanim_gunluk
+// satırları; tablo yoksa null. kesildi: cihaz satırları sunucunun satır tavanına
+// (1000) takıldı; dağılım ve grafikler en son görülen 1000 cihazdan.
+export function kullanimOzeti({ sayim, cihazlar = [], gunluk = null, kesildi = false }, simdi = Date.now()) {
+  const surumler = new Map();
+  for (const cihaz of cihazlar) {
+    const surum = cihaz.app_version || BILINMEYEN_SURUM;
+    const satir = surumler.get(surum) ?? { surum, sayi: 0, donen: 0 };
+    satir.sayi += 1;
+    satir.donen += geriDondu(cihaz) ? 1 : 0;
+    surumler.set(surum, satir);
   }
   const bilinmeyen = (s) => (s.surum === BILINMEYEN_SURUM ? 1 : 0);
-  const surumler = [...sayac.entries()]
-    .map(([surum, sayi]) => ({ surum, sayi }))
-    .sort((a, b) => bilinmeyen(a) - bilinmeyen(b)
-      || b.sayi - a.sayi
-      || b.surum.localeCompare(a.surum, 'tr', { numeric: true }));
-  // Payların paydası: dağılıma giren cihazlar (kesildiyse `ay`dan azdır).
-  const dagilimdaki = surumler.reduce((toplam, s) => toplam + s.sayi, 0);
-  return { simdi, gun, hafta, ay, yeniHafta, surumler, dagilimdaki, kesildi };
+  const sirali = [...surumler.values()].sort((a, b) => bilinmeyen(a) - bilinmeyen(b)
+    || b.sayi - a.sayi || surumSirasi(a.surum, b.surum));
+
+  const haftaBasi = simdi - KULLANIM_PENCERELERI.hafta.ms;
+  const bugun = tsiGunu(simdi);
+  const yeni = new Map();
+  for (const cihaz of cihazlar) {
+    const gun = tsiGunu(zamanMs(cihaz.first_seen));
+    yeni.set(gun, (yeni.get(gun) ?? 0) + 1);
+  }
+  const etkin = (gunluk ?? [])
+    .map((g) => ({ gun: Date.parse(`${g.gun}T00:00:00Z`) / GUN_MS, deger: g.etkin }))
+    .filter((g) => g.gun > bugun - GRAFIK_GUN)
+    .sort((a, b) => a.gun - b.gun);
+  return {
+    ...sayim,
+    donenHafta: cihazlar.filter((c) => zamanMs(c.last_seen) >= haftaBasi && geriDondu(c)).length,
+    tekAcanHafta: cihazlar.filter((c) => zamanMs(c.first_seen) >= haftaBasi && c.heartbeat_count === 1).length,
+    surumler: sirali,
+    enYeniSurum: sirali.filter((s) => !bilinmeyen(s)).sort((a, b) => surumSirasi(a.surum, b.surum))[0] ?? null,
+    // Payların paydası: dağılıma giren cihazlar (kesildiyse `ay`dan azdır).
+    dagilimdaki: cihazlar.length,
+    yeniGunluk: Array.from({ length: GRAFIK_GUN }, (_, i) => {
+      const gun = bugun - GRAFIK_GUN + 1 + i;
+      return { gun, deger: yeni.get(gun) ?? 0 };
+    }),
+    etkinGunluk: etkin.length ? etkin : null,
+    kesildi,
+  };
 }
 
-export function alarmTonu(alarm) {
-  return alarm.severity === 'critical' || alarm.severity === 'error' ? 'kotu' : 'uyari';
+// Bildirimin sonucu, karar anından sonraki ilk gönderim koşusudur. Kayıt 27
+// Aralık 2026'da başladı; öncekilerin sonucu bilinmez.
+const GONDERIM_PENCERESI_MS = 2 * 36e5;
+export function bildirimListesi(bildirimler, kosular) {
+  const gonderimler = (kosular || []).filter((k) => k.bot_name === BILDIRIM_KOSUSU)
+    .map((k) => ({ ...k, an: zamanMs(k.started_at) })).sort((a, b) => a.an - b.an);
+  return [...(bildirimler || [])]
+    .sort((a, b) => zamanMs(b.karar) - zamanMs(a.karar))
+    .map((b) => {
+      const karar = zamanMs(b.karar);
+      const gonderildi = b.gonderim === 'planlandi';
+      const kosu = gonderildi ? gonderimler.find((k) => k.an >= karar && k.an - karar <= GONDERIM_PENCERESI_MS) : null;
+      return {
+        kimlik: b.kimlik,
+        baslik: b.baslik,
+        metin: b.metin,
+        karar: b.karar,
+        herkese: b.tur !== 'gerceklesti',
+        ilSayisi: b.konu_sayisi,
+        gonderildi,
+        kabul: kosu?.targets_ok ?? null,
+        adet: kosu?.targets_total ?? null,
+        ton: kosu ? (kosu.status === 'success' ? 'iyi' : 'kotu') : 'bilinen',
+      };
+    });
 }
 
-// Açık alarmlar: önce ciddiyet, sonra en yeni.
-export function acikAlarmlar(alarmlar) {
-  return alarmlar
-    .filter((a) => a.status === 'open')
-    .sort((a, b) => TON_SIRASI[alarmTonu(b)] - TON_SIRASI[alarmTonu(a)]
-      || new Date(b.created_at) - new Date(a.created_at));
+// Bir ilin fiyat dosyası (/veri/v1/il/<il>.json) → yakıt başına en düşük ve en
+// yüksek ilan edilen fiyat, marka satırları ucuzdan pahalıya.
+export function ilFiyatlari(il) {
+  return YAKITLAR.filter((yakit) => il?.yakitlar?.[yakit]?.length).map((yakit) => {
+    const markalar = [...il.yakitlar[yakit]].sort((a, b) => a.fiyat - b.fiyat || a.marka.localeCompare(b.marka, 'tr'));
+    return { yakit, ad: YAKIT_ADLARI[yakit], dusuk: markalar[0].fiyat, yuksek: markalar.at(-1).fiyat, markalar };
+  });
 }
 
 // Supabase'den okunan bölümler; uygulama verisi aynı Pages sitesinden gelir.
-const VERITABANI_BOLUMLERI = ['kosular', 'alarmlar', 'markalar', 'istasyonlar', 'kullanim', 'haber'];
+export const VERITABANI_BOLUMLERI = ['kosular', 'alarmlar', 'markalar', 'istasyonlar', 'kullanim', 'haber'];
 export const BOLUMLER = [...VERITABANI_BOLUMLERI, 'yayin'];
-const BOLUM_ADLARI = {
-  kosular: 'koşular',
-  alarmlar: 'alarmlar',
-  markalar: 'markalar',
-  istasyonlar: 'istasyon değişimleri',
-  kullanim: 'kullanım',
-  haber: 'haberler',
-  yayin: 'uygulama verisi',
-};
-
-// Bir koşunun genel karttaki ayrıntısı: kaydı yok, kaç saattir/gündür koşmadı
-// ya da son koşunun durumu (kısmi ise kaç hedef okunduğuyla).
-function kosuAyrintisi(kosu) {
-  if (!kosu.durum) return 'koşu kaydı yok';
-  if (kosu.gecikti && kosuTonu(kosu.durum) === 'iyi') {
-    return kosu.yas >= GUN_ESIGI_SAAT
-      ? `${Math.floor(kosu.yas / 24)} gündür koşmadı`
-      : `${Math.floor(kosu.yas)} saattir koşmadı`;
-  }
-  const kapsam = kosu.durum === 'degraded' && kosu.kapsam ? ` (${kosu.kapsam} hedef)` : '';
-  return `son koşu ${kosu.durumAdi.toLocaleLowerCase('tr')}${kapsam}`;
-}
-
-// Aynı tondaki koşular tek satırda: ayrıntıları aynıysa o ayrıntıyla, değilse
-// tonun genel adıyla.
-function kosuNedeni(liste, ton) {
-  const ayrintilar = new Set(liste.map(kosuAyrintisi));
-  const ayrinti = ayrintilar.size === 1
-    ? [...ayrintilar][0]
-    : { kotu: 'son koşu sorunlu', uyari: 'son koşu kısmi ya da gecikmeli' }[ton];
-  return { ton, metin: `${liste.map((k) => k.ad).join(', ')}: ${ayrinti}` };
-}
-
-function tonaGoreNedenler(liste, tonu) {
-  return ['kotu', 'uyari']
-    .map((ton) => [ton, liste.filter((k) => tonu(k) === ton)])
-    .filter(([, grup]) => grup.length)
-    .map(([ton, grup]) => kosuNedeni(grup, ton));
-}
-
-// Bağlantı yokken gösterilen verinin yaşı: bölümler farklı okumalardan
-// gelebilir (bölüm notlarında ayrı ayrı yazar), en eskisi söylenir.
-function eskiVeriMetni(anlar, simdi) {
-  if (!anlar.length) return 'hiçbir bölüm okunamadı';
-  const enEski = onceMetni(Math.min(...anlar), simdi);
-  const enYeni = onceMetni(Math.max(...anlar), simdi);
-  return enEski === enYeni
-    ? `${enEski} okunan veriler gösteriliyor`
-    : `veriler ${enYeni} ile ${enEski} arasında okundu`;
-}
-
-function yayinNedeni(yayin, simdi) {
-  if (yayin.yok) return 'Uygulama verisi yayında yok';
-  if (yayin.yas === null) return 'Uygulama verisinin üretim zamanı yok';
-  if (yasTonu(yayin.yas) !== 'iyi') return `Uygulama verisi ${onceMetni(yayin.olusturma, simdi)} üretildi`;
-  if (yayin.ilSayisi < YAYIN_MIN_IL) return `Uygulama verisinde ${yayin.ilSayisi} il var (en az ${YAYIN_MIN_IL} olmalı)`;
-  return 'Bildirim akışı yok: bildirim kararı verilemedi';
-}
-
-// okunamayan: bu okumada okunamayan bölümler. eskiVeri: bunlardan önceki bir
-// okumanın verisi gösterilenler (bölüm → o okumanın anı). Verisi hiç olmayan
-// bölüm "temiz" sayılmaz: hiç bakılamadı demektir.
-export function genelDurum({
-  alarmlar, fiyatKosusu, markalar, diger = [], sonHaber, yayin = null, okunamayan = [], eskiVeri = {}, hata = null,
-}, simdi = Date.now()) {
-  const nedenler = [];
-  const veriYok = (ad) => okunamayan.includes(ad) && !(ad in eskiVeri);
-  if (okunamayan.length === BOLUMLER.length) {
-    nedenler.push({ ton: 'uyari', metin: `Bağlantı yok; ${eskiVeriMetni(Object.values(eskiVeri), simdi)}` });
-  } else if (okunamayan.length) {
-    const adlar = okunamayan.map((ad) => {
-      const okunan = BOLUM_ADLARI[ad] || ad;
-      return ad in eskiVeri ? `${okunan} (${onceMetni(eskiVeri[ad], simdi)} okunan veri)` : okunan;
-    });
-    nedenler.push({ ton: 'uyari', metin: `Okunamadı: ${adlar.join(', ')}` });
-  }
-  const hataAlarmi = alarmlar.filter((a) => alarmTonu(a) === 'kotu').length;
-  if (alarmlar.length) {
-    nedenler.push({
-      ton: hataAlarmi ? 'kotu' : 'uyari',
-      metin: hataAlarmi ? `${alarmlar.length} açık alarm, ${hataAlarmi} tanesi hata` : `${alarmlar.length} açık uyarı`,
-    });
-  }
-  const kosuVar = !veriYok('kosular');
-  if (kosuVar && fiyatKosusu.yasTonu !== 'iyi') {
-    nedenler.push({
-      ton: fiyatKosusu.yasTonu,
-      metin: fiyatKosusu.yas === null
-        ? 'Fiyat koşusu kaydı yok'
-        : `Son fiyat koşusu ${Math.floor(fiyatKosusu.yas)} saat önce`,
-    });
-  }
-  // Bütün koşu gecikmişse bu yukarıda tek satırda söylendi; botlar yalnızca
-  // kendi durumlarıyla sayılır.
-  const hepsiGecikti = fiyatKosusu.yasTonu !== 'iyi';
-  if (kosuVar) {
-    const botTonu = (b) => (hepsiGecikti ? kosuTonu(b.durum) : b.ton);
-    nedenler.push(...tonaGoreNedenler(fiyatKosusu.botlar, botTonu));
-  }
-  for (const kart of markalar) {
-    // En kötü tonlu ilk uyarı; ek uyarılar marka kartında.
-    const uyari = kart.uyarilar.find((u) => u.ton === kart.ton);
-    if (uyari) nedenler.push({ ton: kart.ton, metin: `${kart.marka}: ${uyari.metin}` });
-  }
-  if (kosuVar) nedenler.push(...tonaGoreNedenler(diger, (k) => k.ton));
-  const haberYasi = saatOnce(sonHaber, simdi);
-  if (!veriYok('haber') && (haberYasi === null || haberYasi > HABER_BAYAT_SAAT)) {
-    nedenler.push({ ton: 'uyari', metin: haberYasi === null ? 'Haber yok' : `Son haber ${Math.floor(haberYasi / 24)} gün önce` });
-  }
-  if (yayin && yayin.ton !== 'iyi') nedenler.push({ ton: yayin.ton, metin: yayinNedeni(yayin, simdi) });
-  const ton = enKotuTon(nedenler.map((n) => n.ton));
-  const baslik = { iyi: 'Her şey yolunda', uyari: 'Bakılacak şey var', kotu: 'Müdahale gerekiyor' }[ton];
-  return { ton, baslik, nedenler, hata };
-}
-
-// durumuYukle'nin (ve birlestir'in) sonucundan ekranın bütün hesapları. Verisi
-// olmayan bölüm boş veriyle "sağlıklı" hesaplanmaz: markalar okunamadıysa marka
-// listesi boştur. Veritabanından hiçbir bölüm gelmediyse ekran tek bir "veriler
-// okunamadı" durumu gösterir: uygulama verisi tek başına okunmuş olsa da (ör.
-// oturumun süresi dolmuşken) sistemin durumu hakkında bir şey söylemez.
-export function durumuHesapla({ veri, hatalar }, simdi) {
-  const okunamayan = hatalar.map((h) => h.bolum);
-  const eskiVeri = Object.fromEntries(hatalar.filter((h) => h.eski).map((h) => [h.bolum, h.eski]));
-  const hata = hatalar[0]?.mesaj ?? null;
-  if (VERITABANI_BOLUMLERI.every((b) => veri[b] === undefined)) {
-    return { baglantiYok: true, hata, okunamayan, eskiVeri };
-  }
-  const kosular = veri.kosular || [];
-  const fiyatKosusu = fiyatKosusuOzeti(kosular, simdi);
-  const diger = veri.kosular ? digerKosular(kosular, simdi) : [];
-  const markalar = veri.markalar ? MARKALAR.map((m) => markaDurumu(m, veri.markalar[m], simdi)) : [];
-  const alarmlar = acikAlarmlar(veri.alarmlar || []);
-  const kullanim = veri.kullanim
-    ? kullanimOzeti(veri.kullanim.sayim, veri.kullanim.surumler, veri.kullanim.kesildi)
-    : null;
-  const yayin = yayinDurumu(veri.yayin, simdi);
-  const genel = genelDurum({
-    alarmlar, fiyatKosusu, markalar, diger, sonHaber: veri.haber?.sonHaber, yayin, okunamayan, eskiVeri, hata,
-  }, simdi);
-  return {
-    baglantiYok: false,
-    okunamayan,
-    eskiVeri,
-    genel,
-    fiyatKosusu,
-    diger,
-    markalar,
-    alarmlar,
-    istasyonlar: veri.istasyonlar ? istasyonDegisimleri(veri.istasyonlar) : null,
-    kullanim,
-    haber: veri.haber || null,
-    yayin,
-    gonderim: gonderimOzeti(kosular),
-  };
-}

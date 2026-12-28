@@ -58,7 +58,14 @@ export function sonrakiZamanlama(saatlerUtc, dakika, simdi = Date.now()) {
 }
 
 const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-const tsiGunu = (ms) => Math.floor((ms + TSI_FARKI_MS) / 864e5);
+// Türkiye takviminde gün numarası (1970'ten beri).
+export const tsiGunu = (ms) => Math.floor((ms + TSI_FARKI_MS) / 864e5);
+
+// Gün numarası → "25 Ara".
+export function gunMetni(gun) {
+  const tarih = new Date(gun * 864e5);
+  return `${tarih.getUTCDate()} ${AYLAR[tarih.getUTCMonth()]}`;
+}
 
 // Günüyle saat (TSİ): "bugün 18:45", "dün 18:45", "19 Ara 18:45".
 export function gunluSaat(deger, simdi = Date.now()) {

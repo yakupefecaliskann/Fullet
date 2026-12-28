@@ -17,12 +17,15 @@ import {
   FIYAT_KOSU_DAKIKASI,
   FIYAT_KOSU_SAATLERI_UTC,
   HABER_BAYAT_SAAT,
+  HABER_KOSU_DAKIKASI,
+  HABER_KOSU_SAATLERI_UTC,
   ISTASYON_BOTU_UYARI_SAAT,
   KONUM_MARKALARI,
   KOSU_GECIKTI_SAAT,
   MARKALAR,
   MIN_AKTIF_ISTASYON,
   MIN_YAKIT_KAPSAMI,
+  SESSIZ_SAATLER,
   TAZE_SAAT,
   YAYIN_MIN_IL,
   kosuTonu,
@@ -131,6 +134,11 @@ describe('uygulama verisi (B8) ile aynı sınırlar', () => {
     expect(YAYIN_MIN_IL).toBe(Number(blok(kok('scraper/yayin_verisi.py'), 'MIN_IL').split('=')[1]));
     expect(AKIS_GUN).toBe(Number(/days=(\d+)/.exec(blok(kok('scraper/bildirim.py'), 'AKIS_SURESI'))[1]));
   });
+
+  it('sessiz saatler (bildirim.SESSIZ_BASLANGIC ve SESSIZ_BITIS)', () => {
+    const saat = (ad) => Number(blok(kok('scraper/bildirim.py'), ad).split('=')[1]);
+    expect(SESSIZ_SAATLER).toEqual([saat('SESSIZ_BASLANGIC'), saat('SESSIZ_BITIS')]);
+  });
 });
 
 describe('run_all_bots ve zamanlayıcı ile aynı botlar ve saatler', () => {
@@ -141,12 +149,16 @@ describe('run_all_bots ve zamanlayıcı ile aynı botlar ve saatler', () => {
   it('istasyon botları ve haber botu', () => {
     expect([...DIGER_BOTLAR].sort()).toEqual([...dolu(tirnakli(blok(BOTLAR, 'STATION_BOTS'))), 'news_bot.py'].sort());
   });
-  it('fiyat koşusu saatleri', () => {
+  it('fiyat, haber ve istasyon koşusu saatleri', () => {
     // Asıl saat pg_cron'da; otopilot.yml'deki cron'lar 40 dk sonraki yedek.
-    const cron = migrationlar()
-      .map((sql) => sql.match(/cron\.schedule\('fullet-otopilot-fiyat', '(\d+) ([\d,]+) \* \* \*'/))
-      .findLast(Boolean);
-    expect(FIYAT_KOSU_DAKIKASI).toBe(Number(cron[1]));
-    expect(FIYAT_KOSU_SAATLERI_UTC).toEqual(cron[2].split(',').map(Number));
+    const cron = (ad) => migrationlar()
+      .map((sql) => sql.match(new RegExp(`cron\\.schedule\\('fullet-otopilot-${ad}', '(\\d+) ([\\d,]+) \\* \\* (\\*|\\d)'`)))
+      .findLast(Boolean).slice(1);
+    const saatler = (dizi) => dizi.split(',').map(Number);
+    const [fiyat, haber] = [cron('fiyat'), cron('haber')];
+    expect([FIYAT_KOSU_DAKIKASI, FIYAT_KOSU_SAATLERI_UTC]).toEqual([Number(fiyat[0]), saatler(fiyat[1])]);
+    expect([HABER_KOSU_DAKIKASI, HABER_KOSU_SAATLERI_UTC]).toEqual([Number(haber[0]), saatler(haber[1])]);
+    // uyarilar.js "pazar günü 04:40" yazar (01:40 UTC).
+    expect(cron('istasyon')).toEqual(['40', '1', '0']);
   });
 });
