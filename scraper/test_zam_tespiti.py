@@ -439,7 +439,7 @@ class DuzeltmeTest(unittest.TestCase):
     def test_beklentiler_duzeltme_isaretli_piyasa_olaylariyla_belirlenir(self):
         """Bozuk fiyatın piyasaya dönmesi (düzeltme) LPG indirim beklentisini
         gerçekleştirmez; aynı koşudaki teyitli motorin zammı gerçekleştirir."""
-        haberler = [{"baslik": baslik, "kaynak": kaynak, "tarih": (T0 - timedelta(hours=saat)).isoformat()}
+        haberler = [{"baslik": f"{baslik} | {kaynak}", "kaynak": kaynak, "tarih": (T0 - timedelta(hours=saat)).isoformat()}
                     for baslik in ("LPG'ye indirim bekleniyor", "Motorine zam bekleniyor")
                     for kaynak, saat in (("Sabah", 6), ("Ekonomim", 5))]
         ozet = _ozet(_marka("Petrol Ofisi", "LPG", 47.0),
@@ -618,7 +618,7 @@ class MainTest(unittest.TestCase):
         istemci = _SahteIstemci({
             "istasyonlar": [istasyon],
             "fiyatlar": [{"id": 1, **_fiyat("o1", "Motorin", 87.8)}],
-            "haberler": [{"id": i, "baslik": baslik, "kaynak": kaynak, "tarih": tarih.isoformat()}
+            "haberler": [{"id": i, "baslik": f"{baslik} | {kaynak}", "kaynak": kaynak, "tarih": tarih.isoformat()}
                          for i, (baslik, kaynak, tarih) in enumerate(haberler)],
         })
         with contextlib.redirect_stdout(io.StringIO()):

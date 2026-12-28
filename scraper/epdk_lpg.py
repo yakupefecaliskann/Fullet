@@ -1,4 +1,4 @@
-"""Shell ve Aytemiz'in il LPG (otogaz) fiyatı, EPDK'nın açık LPG tarife servisinden.
+"""Shell, Aytemiz ve TotalEnergies'in il LPG (otogaz) fiyatı, EPDK'nın açık LPG tarife servisinden.
 
 Yalnızca yayın verisinin il özetine girer (zam_tespiti.il_ozeti: uygulamanın
 Fiyatlar ekranı ve il sayfaları), veritabanına yazılmaz: hangi istasyonun LPG
@@ -8,7 +8,11 @@ Servis (sorgu 54: gün gg/aa/yyyy, il kodu) o gün geçerli tarifeyi dağıtıc�
 unvanıyla döndürür. Doğrulama: Petrol Ofisi'nin buradaki fiyatı kendi sitesiyle
 aynıydı (25 Aralık 2026, Ankara 46,59); Shell'inki, kapanan kendi sitesiyle İzmir,
 Antalya ve Van'da birebirdi (3 Eylül 2026). Opet, TotalEnergies ve Türkiye
-Petrolleri'nin 82 bölgenin hiçbirinde kendi adına otogaz tarifesi yok.
+Petrolleri'nin kendi adına tarifesi yok (Güzel Enerji yalnızca bir bölgede veriyor).
+
+TotalEnergies istasyonlarında Milangaz otogazı satılır (iki şirketin de sitesi böyle
+yazıyor, 28 Aralık 2026); fiyatı bu yüzden Milangaz'ın, yani Likitgaz'ın tarifesidir.
+Kendi fiyat servisi otogazı yalnızca bir ilçede ve hatalı veriyor (69,64 TL): okunmaz.
 
 Servis bazı geceler yanıt vermiyor (24-26 Aralık 2026, 00:20 koşuları). Okunamayan
 fiyatın yerine önceki yayındaki, kendi doğrulama zamanıyla taşınır (`eksikleri_tasi`).
@@ -32,17 +36,17 @@ from normalization import normalize_city
 UC_NOKTA = "https://lisansws.epdk.gov.tr/services/bildirimLPGTarife.bildirimLPGTarifeHttpSoap11Endpoint"
 SORGU_NO = 54
 URUN = "Otogaz"
-# Dağıtıcı unvanı → Fullet marka adı. Güzel Enerji (TotalEnergies) bir bölgede
-# tarife veriyor; tek bölge marka fiyatı sayılmaz, alınmaz.
+# Dağıtıcı unvanı → Fullet marka adı.
 UNVANLAR = {
     "SHELL & TURCAS PETROL ANONİM ŞİRKETİ": "Shell",
     "AYTEMİZ AKARYAKIT DAĞITIM ANONİM ŞİRKETİ": "Aytemiz",
+    "LİKİTGAZ DAĞITIM VE ENDÜSTRİ ANONİM ŞİRKETİ": "TotalEnergies",  # Milangaz
 }
 # LPG yan veridir, fiyat yayınını bekletemez: bu süreden sonra yeni bölge sorulmaz.
 SURE_SINIRI_SN = 240
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
-# Shell 81, Aytemiz 82 bölgede tarife veriyor (25 Aralık 2026). Bunun altında okuma
+# Shell 81, Aytemiz ve Likitgaz 82 bölgede tarife veriyor (28 Aralık 2026). Bunun altında okuma
 # yarım kalmıştır ya da unvan değişmiştir: markanın yeni tarifesi alınmaz.
 MIN_BOLGE = 70
 

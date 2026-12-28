@@ -147,7 +147,7 @@ function yayin(simdi, sorun) {
       { yakit: 'Motorin', yon: 'zam', fark: 3.2, zaman: once(163), markalar: markalari(3.2), supheli: false },
       { yakit: 'Motorin', yon: 'indirim', fark: -1.15, zaman: once(420), markalar: markalari(-1.15), supheli: false },
     ],
-    beklentiler: sorun ? [{ yakit: 'Motorin', yon: 'zam', tutar: 1.8, kaynak_sayisi: 5, karsi_kaynak_sayisi: 1, durum: 'beklenen' }] : [],
+    beklentiler: sorun ? [{ yakit: 'Motorin', yon: 'zam', tutar: 1.8, kaynak_sayisi: 5, karsi_kaynak_sayisi: 1, beklenen_gun: '2027-01-01', durum: 'beklenen' }] : [],
     akis: [
       { kimlik: 'a', tur: 'gerceklesti', baslik: 'Benzine 2,30 TL zam geldi', metin: '5 marka uyguladı.', konu_sayisi: 81, karar: once(48.2), gonderim: 'planlandi' },
       { kimlik: 'b', tur: 'beklenen', baslik: 'Benzine zam bekleniyor', metin: '5 haber kaynağı yazıyor. Kesinleşmedi; uygulanırsa ayrıca bildiririz.', konu_sayisi: 1, karar: once(130), gonderim: 'planlandi' },

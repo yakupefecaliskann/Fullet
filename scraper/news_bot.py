@@ -3,18 +3,27 @@ import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import quote
 
 from db_utils import clean_text, is_write_allowed, supabase
 from http_utils import HTTP
+from zam_beklentisi import basligi_coz
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except AttributeError:
     pass
 
-RSS_URL = (
-    "https://news.google.com/rss/search?"
-    "q=akaryak%C4%B1t%20zamm%C4%B1%20OR%20benzin%20indirimi%20OR%20motorin&hl=tr&gl=TR&ceid=TR:tr"
+RSS_URL = "https://news.google.com/rss/search?q={sorgu}&hl=tr&gl=TR&ceid=TR:tr"
+GENEL_SORGU = "akaryakıt zammı OR benzin indirimi OR motorin"
+# Genel aramanın ilk başlıkları olduğu gibi alınır. Öbür sonuçlardan yalnız açık bir
+# beklenti bildirenler yazılır (zam_beklentisi.basligi_coz): kaynak sayısı onlardan
+# çıkar, tablo da "kaç TL oldu" listeleriyle dolmaz.
+GENEL_BASLIK = 12
+BEKLENTI_SORGULARI = (
+    "(benzin OR motorin OR LPG OR otogaz) (zam OR indirim) "
+    "(bekleniyor OR geliyor OR yolda OR kapıda OR gelecek) when:3d",
+    "(akaryakıt OR benzin OR motorin OR LPG) (zam OR indirim) when:2d",
 )
 
 
@@ -28,46 +37,49 @@ def _kisalt(metin, sinir):
     return metin if len(metin) <= sinir else metin[:sinir - 1].rstrip() + "…"
 
 
-def scrape_fuel_news():
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] News bot started.")
-    news_items = []
-
+def _ara(sorgu):
+    """Bir aramanın haberleri; okunamazsa None."""
     try:
-        response = HTTP.get(RSS_URL, timeout=15)
+        response = HTTP.get(RSS_URL.format(sorgu=quote(sorgu)), timeout=15)
         response.raise_for_status()
-        root = ET.fromstring(response.content)
-        channel = root.find("channel")
-        if channel is None:
-            return []
-
-        for item in channel.findall("item")[:12]:
-            title = clean_text(item.findtext("title"))
-            link = clean_text(item.findtext("link"))
-            source = clean_text(item.findtext("source")) or "Haber"
-            pub_date = clean_text(item.findtext("pubDate"))
-            if not title or not link:
-                continue
-
-            # İlk " - "den sonrası yayın adıdır. Sondan bölmek denendi (23 Ara 2026, 100
-            # başlık): hiçbirini düzeltmedi, dördünde sitenin tanıtım metnini bıraktı.
-            clean_title = title.split(" - ")[0].strip()
-            parsed_date = None
-            if pub_date:
-                try:
-                    parsed_date = parsedate_to_datetime(pub_date).isoformat()
-                except Exception:
-                    parsed_date = None
-
-            news_items.append({
-                "baslik": _kisalt(clean_title, BASLIK_SINIRI),
-                "link": link,
-                "kaynak": _kisalt(source, KAYNAK_SINIRI),
-                "tarih": parsed_date,
-            })
+        channel = ET.fromstring(response.content).find("channel")
     except Exception as exc:
         print(f"[WARN] News scrape failed: {exc}")
+        return None
+    return [haber for item in (channel.findall("item") if channel is not None else ())
+            if (haber := _haber(item))]
 
-    return news_items
+
+def _haber(item):
+    title = clean_text(item.findtext("title"))
+    link = clean_text(item.findtext("link"))
+    if not title or not link:
+        return None
+    try:
+        tarih = parsedate_to_datetime(clean_text(item.findtext("pubDate"))).isoformat()
+    except (TypeError, ValueError):
+        tarih = None
+    return {
+        # İlk " - "den sonrası yayın adıdır. Sondan bölmek denendi (23 Ara 2026, 100
+        # başlık): hiçbirini düzeltmedi, dördünde sitenin tanıtım metnini bıraktı.
+        "baslik": _kisalt(title.split(" - ")[0].strip(), BASLIK_SINIRI),
+        "link": link,
+        "kaynak": _kisalt(clean_text(item.findtext("source")) or "Haber", KAYNAK_SINIRI),
+        "tarih": tarih,
+    }
+
+
+def scrape_fuel_news():
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] News bot started.")
+    genel = _ara(GENEL_SORGU)
+    if not genel:
+        return []
+    haberler = {haber["link"]: haber for haber in genel[:GENEL_BASLIK]}
+    for liste in (genel[GENEL_BASLIK:], *(_ara(sorgu) or [] for sorgu in BEKLENTI_SORGULARI)):
+        for haber in liste:
+            if basligi_coz(haber["baslik"]):
+                haberler.setdefault(haber["link"], haber)
+    return list(haberler.values())
 
 
 def save_news(news_items):

@@ -6,7 +6,7 @@ import { Bolum, DurumIsareti, OkunamadiNotu, SayiKutusu, sayiMetni } from '../bi
 import { tlMetni } from '../bicim.js';
 import { FIYAT_KOSU_DAKIKASI, FIYAT_KOSU_SAATLERI_UTC, YAKIT_ADLARI, enKotuTon } from '../ozet.js';
 import Uyarilar, { Onarilanlar } from '../Uyarilar.jsx';
-import { gunluSaat, onceMetni, sonrakiZamanlama, tsiSaat } from '../zaman.js';
+import { gunluSaat, gunMetni, onceMetni, sonrakiZamanlama, tsiSaat } from '../zaman.js';
 import Fiyatlar from './Fiyatlar.jsx';
 
 const GOSTERILEN_ZAM = 4;
@@ -43,7 +43,7 @@ function Zamlar({ zamlar, beklenenler, simdi }) {
               <span className="satir-deger">{b.tutar ? `${tlMetni(b.tutar)} TL` : 'tutar belli değil'}</span>
             </div>
             <p className="satir-not">
-              {b.kaynak_sayisi} haber kaynağı yazıyor
+              {b.beklenen_gun ? `${gunMetni(b.beklenen_gun)} için ` : ''}{b.kaynak_sayisi} haber kaynağı yazıyor
               {b.karsi_kaynak_sayisi ? `, ${b.karsi_kaynak_sayisi} kaynak tersini söylüyor` : ''}.
             </p>
           </li>

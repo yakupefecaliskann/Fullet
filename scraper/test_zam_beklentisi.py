@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import zam_beklentisi as zb
 from zam_beklentisi import Iddia, basligi_coz
@@ -10,7 +10,8 @@ UTC = timezone.utc
 
 
 def _haber(baslik, kaynak, saat=0.0):
-    return {"baslik": baslik, "kaynak": kaynak, "tarih": (T0 + timedelta(hours=saat)).isoformat()}
+    """Her yayının başlığı kendinindir: aynı başlık tek kaynak sayılır."""
+    return {"baslik": f"{baslik} | {kaynak}", "kaynak": kaynak, "tarih": (T0 + timedelta(hours=saat)).isoformat()}
 
 
 def _olay(yakit="Kursunsuz 95", yon="zam", saat=24.0, fark=2.1, supheli_neden=None, zaman=None):
@@ -39,8 +40,31 @@ class BaslikCozmeTest(unittest.TestCase):
                 self.assertEqual(basligi_coz(baslik), [])
 
     def test_ayni_cumlede_iki_yon_ya_da_yakitsiz_cumle_sayilmaz(self):
-        self.assertEqual(basligi_coz("Benzine zam, motorine indirim bekleniyor"), [])
+        self.assertEqual(basligi_coz("Benzin ve motorine zam indirim karışık bekleniyor"), [])
         self.assertEqual(basligi_coz("Akaryakıta zam bekleniyor"), [])
+
+    def test_iki_yonlu_cumle_parca_parca_okunur(self):
+        # Gerçek başlıklar: 29-30 Kasım (3 Aralık'ta ikisi de gerçekleşti) ve 28 Aralık 2026.
+        for baslik, beklenen in (
+            ("Motorine çifte zam, benzin ve LPG'ye indirim bekleniyor",
+             [Iddia("Kursunsuz 95", "indirim", None), Iddia("LPG", "indirim", None), Iddia("Motorin", "zam", None)]),
+            # ÖTV zammının yakıtı yazılmamış: motorine sayılmaz.
+            ("Motorine yeni yılın ilk günü indirim beklentisi, ÖTV zammı da kapıda",
+             [Iddia("Motorin", "indirim", None)]),
+            # Aynı yakıta iki yön, iki ayrı gün: önce olacak olan (yıl dönümünde de).
+            ("Depoyu dolduracaklar dikkat! Motorine 1 Ocak'ta indirim, 4 Ocak'ta zam bekleniyor",
+             [Iddia("Motorin", "indirim", None, (1, 1))]),
+            ("Motorine 30 Aralık'ta indirim, 4 Ocak'ta 2,02 TL zam bekleniyor",
+             [Iddia("Motorin", "indirim", None, (12, 30))]),
+            # Gün yoksa hangisinin önce olacağı belli değildir.
+            ("Motorine indirim, ardından bekleniyor: Motorine indirim, sonra zam bekleniyor", []),
+        ):
+            with self.subTest(baslik=baslik):
+                self.assertEqual(basligi_coz(baslik), beklenen)
+
+    def test_gun_yalnizca_ekli_tarihten_okunur(self):
+        self.assertEqual(basligi_coz("Motorine 1 Ocak’ta indirim bekleniyor")[0].gun, (1, 1))
+        self.assertIsNone(basligi_coz("23 Aralık 2026 motorine indirim bekleniyor")[0].gun)
 
     def test_ayni_yakita_iki_yon_iddia_edilirse_yakit_atlanir(self):
         self.assertEqual(basligi_coz("Motorine zam bekleniyor. Benzine ve motorine indirim geliyor!"),
@@ -202,6 +226,38 @@ class BeklentilerTest(unittest.TestCase):
         karsili = uc + [_haber("Benzine indirim bekleniyor", "D", 1)]
         [beklenti] = [x for x in zb.beklentiler(karsili) if x.yon == "zam"]
         self.assertFalse(beklenti.bildirime_uygun)
+
+    def test_bildirim_genis_taramada_tek_karsi_basliga_takilmaz(self):
+        kat = zb.BILDIRIM_CELISKI_KATI
+        karsi = [_haber("Benzine indirim bekleniyor", "Karşı", 1)]
+        for sayi, beklenen in ((kat, True), (kat - 1, False)):
+            zam = [_haber("Benzine zam bekleniyor", f"K{i}", i / 10) for i in range(sayi)]
+            [beklenti] = [x for x in zb.beklentiler(zam + karsi) if x.yon == "zam"]
+            self.assertEqual((len(beklenti.karsi_kaynaklar), beklenti.bildirime_uygun), (1, beklenen))
+
+    def test_ajans_haberini_ayni_baslikla_verenler_tek_kaynaktir(self):
+        def satir(baslik, kaynak, saat):
+            return {**_haber("", kaynak, saat), "baslik": baslik}
+
+        kopya = [satir("Motorine indirim bekleniyor", "Anka Haber", 0), satir("MOTORİNE İNDİRİM BEKLENİYOR!", "Haber 500", 1)]
+        self.assertEqual(zb.beklentiler(kopya), [])
+        [beklenti] = zb.beklentiler([*kopya, satir("Motorine indirim geliyor", "Sabah", 2)])
+        self.assertEqual(beklenti.kaynaklar, ("anka", "sabah"))
+
+    def test_beklenen_gun_cogunlugun_soyledigidir(self):
+        def gun(*basliklar, saat=0):
+            [x] = zb.beklentiler([_haber(b, f"K{i}", saat + i) for i, b in enumerate(basliklar)])
+            return x.gun
+
+        onu = "Benzine 12 Aralık'ta zam bekleniyor"
+        self.assertEqual(gun(onu, onu), date(2026, 12, 12))
+        self.assertEqual(gun(onu, onu, "Benzine 13 Aralık'ta zam bekleniyor"), date(2026, 12, 12))
+        self.assertIsNone(gun(onu, "Benzine zam bekleniyor"))
+        self.assertIsNone(gun(onu, "Benzine 13 Aralık'ta zam bekleniyor"))
+        # Geçmiş ya da çok uzak gün okunmaz; ocak gelecek yıldır.
+        self.assertIsNone(gun(*["Benzine 5 Aralık'ta zam bekleniyor"] * 2))
+        self.assertIsNone(gun(*["Benzine 20 Ocak'ta zam bekleniyor"] * 2))
+        self.assertEqual(gun(*["Benzine 1 Ocak'ta zam bekleniyor"] * 2, saat=24 * 15), date(2027, 1, 1))
 
     def test_ayni_yayinin_iki_adi_tek_kaynaktir(self):
         haberler = [_haber("Benzine zam bekleniyor", "Habertürk"), _haber("Benzine zam geliyor", "haberturk.com", 1),
@@ -373,6 +429,13 @@ class DurumTest(unittest.TestCase):
         self.assertEqual(zb.durum_belirle(self.beklenti, olaylar, T0 + timedelta(hours=6 + self.sure)),
                          ("beklenen", None))
 
+    def test_soylenen_gun_gelmeden_yansimadi_denmez(self):
+        [beklenti] = zb.beklentiler([_haber("Benzine 20 Aralık'ta zam bekleniyor", k) for k in "AB"])
+        gece = datetime(2026, 12, 20, tzinfo=zb.TSI)
+        self.assertEqual(zb.durum_belirle(beklenti, [], gece + zb.GUN_PAYI)[0], "beklenen")
+        self.assertEqual(zb.durum_belirle(beklenti, [], gece + zb.GUN_PAYI + timedelta(minutes=1))[0], "yansimadi")
+        self.assertEqual(zb.durum_belirle(beklenti, [_olay(zaman=gece)], gece)[0], "gerceklesti")
+
     def test_iki_olaydan_en_erkeni_secilir(self):
         olaylar = [_olay(saat=30, fark=1.5), _olay(saat=20, fark=2.35)]
         durum, olay = zb.durum_belirle(self.beklenti, olaylar, T0 + timedelta(days=30))
@@ -407,7 +470,7 @@ class DurumTest(unittest.TestCase):
         self.assertEqual(akis[0]["bildirime_uygun"], True)
         self.assertEqual(akis[1], {
             "yakit": "Kursunsuz 95", "yon": "zam", "tutar": 2.1, "kaynak_sayisi": 2,
-            "karsi_kaynak_sayisi": 0, "bildirime_uygun": False,
+            "karsi_kaynak_sayisi": 0, "bildirime_uygun": False, "beklenen_gun": None,
             "ilk_haber": "2026-12-10T06:00:00Z", "son_haber": "2026-12-10T08:00:00Z",
             "durum": "gerceklesti", "gerceklesen_fark": 2.35, "gerceklesme": "2026-12-11T02:00:00Z",
         })

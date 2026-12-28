@@ -29,10 +29,10 @@ def _get_json(path):
 def _scrape_city(city):
     parsed = []
     for row in _get_json(f"/exapi/fuel_prices/{city['city_id']}"):
+        # `otogaz` okunmaz: 955 ilçenin birinde ve hatalı geliyor (bkz. epdk_lpg.py).
         prices = {
             "Kursunsuz 95": parse_price(row.get("kursunsuz_95_excellium_95")),
             "Motorin": parse_price(row.get("motorin")),
-            "LPG": parse_price(row.get("otogaz")),
         }
         prices = {fuel: price for fuel, price in prices.items() if price is not None}
         if not prices:

@@ -65,7 +65,7 @@ Kurallar:
   yakın ikinci bir bildirim gitmez (zam_tespiti: aynı yakıtta iki ayrı olay
   arasında en az 24 saat ölçüldü).
 - Beklenen: durumu "beklenen" ve bildirime_uygun olan beklenti (en az üç
-  kaynak, karşı kaynak yok; ölçümü zam_beklentisi'nde). Son haber son
+  kaynak, karşı kaynağın on katı; ölçümü zam_beklentisi'nde). Son haber son
   BEKLENEN_PENCERESI içinde olmalı. Aynı yakıt ve yönde BEKLENEN_SOGUMA
   içinde ikinci bir beklenen bildirimi gitmez.
 - Önceki akış yoksa (önbellekte dosya yok) ilk kurulumdur: o anki olaylar
@@ -112,6 +112,7 @@ from urllib3.util.retry import Retry
 
 from freshness import iso_utc, parse_timestamp
 from il_adlari import il_adi
+from il_sayfalari import beklenti_kaynagi
 from zam_beklentisi import GERCEKLESME_SURESI
 from zam_tespiti import PIYASA_PENCERESI
 
@@ -173,7 +174,7 @@ def beklenti_konusu(yakit: str) -> str:
 def _tek_kaynak_markalari(iller: Mapping[str, Mapping[str, list]]) -> dict[str, str]:
     """Zammı bugün tek markadan izlenen yakıtlar: yakıt → marka.
 
-    `degisim_izlenmez` kayıtlar sayılmaz: Shell ve Aytemiz'in LPG'si yalnızca il
+    `degisim_izlenmez` kayıtlar sayılmaz: Shell, Aytemiz ve TotalEnergies'in LPG'si yalnızca il
     fiyatıdır, zam akışına girmez. Sayılsaydı PO'nun LPG zammı teyit bekler ve
     hiçbir LPG bildirimi gitmezdi.
     """
@@ -251,7 +252,7 @@ def _beklenen_kaydi(beklenti: Mapping[str, Any]) -> dict[str, Any]:
         "yon": yon,
         "tutar": round(abs(tutar), 2) if tutar is not None else None,
         "baslik": f"{YAKITLAR[yakit][2]}{miktar} {yon} bekleniyor",
-        "metin": f"{beklenti['kaynak_sayisi']} haber kaynağı yazıyor; kesinleşmedi.",
+        "metin": beklenti_kaynagi(beklenti),
         "olay_zamani": beklenti["son_haber"],
         "konu_sayisi": 1,
     }

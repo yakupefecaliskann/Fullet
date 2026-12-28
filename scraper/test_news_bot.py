@@ -32,18 +32,40 @@ class GeciciHataTest(unittest.TestCase):
         self.addCleanup(sunucu.server_close)
         self.addCleanup(sunucu.shutdown)
         threading.Thread(target=sunucu.serve_forever, daemon=True).start()
-        with mock.patch.object(news_bot, "RSS_URL", f"http://127.0.0.1:{sunucu.server_port}/"), \
+        with mock.patch.object(news_bot, "RSS_URL", f"http://127.0.0.1:{sunucu.server_port}/?q={{sorgu}}"), \
                 contextlib.redirect_stdout(io.StringIO()):
             return news_bot.scrape_fuel_news()
 
     def test_503ten_sonra_yeniden_denenir(self):
-        self.assertEqual(self._calistir([503, 200]), [{
+        self.assertEqual(self._calistir([503, 200, 200, 200]), [{
             "baslik": "Benzine zam geldi", "link": "https://ornek.test/1",
             "kaynak": "Örnek Haber", "tarih": "2026-12-23T08:00:00+00:00",
         }])
 
     def test_kalici_hata_bos_doner(self):
         self.assertEqual(self._calistir([404]), [])
+
+    def test_ek_arama_duserse_genel_arama_yazilir(self):
+        self.assertEqual(len(self._calistir([200, 404, 404])), 1)
+
+
+class GenisTaramaTest(unittest.TestCase):
+    def test_ek_sonuclardan_yalniz_beklenti_bildirenler_alinir(self):
+        def rss(*basliklar):
+            return mock.Mock(content=("<rss><channel>" + "".join(
+                f"<item><title>{b} - Yayın</title><link>{b}</link><source>Yayın</source></item>" for b in basliklar
+            ) + "</channel></rss>").encode())
+
+        genel = [f"Akaryakıt fiyatları {n}" for n in range(news_bot.GENEL_BASLIK)]
+        yanitlar = [
+            rss(*genel, "Güncel fiyatlar", "Benzine zam bekleniyor"),
+            rss("Motorine indirim geliyor", "Benzine zam bekleniyor"),
+            rss("Motorine zam geldi", "Motorine zam gelecek mi?"),
+        ]
+        with mock.patch.object(news_bot.HTTP, "get", side_effect=yanitlar), contextlib.redirect_stdout(io.StringIO()):
+            haberler = news_bot.scrape_fuel_news()
+        self.assertEqual([h["baslik"] for h in haberler], [*genel, "Benzine zam bekleniyor", "Motorine indirim geliyor"])
+        self.assertIsNone(haberler[0]["tarih"])
 
 
 class BaslikSiniriTest(unittest.TestCase):

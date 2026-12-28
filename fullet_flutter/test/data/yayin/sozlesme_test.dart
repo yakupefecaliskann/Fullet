@@ -38,7 +38,7 @@ void main() {
       'yakit', 'yon', 'tutar', 'kaynak_sayisi', 'karsi_kaynak_sayisi', //
       'bildirime_uygun', 'ilk_haber', 'son_haber', 'durum',
       'gerceklesen_fark', 'gerceklesme',
-    });
+    }, yokSayilan: {'beklenen_gun'});
 
     final [motorin] = ozet.gosterilecekOlaylar.toList();
     expect((motorin.yakit, motorin.yon, motorin.fark, motorin.teyitli),

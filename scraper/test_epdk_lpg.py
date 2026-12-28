@@ -10,7 +10,9 @@ from epdk_bot import BOLGE_KODLARI
 from il_adlari import IL_ADLARI, IL_KODLARI
 
 SIMDI = datetime(2026, 12, 25, 18, 0, tzinfo=timezone.utc)
-SHELL, AYTEMIZ = l.UNVANLAR
+SHELL, AYTEMIZ, MILANGAZ = l.UNVANLAR
+
+DIGER = {"Aytemiz": 47.0, "TotalEnergies": 48.0}  # Shell sınanırken sağlam gelenler
 
 
 def _yanit(*satirlar):
@@ -27,8 +29,9 @@ def _istasyon(kimlik, marka, il="ANKARA", ilce="CANKAYA"):
 class CozmeTest(unittest.TestCase):
     def test_yalnizca_taninan_markanin_otogazi(self):
         metin = _yanit(("Tüplü LPG 12 KG", SHELL, "1820.0"), ("Otogaz", SHELL, "48.1234"),
-                       ("Otogaz", AYTEMIZ, "yok"), ("Otogaz", "AYGAZ ANONİM ŞİRKETİ", "49.59"))
-        self.assertEqual(l.yaniti_coz(metin), {"Shell": 48.12})
+                       ("Otogaz", AYTEMIZ, "yok"), ("Otogaz", "AYGAZ ANONİM ŞİRKETİ", "49.59"),
+                       ("Otogaz", MILANGAZ, "47.50"), ("Otogaz", "GÜZEL ENERJİ AKARYAKIT ANONİM ŞİRKETİ", "69.64"))
+        self.assertEqual(l.yaniti_coz(metin), {"Shell": 48.12, "TotalEnergies": 47.5})
 
     def test_istek_gunu_ve_il_kodunu_ayri_parametreyle_yollar(self):
         with unittest.mock.patch.object(l, "_OTURUM") as oturum:
@@ -48,7 +51,7 @@ class TarifeTest(unittest.TestCase):
         def sor(kod, _):
             if kod == "06":
                 raise TimeoutError
-            return {"Shell": 480.0 if kod == "35" else 48.0, "Aytemiz": 47.0}
+            return {**DIGER, "Shell": 480.0 if kod == "35" else 48.0}
 
         tarife, sorunlu = self._oku(sor)
         self.assertEqual(sorunlu, [])
@@ -58,8 +61,8 @@ class TarifeTest(unittest.TestCase):
 
     def test_yarim_okunan_marka_alinmaz(self):
         az = set(BOLGE_KODLARI[:l.MIN_BOLGE - 1])
-        tarife, sorunlu = self._oku(lambda kod, _: {"Aytemiz": 47.0, **({"Shell": 48.0} if kod in az else {})})
-        self.assertEqual((sorunlu, {marka for marka, _ in tarife}), (["Shell"], {"Aytemiz"}))
+        tarife, sorunlu = self._oku(lambda kod, _: {**DIGER, **({"Shell": 48.0} if kod in az else {})})
+        self.assertEqual((sorunlu, {marka for marka, _ in tarife}), (["Shell"], set(DIGER)))
 
     def test_yavas_servis_yayini_bekletmez(self):
         an, sorulan = [0.0], []
@@ -67,16 +70,16 @@ class TarifeTest(unittest.TestCase):
         def sor(kod, _):
             sorulan.append(kod)
             an[0] += l.SURE_SINIRI_SN
-            return {"Shell": 48.0, "Aytemiz": 47.0}
+            return {**DIGER, "Shell": 48.0}
 
         with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(l, "ES_ZAMANLI", 1):
             tarife, sorunlu = l.tarifeyi_oku(date(2026, 12, 25), sor=sor, saat=lambda: an[0])
-        self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz"]))
+        self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz", "TotalEnergies"]))
 
     def test_istanbulun_bir_yakasi_eksikse_oburu_de_alinmaz(self):
-        tarife, sorunlu = self._oku(lambda kod, _: {"Aytemiz": 47.0, **({} if kod == "342" else {"Shell": 48.0})})
+        tarife, sorunlu = self._oku(lambda kod, _: {**DIGER, **({} if kod == "342" else {"Shell": 48.0})})
         self.assertEqual(sorunlu, [])
-        self.assertEqual([m for m, kod in tarife if kod in ("341", "342")], ["Aytemiz", "Aytemiz"])
+        self.assertEqual({m for m, kod in tarife if kod in ("341", "342")}, set(DIGER))
         self.assertIn(("Shell", "06"), tarife)
 
     def test_alarm_taze_fiyati_kalmayan_markada_acilir_okunanda_kapanir(self):
@@ -87,9 +90,9 @@ class TarifeTest(unittest.TestCase):
                                  lambda **k: kapanan.append(k["title"]))
             return acilan, kapanan
 
-        aytemiz = ["Aytemiz: EPDK'dan LPG fiyatı gelmedi"]
-        self.assertEqual(alarmlar("stale"), (["Shell: EPDK'dan LPG fiyatı gelmedi"], aytemiz))
-        self.assertEqual(alarmlar("fresh"), ([], aytemiz))
+        oburleri = [f"{marka}: EPDK'dan LPG fiyatı gelmedi" for marka in DIGER]
+        self.assertEqual(alarmlar("stale"), (["Shell: EPDK'dan LPG fiyatı gelmedi"], oburleri))
+        self.assertEqual(alarmlar("fresh"), ([], oburleri))
 
 
 class IlOzetiTest(unittest.TestCase):
