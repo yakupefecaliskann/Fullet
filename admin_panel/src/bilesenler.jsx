@@ -1,15 +1,15 @@
 // Durum ekranının küçük yapı taşları. Durum rengi hiçbir yerde tek başına
 // anlam taşımaz: her zaman biçimi farklı bir ikon ve bir yazıyla gelir (sarı,
 // açık zeminde 1,8:1 kontrastla tek başına okunmaz).
-import { Check, ChevronDown, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, TriangleAlert, X } from 'lucide-react';
 
 import { sayiMetni } from './bicim.js';
 import { onceMetni } from './zaman.js';
 
 export { sayiMetni };
 
-const TON_IKONU = { iyi: Check, uyari: TriangleAlert, kotu: X };
-const TON_ADI = { iyi: 'Yolunda', uyari: 'Uyarı', kotu: 'Sorun' };
+const TON_IKONU = { iyi: Check, uyari: TriangleAlert, kotu: X, bilinen: Minus };
+const TON_ADI = { iyi: 'Yolunda', uyari: 'Uyarı', kotu: 'Sorun', bilinen: 'Biliniyor' };
 
 export function DurumIsareti({ ton, boyut = 'orta', etiket }) {
   const Ikon = TON_IKONU[ton] || TriangleAlert;
@@ -48,19 +48,11 @@ export function OkunamadiNotu({ bolum, eski, simdi }) {
   );
 }
 
-// Kapsam çubuğu: dolgu durumu taşır, iz aynı rengin açık tonudur. Oran yazıyla
-// da verilir; çubuk yalnızca bir bakışta okunması içindir.
-export function KapsamCubugu({ oran, ton, etiket }) {
+// Pay çubuğu: oran yazıyla da verilir, çubuk bir bakışta okunması içindir.
+export function PayCubugu({ oran, etiket }) {
   const yuzde = Math.max(0, Math.min(1, oran)) * 100;
   return (
-    <span
-      className={`cubuk cubuk-${ton}`}
-      role="meter"
-      aria-label={etiket}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(yuzde)}
-    >
+    <span className="cubuk" role="meter" aria-label={etiket} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(yuzde)}>
       <span className="cubuk-dolgu" style={{ width: `${yuzde}%` }} />
     </span>
   );
@@ -76,9 +68,9 @@ export function SayiKutusu({ etiket, deger, alt }) {
   );
 }
 
-export function Acilir({ ozet, children }) {
+export function Acilir({ ozet, acik = false, children }) {
   return (
-    <details className="acilir">
+    <details className="acilir" open={acik}>
       <summary>
         {ozet}
         <ChevronDown className="acilir-ok" aria-hidden="true" />

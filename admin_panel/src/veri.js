@@ -1,11 +1,11 @@
 // Canlı veritabanından ve aynı sitedeki yayın dosyalarından (yayinOku) salt
 // okuma. Telefon için sayımlar sunucuda yapılır (count + head): eski panel 17
 // bin fiyat ve 8 bin istasyon satırını tek tek indiriyordu, mobil bağlantıda
-// megabaytlarca veri demekti. Tek istisna sürüm dağılımıdır (son 30 günün
-// cihaz satırları, en çok SATIR_TAVANI).
+// megabaytlarca veri demekti. Tek istisna son 30 günün cihaz satırlarıdır
+// (sürüm dağılımı, geri dönenler ve grafik; en çok SATIR_TAVANI).
 import {
   BILDIRIM_KOSUSU, BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, GECMIS_KOSU_SAYISI, GOSTERILEN_GONDERIM_SAYISI,
-  KULLANIM_PENCERELERI, MARKALAR, YAKITLAR,
+  GRAFIK_GUN, KULLANIM_PENCERELERI, MARKALAR, ONARILAN_GUN, YAKITLAR,
 } from './ozet.js';
 
 // models.USER_VISIBLE_STATUSES: RLS'in istasyon satırlarını gösterdiği durumlar.
@@ -33,6 +33,10 @@ export function okumaHatasiMetni(mesaj) {
   if (/permission denied|42501/i.test(mesaj)) return 'Veritabanı bu okumaya izin vermedi.';
   return mesaj;
 }
+
+// kullanim_gunluk migration'ı uygulanana kadar tablo yoktur: grafik görünmez,
+// kullanım bölümü okunamadı sayılmaz (PostgREST şema önbelleği ve Postgres kodu).
+const TABLO_YOK = new Set(['PGRST205', '42P01']);
 
 const YETKI_MESAJI = 'Kayıt dönmedi; oturumun yönetici yetkisi düşmüş olabilir.';
 
@@ -91,20 +95,25 @@ async function kullanimSayimi(supabase, simdi, sinyal) {
     .gte(kolon, once(ms))
     .abortSignal(sinyal);
   const pencere = KULLANIM_PENCERELERI;
-  const [anlik, gun, hafta, ay, yeniHafta, surumler] = await Promise.all([
+  const [anlik, gun, hafta, ay, yeniHafta, cihazSonucu, gunlukSonucu] = await Promise.all([
     cihaz('last_seen', pencere.simdi.ms),
     cihaz('last_seen', pencere.gun.ms),
     cihaz('last_seen', pencere.hafta.ms),
     cihaz('last_seen', pencere.ay.ms),
     cihaz('first_seen', pencere.hafta.ms),
-    supabase.from('app_heartbeats').select('app_version').gte('last_seen', once(pencere.ay.ms))
+    supabase.from('app_heartbeats').select('app_version, first_seen, last_seen, heartbeat_count')
+      .gte('last_seen', once(pencere.ay.ms))
+      .order('last_seen', { ascending: false })
       .limit(SATIR_TAVANI).abortSignal(sinyal),
+    supabase.from('kullanim_gunluk').select('gun, etkin')
+      .order('gun', { ascending: false }).limit(GRAFIK_GUN).abortSignal(sinyal),
   ]);
-  const surumSatirlari = satirlar(surumler);
+  const cihazlar = satirlar(cihazSonucu);
   return {
     sayim: { simdi: sayi(anlik), gun: sayi(gun), hafta: sayi(hafta), ay: sayi(ay), yeniHafta: sayi(yeniHafta) },
-    surumler: surumSatirlari,
-    kesildi: surumSatirlari.length >= SATIR_TAVANI,
+    cihazlar,
+    gunluk: TABLO_YOK.has(gunlukSonucu.error?.code) ? null : satirlar(gunlukSonucu),
+    kesildi: cihazlar.length >= SATIR_TAVANI,
   };
 }
 
@@ -145,35 +154,44 @@ export function yetkiBosluguYakala(veri, hatalar) {
 // B8 yayın verisi aynı Pages sitesinde durur: Supabase'e ve oturuma bağlı
 // değildir. 404 "yayında yok" (bildirim akışında "karar verilemedi") demektir;
 // başka her yanıt okuma hatasıdır. CDN 10 dakikaya kadar eski verebilir.
+async function dosyaOku(getir, kok, ad, sinyal) {
+  const yanit = await getir(new URL(`veri/v1/${ad}`, kok), { signal: sinyal, cache: 'no-store' });
+  if (yanit.status === 404) return null;
+  if (!yanit.ok) throw new Error(`${ad}: HTTP ${yanit.status}`);
+  try {
+    return await yanit.json();
+  } catch (hata) {
+    // Vite'ın geliştirme sunucusu olmayan dosyaya 200 ile index.html döner.
+    if (hata instanceof SyntaxError) throw new Error(`${ad}: yanıt JSON değil`);
+    throw hata;
+  }
+}
+
 export async function yayinOku(getir, kok, sinyal) {
-  const oku = async (ad) => {
-    const yanit = await getir(new URL(`veri/v1/${ad}`, kok), { signal: sinyal, cache: 'no-store' });
-    if (yanit.status === 404) return null;
-    if (!yanit.ok) throw new Error(`${ad}: HTTP ${yanit.status}`);
-    try {
-      return await yanit.json();
-    } catch (hata) {
-      // Vite'ın geliştirme sunucusu olmayan dosyaya 200 ile index.html döner.
-      if (hata instanceof SyntaxError) throw new Error(`${ad}: yanıt JSON değil`);
-      throw hata;
-    }
-  };
-  const [ozet, akis] = await Promise.all([oku('ozet.json'), oku('bildirimler.json')]);
+  const [ozet, akis] = await Promise.all([
+    dosyaOku(getir, kok, 'ozet.json', sinyal), dosyaOku(getir, kok, 'bildirimler.json', sinyal),
+  ]);
   if (!ozet) return { yok: true };
   const bildirimler = akis?.bildirimler;
   return {
     olusturma: ozet.olusturma ?? null,
     ilSayisi: Object.keys(ozet.iller ?? {}).length,
+    iller: Object.values(ozet.iller ?? {}).filter((il) => il.ad && il.dosya),
+    zamlar: ozet.zam_akisi ?? [],
+    beklentiler: ozet.beklentiler ?? [],
     // Akıştaki her kayıt gönderilmiş değildir: Firebase anahtarı yokken "kuru",
     // ilk kurulumda "ilk_kurulum" yazılır (bildirim.py).
-    akis: Array.isArray(bildirimler)
-      ? { toplam: bildirimler.length, gonderilen: bildirimler.filter((b) => b.gonderim === 'planlandi').length }
-      : null,
+    akis: Array.isArray(bildirimler) ? bildirimler : null,
   };
 }
 
 // localhost yalnızca Node'daki testler için: orada `location` yoktur.
 const SITE_KOKU = new URL(import.meta.env.BASE_URL, globalThis.location?.origin ?? 'http://localhost/');
+
+// Bir ilin fiyatları; `dosya` özetteki yoldur (il/istanbul.json).
+export function ilOku(dosya) {
+  return dosyaOku(globalThis.fetch, SITE_KOKU, dosya, AbortSignal.timeout(OKUMA_ZAMAN_ASIMI_MS));
+}
 
 // Her bölüm ayrı yüklenir: biri okunamazsa diğerleri yine görünür.
 export async function durumuYukle(supabase, simdi = Date.now()) {
@@ -196,13 +214,18 @@ export async function durumuYukle(supabase, simdi = Date.now()) {
       ]);
       return sonuclar.flatMap(satirlar);
     },
-    alarmlar: async () => satirlar(await supabase
-      .from('system_alerts')
-      .select('id, severity, source, title, message, status, created_at')
-      .eq('status', 'open')
-      .order('created_at', { ascending: false })
-      .limit(100)
-      .abortSignal(sinyal)),
+    // Açık olanlar ve son günlerde kapananlar (Onarıldı listesi).
+    alarmlar: async () => {
+      const alarm = (durum) => supabase.from('system_alerts')
+        .select('id, severity, source, title, message, metadata, status, created_at, resolved_at')
+        .eq('status', durum);
+      const sonuclar = await Promise.all([
+        alarm('open').order('created_at', { ascending: false }).limit(100).abortSignal(sinyal),
+        alarm('resolved').gte('resolved_at', new Date(simdi - ONARILAN_GUN * 864e5).toISOString())
+          .order('resolved_at', { ascending: false }).limit(100).abortSignal(sinyal),
+      ]);
+      return sonuclar.flatMap(satirlar);
+    },
     markalar: async () => {
       const sayimlar = await Promise.all(MARKALAR.map((marka) => markaSayimi(supabase, marka, sinyal)));
       return Object.fromEntries(MARKALAR.map((marka, i) => [marka, sayimlar[i]]));

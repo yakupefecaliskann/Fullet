@@ -1,14 +1,14 @@
-// Fullet Durum: telefondan takip edilen, ana ekrana eklenebilir durum ekranı.
+// Fullet Durum: telefondan ve bilgisayardan takip edilen, ana ekrana eklenebilir panel.
 // Giriş Supabase e-posta bağlantısıyla; yalnızca admin_emails'teki adres görür
 // (RLS: bot_runs, system_alerts ve app_heartbeats yalnızca admin'e açık).
 import { LogOut, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import Durum from './Durum.jsx';
 import { girisHatasiMetni } from './giris.js';
+import Panel from './Panel.jsx';
 import { hasSupabaseConfig, supabase } from './supabaseClient.js';
 import {
-  adminMi, birlestir, durumuYukle, okumaHatasiMetni,
+  adminMi, birlestir, durumuYukle, ilOku, okumaHatasiMetni,
 } from './veri.js';
 import { onceMetni } from './zaman.js';
 
@@ -38,9 +38,10 @@ function Logo() {
   return <img className="logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="28" height="28" />;
 }
 
-function Kabuk({ children, sag }) {
+// panelli: içeriği Panel verir (sekmeler ve kendi <main>'i).
+function Kabuk({ children, sag, panelli = false }) {
   return (
-    <div className="kabuk">
+    <div className={panelli ? 'kabuk kabuk-panel' : 'kabuk'}>
       <header className="ust">
         <div className="ust-sol">
           <Logo />
@@ -48,7 +49,7 @@ function Kabuk({ children, sag }) {
         </div>
         {sag}
       </header>
-      <main className="icerik">{children}</main>
+      {panelli ? children : <main className="icerik">{children}</main>}
       <footer className="alt">
         <a href={`${import.meta.env.BASE_URL}privacy.html`}>Gizlilik</a>
         <a href={`${import.meta.env.BASE_URL}terms.html`}>Koşullar</a>
@@ -184,19 +185,20 @@ function CikisDugmesi({ cikis, cikilamadi }) {
   );
 }
 
-function DurumEkrani({ yukleyici, cikis }) {
+function DurumEkrani({ yukleyici, ilYukleyici, cikis }) {
   const { yuk, yukleniyor, hata, simdi, yenile } = useDurumVerisi(yukleyici);
   const sag = (
     <div className="ust-sag">
-      {yuk?.okunma ? <span className="okunma">{onceMetni(yuk.okunma, simdi)} güncellendi</span> : null}
+      {yuk?.okunma ? <span className="okunma">{onceMetni(yuk.okunma, simdi)}</span> : null}
       <YenileDugmesi yukleniyor={yukleniyor} yenile={yenile} />
     </div>
   );
   return (
-    <Kabuk sag={sag}>
+    <Kabuk sag={sag} panelli={Boolean(yuk)}>
       {hata ? <p className="mesaj mesaj-hata" role="alert">{hata}</p> : null}
-      {yuk ? <Durum yuk={yuk} simdi={simdi} /> : <p className="yukleniyor">Yükleniyor…</p>}
-      {cikis}
+      {yuk
+        ? <Panel yuk={yuk} ilOku={ilYukleyici} yenile={yenile} simdi={simdi} cikis={cikis} />
+        : <p className="yukleniyor">Yükleniyor…</p>}
     </Kabuk>
   );
 }
@@ -206,7 +208,8 @@ function OrnekEkran() {
     const { ornekYuk } = await import('./ornek.js');
     return ornekYuk(simdi, new URLSearchParams(window.location.search).get('ornek'));
   }, []);
-  return <DurumEkrani yukleyici={yukleyici} cikis={null} />;
+  const ilYukleyici = useCallback(async () => (await import('./ornek.js')).ornekIl(Date.now()), []);
+  return <DurumEkrani yukleyici={yukleyici} ilYukleyici={ilYukleyici} cikis={null} />;
 }
 
 function CanliUygulama() {
@@ -272,6 +275,7 @@ function CanliUygulama() {
   return (
     <DurumEkrani
       yukleyici={yukleyici}
+      ilYukleyici={ilOku}
       cikis={<CikisDugmesi cikis={cikis} cikilamadi={cikilamadi} />}
     />
   );

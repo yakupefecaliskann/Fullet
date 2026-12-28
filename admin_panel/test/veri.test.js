@@ -24,7 +24,8 @@ function sahteGetir(dosyalar) {
 }
 const OLUSTURMA = new Date(SIMDI - 2 * 36e5).toISOString();
 const YAYIN = {
-  'ozet.json': { surum: 1, olusturma: OLUSTURMA, iller: { ANKARA: {}, IZMIR: {} } },
+  'ozet.json': { surum: 1, olusturma: OLUSTURMA, iller: { ANKARA: { ad: 'Ankara', dosya: 'il/ankara.json' }, IZMIR: {} },
+    zam_akisi: [{ yakit: 'Motorin' }], beklentiler: [{ yakit: 'LPG' }] },
   'bildirimler.json': { surum: 1, guncelleme: OLUSTURMA, bildirimler: [
     { kimlik: 'a', gonderim: 'planlandi' }, { kimlik: 'd', gonderim: 'planlandi' }, { kimlik: 'b', gonderim: 'kuru' }, { kimlik: 'c', gonderim: 'ilk_kurulum' },
   ] },
@@ -32,6 +33,16 @@ const YAYIN = {
 
 beforeEach(() => vi.stubGlobal('fetch', sahteGetir(YAYIN)));
 afterEach(() => vi.unstubAllGlobals());
+
+// yayinOku'nun yukarıdaki dosyalardan çıkardığı; ad ya da dosyası olmayan il listeye girmez.
+const OKUNAN_YAYIN = {
+  olusturma: OLUSTURMA,
+  ilSayisi: 2,
+  iller: [{ ad: 'Ankara', dosya: 'il/ankara.json' }],
+  zamlar: [{ yakit: 'Motorin' }],
+  beklentiler: [{ yakit: 'LPG' }],
+  akis: YAYIN['bildirimler.json'].bildirimler,
+};
 
 // supabase-js'in zincirleme sorgu kurucusunun sahtesi. Her sorgu `await`
 // edildiğinde `yanit(tablo, cagrilar)` çağrılır ve { data, error, count } döner.
@@ -76,6 +87,7 @@ function saglikliYanit(tablo, zincir) {
   if (tablo === 'app_heartbeats') {
     return sec(zincir, 'select')[2]?.head ? { count: 3, error: null } : { data: [{ app_version: '1.0.7' }], error: null };
   }
+  if (tablo === 'kullanim_gunluk') return { data: [{ gun: '2026-12-21', etkin: 4 }], error: null };
   if (tablo === 'istasyonlar') return { count: 100, error: null };
   if (tablo === 'fiyatlar') {
     return sec(zincir, 'select')[2]?.head
@@ -95,7 +107,7 @@ describe('durumuYukle', () => {
     expect(Object.keys(sonuc.veri.markalar)).toEqual(MARKALAR);
     expect(sonuc.veri.markalar.Opet).toMatchObject({ istasyon: 100, yakitlar: { Motorin: 90 } });
     expect(sonuc.veri.kullanim.kesildi).toBe(false);
-    expect(sonuc.veri.yayin).toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
+    expect(sonuc.veri.yayin).toEqual(OKUNAN_YAYIN);
     expect(globalThis.fetch.mock.calls.every(([, secenek]) => secenek.signal instanceof AbortSignal)).toBe(true);
     expect(istemci.cagrilar.every(({ zincir }) => sec(zincir, 'abortSignal'))).toBe(true);
     // Fiyat botlarında son 8 koşu, diğerlerinde yalnızca sonuncusu.
@@ -148,6 +160,16 @@ describe('durumuYukle', () => {
     const sonuc = await durumuYukle(istemci, SIMDI);
     expect(sonuc.veri.kullanim.kesildi).toBe(true);
   });
+
+  it('günlük tablo henüz kurulmadıysa kullanım okunur, başka hatası yutulmaz', async () => {
+    const gunluk = (error) => durumuYukle(sahteIstemci((tablo, zincir) => (tablo === 'kullanim_gunluk'
+      ? { data: null, error }
+      : saglikliYanit(tablo, zincir))), SIMDI);
+    const yok = await gunluk(Object.assign(new Error('Could not find the table'), { code: 'PGRST205' }));
+    expect([yok.hatalar, yok.veri.kullanim.gunluk]).toEqual([[], null]);
+    const bozuk = await gunluk(Object.assign(new Error('permission denied'), { code: '42501' }));
+    expect(bozuk.hatalar.map((h) => h.bolum)).toEqual(['kullanim']);
+  });
 });
 
 describe('yayinOku (uygulama verisi)', () => {
@@ -157,7 +179,7 @@ describe('yayinOku (uygulama verisi)', () => {
     const getir = sahteGetir(YAYIN);
     const sinyal = AbortSignal.timeout(1000);
     expect(await yayinOku(getir, KOK, sinyal))
-      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: { toplam: 4, gonderilen: 2 } });
+      .toEqual(OKUNAN_YAYIN);
     expect(getir.mock.calls.map(([url]) => String(url)).sort()).toEqual([
       'https://ornek.test/Fullet/veri/v1/bildirimler.json',
       'https://ornek.test/Fullet/veri/v1/ozet.json',
@@ -168,7 +190,7 @@ describe('yayinOku (uygulama verisi)', () => {
   it('özet yoksa yayında yok; akış yoksa akış null', async () => {
     expect(await yayinOku(sahteGetir({}), KOK)).toEqual({ yok: true });
     expect(await yayinOku(sahteGetir({ 'ozet.json': YAYIN['ozet.json'] }), KOK))
-      .toEqual({ olusturma: OLUSTURMA, ilSayisi: 2, akis: null });
+      .toEqual({ ...OKUNAN_YAYIN, akis: null });
   });
 
   it('404 dışındaki her yanıt okuma hatasıdır', async () => {

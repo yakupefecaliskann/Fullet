@@ -1,12 +1,11 @@
 {
   "name": "Fullet Durum",
   "short_name": "Fullet Durum",
-  "description": "Fullet fiyat koşuları, alarmlar, kapsam ve kullanım",
+  "description": "Fullet uyarıları, fiyatlar, kullanıcılar, bildirimler ve sistem durumu",
   "lang": "tr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#F4F4F0",
   "theme_color": "#F4F4F0",
   "icons": [
