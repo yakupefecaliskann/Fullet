@@ -58,6 +58,38 @@
    "gerceklesme": null
   }
  ],
+ "haberler": [
+  {
+   "baslik": "Benzine 1 Ocak'ta 1,50 TL zam bekleniyor | Hürriyet",
+   "kaynak": "Hürriyet",
+   "link": "https://ornek.test/3",
+   "tarih": "2026-12-22T00:30:00Z",
+   "yon": "zam",
+   "yakitlar": [
+    "Kursunsuz 95"
+   ]
+  },
+  {
+   "baslik": "Benzine 1 Ocak'ta 1,50 TL zam bekleniyor | Sözcü",
+   "kaynak": "Sözcü",
+   "link": "https://ornek.test/4",
+   "tarih": "2026-12-21T23:30:00Z",
+   "yon": "zam",
+   "yakitlar": [
+    "Kursunsuz 95"
+   ]
+  },
+  {
+   "baslik": "Benzine 1 Ocak'ta 1,50 TL zam bekleniyor | NTV",
+   "kaynak": "NTV",
+   "link": "https://ornek.test/5",
+   "tarih": "2026-12-21T22:30:00Z",
+   "yon": "zam",
+   "yakitlar": [
+    "Kursunsuz 95"
+   ]
+  }
+ ],
  "iller": {
   "ADANA": {
    "ad": "Adana",

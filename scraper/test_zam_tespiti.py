@@ -103,7 +103,8 @@ class MarkaOlaylariTest(unittest.TestCase):
         self.assertEqual(marka_olaylari([], POP), [])
         self.assertEqual(piyasa_olaylari([]), [])
         self.assertEqual(ozet_olustur([], [], [], T0),
-                         {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "beklentiler": [], "iller": {}})
+                         {"olusturma": "2026-12-10T21:20:00Z", "zam_akisi": [], "beklentiler": [], "haberler": [],
+                          "iller": {}})
 
     def test_ili_olmayan_istasyon_il_farkina_girmez(self):
         degisimler = [Degisim(d.istasyon_id, d.marka, None if i % 2 else d.il, d.yakit, d.eski, d.yeni, d.zaman)

@@ -57,6 +57,9 @@ String ayMetni(DateTime gun) => '${_uzunAylar[gun.month - 1]} ${gun.year}';
 /// Takvim günü: `3 Aralık 2026`.
 String uzunGunMetni(DateTime gun) => '${gun.day} ${ayMetni(gun)}';
 
+/// Takvim günü, yılsız: `1 Ocak`.
+String ayinGunuMetni(DateTime gun) => '${gun.day} ${_uzunAylar[gun.month - 1]}';
+
 /// Türkiye saatiyle gün: `3 Ara`.
 String gunMetni(DateTime an) {
   final tsi = an.toUtc().add(_tsiFarki);

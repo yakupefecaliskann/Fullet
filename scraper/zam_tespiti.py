@@ -67,7 +67,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from freshness import iso_utc, parse_timestamp
 from models import USER_VISIBLE_STATUSES, is_shown_price
 from zam_beklentisi import KUME_ARALIGI as BEKLENTI_KUME_ARALIGI
-from zam_beklentisi import ONERILEN_MIN_GUN, beklenti_akisi
+from zam_beklentisi import ONERILEN_MIN_GUN, beklenti_akisi, haber_akisi
 
 # Aynı marka × yakıtın değişimleri bu süreden uzun arayla geldiyse ayrı koşudur.
 # Bir koşu markanın bütün istasyonlarını birkaç dakikada yazar; koşular 6 saat
@@ -572,7 +572,7 @@ def ozet_olustur(
     """Ham tablo satırlarından uygulamanın ve web sayfalarının okuyacağı özeti kurar.
 
     `fiyat_satirlari` üç kez dolaşılır; bu yüzden tek geçişlik bir yineleyici değil,
-    bir dizi olmalıdır. `haber_satirlari` (baslik, kaynak, tarih) beklenen zam ve
+    bir dizi olmalıdır. `haber_satirlari` (baslik, kaynak, tarih, link) beklenen zam ve
     indirimleri verir (zam_beklentisi); durumları aynı piyasa olaylarıyla belirlenir.
     Satırlar `pencere_baslangici`'ndan okunduysa o verilir: pencerenin başında
     eksik okunmuş olabilecek beklentiler atlanır. `il_ek_satirlari` yalnızca il
@@ -587,6 +587,7 @@ def ozet_olustur(
         "olusturma": iso_utc(simdi),
         "zam_akisi": [piyasa_olayi_json(o) for o in reversed(piyasa)],
         "beklentiler": beklenti_akisi(haber_satirlari, piyasa, simdi, pencere_baslangici),
+        "haberler": haber_akisi(haber_satirlari, simdi),
         "iller": il_ozeti([*fiyat_satirlari, *il_ek_satirlari], istasyonlar, supheli_olmayanlar(olaylar, piyasa)),
     }
 
@@ -657,7 +658,7 @@ def ozet_oku(
                           gte=("degisim_tarihi", baslangic))
     fiyatlar = _hepsini_oku(istemci, "fiyatlar", "istasyon_id,yakit_tipi,fiyat,price_status,son_dogrulama")
     istasyonlar = _hepsini_oku(istemci, "istasyonlar", "id,marka,il,ilce,aktif,visibility_status")
-    haberler = _hepsini_oku(istemci, "haberler", "baslik,kaynak,tarih", gte=("tarih", baslangic))
+    haberler = _hepsini_oku(istemci, "haberler", "baslik,kaynak,tarih,link", gte=("tarih", baslangic))
     if not fiyatlar or not istasyonlar:
         print(f"[FAIL] Okuma boş geldi (fiyatlar {len(fiyatlar)}, istasyonlar {len(istasyonlar)}); "
               "özet yazılmadı.")

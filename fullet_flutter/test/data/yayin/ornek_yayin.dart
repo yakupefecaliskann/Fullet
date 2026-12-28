@@ -54,6 +54,24 @@ Map<String, Object?> ornekOzet({String olusturma = '2026-12-22T03:31:05Z'}) => {
           'gerceklesme': null,
         },
       ],
+      'haberler': [
+        {
+          'baslik': 'LPG’ye indirim geliyor',
+          'kaynak': 'NTV',
+          'link': 'https://ornek.test/lpg',
+          'tarih': '2026-12-21T12:00:00Z',
+          'yon': 'indirim',
+          'yakitlar': ['LPG'],
+        },
+        {
+          'baslik': 'Akaryakıta zam ve indirim haberleri',
+          'kaynak': 'Sözcü',
+          'link': 'https://ornek.test/akaryakit',
+          'tarih': '2026-12-20T12:00:00Z',
+          'yon': null,
+          'yakitlar': <String>[],
+        },
+      ],
       'iller': {
         'ANKARA': {'ad': 'Ankara', 'dosya': 'il/ankara.json'},
         'ISTANBUL': {'ad': 'İstanbul', 'dosya': 'il/istanbul.json'},

@@ -8,14 +8,16 @@ import '../../services/analytics_service.dart';
 import '../../theme/pano.dart';
 import '../defter/defter_ekrani.dart';
 import '../fiyatlar/fiyatlar_ekrani.dart';
+import '../haberler/haberler_ekrani.dart';
 import '../harita/harita_ekrani.dart';
 import 'harita_bagi.dart';
 
-/// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3:
-/// Fiyatlar · Harita · Defter).
+/// Alt gezinmedeki sekmeler; sıra çubuktaki sıradır (PRD v2 §3;
+/// Haberler 28 Aralık 2026'da eklendi).
 enum KabukSekmesi {
   fiyatlar(
       'Fiyatlar', Icons.local_gas_station_outlined, Icons.local_gas_station),
+  haberler('Haberler', Icons.newspaper_outlined, Icons.newspaper),
   harita('Harita', Icons.map_outlined, Icons.map),
   defter('Defter', Icons.receipt_long_outlined, Icons.receipt_long);
 
@@ -26,7 +28,7 @@ enum KabukSekmesi {
   final IconData seciliIkon;
 }
 
-/// Uygulamanın üç sekmeli kabuğu. Onboarding'den sonra açılan ilk ekran.
+/// Uygulamanın sekmeli kabuğu. Onboarding'den sonra açılan ilk ekran.
 class AnaKabuk extends StatefulWidget {
   /// Uygulama açılınca seçili olan ve geri tuşunun döndüğü sekme
   /// (PRD v2 karar 2).
@@ -119,6 +121,7 @@ class _AnaKabukState extends State<AnaKabuk> {
 
   Widget _icerik(KabukSekmesi sekme) => switch (sekme) {
         KabukSekmesi.fiyatlar => const FiyatlarEkrani(),
+        KabukSekmesi.haberler => const HaberlerEkrani(),
         KabukSekmesi.harita =>
           Provider.value(value: _haritaBagi, child: widget.harita),
         KabukSekmesi.defter => const DefterEkrani(),

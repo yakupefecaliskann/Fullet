@@ -124,6 +124,7 @@ class Beklenti {
     required this.sonHaber,
     required this.durum,
     this.tutar,
+    this.beklenenGun,
     this.gerceklesenFark,
     this.gerceklesme,
   });
@@ -138,6 +139,7 @@ class Beklenti {
         ilkHaber: _tarih(j, 'ilk_haber'),
         sonHaber: _tarih(j, 'son_haber'),
         durum: BeklentiDurumu.oku(j['durum']),
+        beklenenGun: _gunYaDaBos(j, 'beklenen_gun'),
         gerceklesenFark: _sayiYaDaBos(j, 'gerceklesen_fark'),
         gerceklesme: _tarihYaDaBos(j, 'gerceklesme'),
       );
@@ -147,6 +149,9 @@ class Beklenti {
 
   /// Haberdeki tutar (TL, işaretsiz); haber tutar vermediyse boş.
   final double? tutar;
+
+  /// Haberlerin söylediği gün (takvim günü, UTC gece yarısı); belli değilse boş.
+  final DateTime? beklenenGun;
   final int kaynakSayisi;
   final int karsiKaynakSayisi;
   final bool bildirimeUygun;
@@ -159,6 +164,40 @@ class Beklenti {
   final DateTime? gerceklesme;
 }
 
+/// Zam ya da indirimden söz eden haber başlığı (`ozet.json` → `haberler`).
+class Haber {
+  const Haber({
+    required this.baslik,
+    required this.kaynak,
+    required this.link,
+    required this.tarih,
+    required this.yakitlar,
+    this.yon,
+  });
+
+  factory Haber.fromJson(Map<String, Object?> j) => Haber(
+        baslik: _metin(j, 'baslik'),
+        kaynak: _metin(j, 'kaynak'),
+        link: Uri.parse(_metin(j, 'link')),
+        tarih: _tarih(j, 'tarih'),
+        yon: j['yon'] == null ? null : Yon.oku(j['yon']),
+        yakitlar: _tur<List<Object?>>(j['yakitlar'], 'yakitlar')
+            .map((y) => _tur<String>(y, 'yakitlar'))
+            .toSet(),
+      );
+
+  final String baslik;
+  final String kaynak;
+  final Uri link;
+  final DateTime tarih;
+
+  /// Başlık iki yönden birden söz ediyorsa boş.
+  final Yon? yon;
+
+  /// Başlıkta adı geçenler; yalnızca "akaryakıt" diyorsa boş.
+  final Set<String> yakitlar;
+}
+
 /// `ozet.json`: akışlar ve il listesi.
 class YayinOzeti {
   const YayinOzeti({
@@ -166,6 +205,7 @@ class YayinOzeti {
     required this.zamAkisi,
     required this.beklentiler,
     required this.iller,
+    this.haberler = const [],
   });
 
   factory YayinOzeti.fromJson(Map<String, Object?> j) {
@@ -174,6 +214,10 @@ class YayinOzeti {
       olusturma: _tarih(j, 'olusturma'),
       zamAkisi: _kayitlar(j, 'zam_akisi', PiyasaOlayi.fromJson),
       beklentiler: _kayitlar(j, 'beklentiler', Beklenti.fromJson),
+      // Cihazdaki eski kopyada yoktur.
+      haberler: j['haberler'] == null
+          ? const []
+          : _kayitlar(j, 'haberler', Haber.fromJson),
       iller: _nesne(j, 'iller').map(
           (il, bilgi) => MapEntry(il, _metin(_nesneDegeri(bilgi, il), 'ad'))),
     );
@@ -185,6 +229,9 @@ class YayinOzeti {
   /// [gosterilecekOlaylar]'ı kullanır.
   final List<PiyasaOlayi> zamAkisi;
   final List<Beklenti> beklentiler;
+
+  /// Son bir haftanın başlıkları, en yeni önce.
+  final List<Haber> haberler;
 
   /// İl kimliği (`ISTANBUL`) → Türkçe yazılışı (`İstanbul`).
   final Map<String, String> iller;
@@ -400,6 +447,10 @@ DateTime _tarih(Map<String, Object?> j, String alan) {
 
 DateTime? _tarihYaDaBos(Map<String, Object?> j, String alan) =>
     j[alan] == null ? null : _tarih(j, alan);
+
+/// `2027-01-01` → takvim günü, UTC gece yarısı olarak.
+DateTime? _gunYaDaBos(Map<String, Object?> j, String alan) =>
+    j[alan] == null ? null : DateTime.tryParse('${_metin(j, alan)}T00:00:00Z');
 
 Map<String, Object?> _nesneDegeri(Object? deger, String alan) =>
     _tur<Map<String, Object?>>(deger, alan);

@@ -154,6 +154,9 @@ MIN_KAYNAK = 2
 # hemen her zaman var; 5 ile 15 kat arası aynı isabeti verdi (%91-92).
 BILDIRIM_MIN_KAYNAK = 3
 BILDIRIM_CELISKI_KATI = 10
+# Uygulamanın Haberler sekmesi (haber_akisi).
+HABER_SURESI = timedelta(days=7)
+HABER_SINIRI = 40
 CELISKI_KATI = 3
 # Karşı yön iddiası kümenin bu kadar öncesinden ya da sonrasından gelse de
 # aynı döneme sayılır.
@@ -515,6 +518,48 @@ def beklenti_json(beklenti: Beklenti, olaylar: Iterable[Olay], simdi: datetime) 
         "gerceklesen_fark": olay.fark if olay else None,
         "gerceklesme": iso_utc(olay.zaman) if olay else None,
     }
+
+
+# Başka ülkenin fiyatı ya da akaryakıtın yalnızca sayıldığı genel zam haberi.
+_KONU_DISI = re.compile(r"\babd['’]de\b|almanya|avrupa['’]da|kktc|kıbrıs|asgari ücret")
+
+
+def ilgili_mi(baslik: str) -> bool:
+    """Zam ya da indirimden söz eden akaryakıt haberi mi? Soru soran ("zam var mı?")
+    ve yalnızca fiyat sıralayan başlıklar değildir."""
+    metin = _kucult(baslik)
+    return bool(("akaryakıt" in metin or any(desen.search(metin) for _, desen in YAKITLAR))
+                and (_ZAM.search(metin) or _INDIRIM.search(metin))
+                and "?" not in metin and not _SORU.search(metin) and not _KONU_DISI.search(metin))
+
+
+def _kaynak_adi(ad: str) -> str:
+    """Ekranda yazılacak ad: 'Aydın Haber, Son Dakika … | Aydinpost.com' → 'Aydın Haber'."""
+    ad = re.sub(r"^https?://(www\.)?|/.*$", "", ad.strip())
+    return re.split(r"\s*[|,]\s*|\s+-\s+", ad)[0]
+
+
+def haber_akisi(haberler: Iterable[Mapping[str, Any]], simdi: datetime) -> list[dict[str, Any]]:
+    """Uygulamanın Haberler sekmesi: ilgili başlıklar, en yeni önce.
+
+    Aynı başlığı veren sitelerden ilk yayımlayan kalır. yon ve yakitlar başlıktan
+    okunur; iki yön birden geçiyorsa ya da yakıt yazmıyorsa boştur.
+    """
+    satirlar = []
+    for haber in haberler:
+        zaman = parse_timestamp(haber.get("tarih"))
+        baslik, link = haber.get("baslik") or "", haber.get("link") or ""
+        if (zaman is not None and zaman >= simdi - HABER_SURESI and link.startswith("https://")
+                and ilgili_mi(baslik) and kaynak_kimligi(haber.get("kaynak") or "") not in _SAYILMAYAN_KAYNAKLAR):
+            satirlar.append((zaman, baslik, link, _kaynak_adi(haber.get("kaynak") or "")))
+    tekil: dict[str, tuple[datetime, str, str, str]] = {}
+    for satir in sorted(satirlar):
+        tekil.setdefault(_metin_kimligi(satir[1]), satir)
+    return [{
+        "baslik": baslik, "kaynak": kaynak, "link": link, "tarih": iso_utc(zaman),
+        "yon": _yon(_kucult(baslik)),
+        "yakitlar": [yakit for yakit, desen in YAKITLAR if desen.search(_kucult(baslik))],
+    } for zaman, baslik, link, kaynak in sorted(tekil.values(), reverse=True)[:HABER_SINIRI]]
 
 
 def beklenti_akisi(

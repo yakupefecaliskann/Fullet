@@ -41,6 +41,13 @@ void main() {
     ]);
   });
 
+  test('haberlerin söylediği gün ayrıntıya yazılır', () {
+    final beklenti =
+        Beklenti.fromJson(_beklenti({'beklenen_gun': '2027-01-01'}));
+    expect(ZamAkisiOgesi.beklenti(beklenti).ayrinti,
+        startsWith('1 Ocak için 2 haber kaynağı'));
+  });
+
   ZamAkisiOgesi oge(int gun, [AkisDurumu durum = AkisDurumu.gerceklesti]) =>
       ZamAkisiOgesi(
           an: DateTime.utc(2026, 12, gun),

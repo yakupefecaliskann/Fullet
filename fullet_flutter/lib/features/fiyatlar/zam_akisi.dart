@@ -37,6 +37,7 @@ class ZamAkisiOgesi {
     final tutar = beklenti.tutar;
     final yansimadi = beklenti.durum == BeklentiDurumu.yansimadi;
     final karsi = beklenti.karsiKaynakSayisi;
+    final gun = beklenti.beklenenGun;
     return ZamAkisiOgesi(
       an: beklenti.sonHaber,
       yon: beklenti.yon,
@@ -48,7 +49,8 @@ class ZamAkisiOgesi {
       ].join(' '),
       durum: yansimadi ? AkisDurumu.yansimadi : AkisDurumu.beklenen,
       ayrinti: [
-        '${beklenti.kaynakSayisi} haber kaynağı',
+        '${gun == null ? '' : '${ayinGunuMetni(gun)} için '}'
+            '${beklenti.kaynakSayisi} haber kaynağı',
         if (karsi > 0) '$karsi kaynak tersini yazıyor',
       ].join(', '),
     );

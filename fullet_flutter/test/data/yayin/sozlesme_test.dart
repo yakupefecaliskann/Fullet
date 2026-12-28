@@ -38,7 +38,12 @@ void main() {
       'yakit', 'yon', 'tutar', 'kaynak_sayisi', 'karsi_kaynak_sayisi', //
       'bildirime_uygun', 'ilk_haber', 'son_haber', 'durum',
       'gerceklesen_fark', 'gerceklesme',
-    }, yokSayilan: {'beklenen_gun'});
+      'beklenen_gun',
+    });
+    _alanlar(json['haberler'],
+        {'baslik', 'kaynak', 'link', 'tarih', 'yon', 'yakitlar'});
+    expect(ozet.haberler, hasLength((json['haberler']! as List).length));
+    expect(ozet.beklentiler.first.beklenenGun, DateTime.utc(2027));
 
     final [motorin] = ozet.gosterilecekOlaylar.toList();
     expect((motorin.yakit, motorin.yon, motorin.fark, motorin.teyitli),

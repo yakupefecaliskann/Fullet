@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from db_utils import clean_text, is_write_allowed, supabase
 from http_utils import HTTP
-from zam_beklentisi import basligi_coz
+from zam_beklentisi import basligi_coz, ilgili_mi
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -16,11 +16,11 @@ except AttributeError:
 
 RSS_URL = "https://news.google.com/rss/search?q={sorgu}&hl=tr&gl=TR&ceid=TR:tr"
 GENEL_SORGU = "akaryakıt zammı OR benzin indirimi OR motorin"
-# Genel aramanın ilk başlıkları olduğu gibi alınır. Öbür sonuçlardan yalnız açık bir
-# beklenti bildirenler yazılır (zam_beklentisi.basligi_coz): kaynak sayısı onlardan
-# çıkar, tablo da "kaç TL oldu" listeleriyle dolmaz.
+# Genel aramanın ilk başlıkları olduğu gibi alınır. Öbür sonuçlardan yalnız zam ya da
+# indirimden söz edenler yazılır (zam_beklentisi): tablo "kaç TL oldu"
+# listeleriyle dolmaz.
 GENEL_BASLIK = 12
-BEKLENTI_SORGULARI = (
+EK_SORGULAR = (
     "(benzin OR motorin OR LPG OR otogaz) (zam OR indirim) "
     "(bekleniyor OR geliyor OR yolda OR kapıda OR gelecek) when:3d",
     "(akaryakıt OR benzin OR motorin OR LPG) (zam OR indirim) when:2d",
@@ -58,7 +58,7 @@ def _haber(item):
     try:
         tarih = parsedate_to_datetime(clean_text(item.findtext("pubDate"))).isoformat()
     except (TypeError, ValueError):
-        tarih = None
+        return None  # tarihsiz haber sıralanamaz ve beklentide kullanılamaz
     return {
         # İlk " - "den sonrası yayın adıdır. Sondan bölmek denendi (23 Ara 2026, 100
         # başlık): hiçbirini düzeltmedi, dördünde sitenin tanıtım metnini bıraktı.
@@ -75,9 +75,9 @@ def scrape_fuel_news():
     if not genel:
         return []
     haberler = {haber["link"]: haber for haber in genel[:GENEL_BASLIK]}
-    for liste in (genel[GENEL_BASLIK:], *(_ara(sorgu) or [] for sorgu in BEKLENTI_SORGULARI)):
+    for liste in (genel[GENEL_BASLIK:], *(_ara(sorgu) or [] for sorgu in EK_SORGULAR)):
         for haber in liste:
-            if basligi_coz(haber["baslik"]):
+            if ilgili_mi(haber["baslik"]) or basligi_coz(haber["baslik"]):
                 haberler.setdefault(haber["link"], haber)
     return list(haberler.values())
 
@@ -100,45 +100,11 @@ def save_news(news_items):
         print("[FAIL] Supabase env values are missing. News not written.")
         return -1
 
-    inserted = 0
-    write_errors = 0
-    for news in news_items:
-        try:
-            payload = {
-                "baslik": news["baslik"],
-                "link": news["link"],
-                "kaynak": news["kaynak"],
-            }
-            if news.get("tarih"):
-                payload["tarih"] = news["tarih"]
-            existing = (
-                supabase.table("haberler")
-                .select("id")
-                .eq("link", news["link"])
-                .limit(1)
-                .execute()
-                .data
-            )
-            if existing:
-                response = (
-                    supabase.table("haberler")
-                    .update(payload)
-                    .eq("id", existing[0]["id"])
-                    .execute()
-                )
-            else:
-                response = supabase.table("haberler").insert(payload).execute()
-            if response.data:
-                inserted += len(response.data)
-        except Exception as exc:
-            write_errors += 1
-            print(f"[WARN] News write skipped: {exc}")
-
-    if write_errors:
-        print(f"[FAIL] {write_errors}/{len(news_items)} news writes failed.")
+    try:
+        return len(supabase.table("haberler").upsert(news_items, on_conflict="link").execute().data)
+    except Exception as exc:
+        print(f"[FAIL] News write failed: {exc}")
         return -1
-
-    return inserted
 
 
 if __name__ == "__main__":
