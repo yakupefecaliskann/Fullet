@@ -1,5 +1,10 @@
 # Fullet — Sürüm Notları
 
+## 1.1.1 (versionCode 12)
+
+- Yeni Haberler sekmesi: beklenen değişimler, gerçekleşenler ve kaynağı açılan haber başlıkları; yakıta göre süzülür.
+- Beklenen değişimin günü yazılır ("1 Ocak için 10 haber kaynağı").
+
 ## 1.1.0 (versionCode 11)
 
 ### 📋 Play Console "Yenilikler" alanına yapıştırılacak metin
