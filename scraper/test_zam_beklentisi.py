@@ -322,6 +322,44 @@ class BeklentilerTest(unittest.TestCase):
         self.assertEqual(zb.beklentiler(haberler), [])
 
 
+class IptalTest(unittest.TestCase):
+    ZAM = [_haber("Benzine zam bekleniyor", "A"), _haber("Benzine ÖTV zammı kapıda", "B", 2)]
+    IPTAL = [_haber("Akaryakıt fiyatları için ÖTV kararı! Zam yapılmayacak", "C", 20),
+             _haber("Bakanlıktan ÖTV kararı: Akaryakıt zammı olmayacak", "D", 21)]
+
+    def _durum(self, haberler, olaylar=()):
+        [beklenti] = [b for b in zb.beklentiler(haberler) if b.yakit == "Kursunsuz 95"]
+        return zb.durum_belirle(beklenti, olaylar, T0 + timedelta(hours=30))[0]
+
+    def test_iptal_basliklari(self):
+        tum = [(yakit, "zam") for yakit in ("Kursunsuz 95", "Motorin", "LPG")]
+        for haber in self.IPTAL:
+            self.assertEqual(zb.basligin_iptalleri(haber["baslik"]), tum)
+        self.assertEqual(zb.basligin_iptalleri("Motorinde beklenen indirim iptal edildi! İşte gerekçesi"),
+                         [("Motorin", "indirim")])
+        for baslik in ("Benzin ve motorine ÖTV zammı yapılmayabilir", "Benzine zam yapılmayacak mı?",
+                       "Benzine zam bekleniyor", "Doğal gaza zam yapılmayacak"):
+            with self.subTest(baslik=baslik):
+                self.assertEqual(zb.basligin_iptalleri(baslik), [])
+
+    def test_iki_kaynak_iptal_derse_beklenti_biter(self):
+        self.assertEqual(self._durum(self.ZAM), "beklenen")
+        self.assertEqual(self._durum(self.ZAM + self.IPTAL[:1]), "beklenen")
+        self.assertEqual(self._durum(self.ZAM + self.IPTAL), "yansimadi")
+
+    def test_iptalden_sonra_iki_kaynak_yine_bekliyorsa_beklenti_surer(self):
+        sonra = [_haber("Benzine zam geliyor", "E", 24), _haber("Benzine zam yolda", "F", 25)]
+        self.assertEqual(self._durum(self.ZAM + self.IPTAL + sonra[:1]), "yansimadi")
+        self.assertEqual(self._durum(self.ZAM + self.IPTAL + sonra), "beklenen")
+
+    def test_beklentiden_onceki_iptal_sayilmaz(self):
+        onceki = [_haber(h["baslik"], h["kaynak"], -5 - i) for i, h in enumerate(self.IPTAL)]
+        self.assertEqual(self._durum(onceki + self.ZAM), "beklenen")
+
+    def test_iptale_ragmen_gelen_zam_gerceklesti_olur(self):
+        self.assertEqual(self._durum(self.ZAM + self.IPTAL, [_olay()]), "gerceklesti")
+
+
 class KaynakKimligiTest(unittest.TestCase):
     def test_ayni_yayinin_adlari_tek_kimliktir(self):
         # Eylül–Aralık 2026 verisinde aynı yayının geçtiği adlar.

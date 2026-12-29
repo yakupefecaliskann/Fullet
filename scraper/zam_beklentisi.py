@@ -66,8 +66,10 @@ Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
   başlığıyla yazan yayınlar ayrı sayılır.
 - İki değişimi tek dalgada anlatan haberler tek beklentidir: 27 Kasım–1 Aralık
   "çifte zam geliyor" haberleri 1 Aralık zammında gerçekleşti.
-- ÖTV artışı bekleneni iptal edebilir (16 Aralık): başlıkta "indirim iptal"
-  yazmadıkça beklenti süresi dolana kadar akışta kalır.
+- İki bağımsız kaynak "yapılmayacak" ya da "iptal edildi" derse beklenti hemen
+  "yansimadi" olur (_iptal_ani; 29 Aralık ÖTV zammı). 27 olaylık ölçümde önceden
+  görünenleri değiştirmedi. İptalin yalnız vergi zammını mı kapsadığına bakmaz;
+  tek kaynağın yazdığı iptal (16 Aralık) beklentiyi süresi dolana kadar bırakır.
 - news_bot günde altı kez koşar; akış haberden saatler sonra güncellenebilir.
 - Pencerenin ilk KUME_ARALIGI'nda başlayan beklenti atlanır (beklenti_akisi).
   zam_tespiti.main'in --gun değeri bu yüzden en az ONERILEN_MIN_GUN olmalı:
@@ -102,6 +104,8 @@ _OLUMSUZ = re.compile(
     r"\byok\b|iptal|gelmeyecek|olmayacak|yapılmayacak|ertelendi"
     r"|\bfreni?\b|mayabilir|meyebilir|\bduruyor\b|durduruldu"
 )
+# Beklenen değişimin yapılmayacağını kesin söyleyen cümle ("yapılmayabilir" değildir).
+_IPTAL = re.compile(r"\b(?:yapılmayacak|olmayacak|uygulanmayacak|gelmeyecek)\b|\biptal (?:edildi|oldu)\b")
 _GERCEKLESEN = re.compile(r"\bgeldi\b|yapıldı|düştü|değişti|uygulandı|yansıdı|\bindi\b|zamlandı|güncellendi")
 _BEKLENEN = re.compile(
     r"bekleniyor|bekliyor|beklentisi|beklenen|öngörüyor|öngörülüyor|geliyor|gelecek|yolda|kapıda|kesinleşti|yapılacak"
@@ -223,6 +227,7 @@ class Beklenti:
     ilk_haber: datetime
     son_haber: datetime
     gun: date | None = None
+    iptal: datetime | None = None  # değişimin yapılmayacağı bu anda kesinleşti
 
     @property
     def bildirime_uygun(self) -> bool:
@@ -348,6 +353,19 @@ def _tek_yon(iddialar: Iterable[Iddia]) -> list[Iddia]:
     return sonuc
 
 
+def basligin_iptalleri(baslik: str) -> list[tuple[str, str]]:
+    """Başlığın yapılmayacağını söylediği değişimler: (yakıt, yön).
+
+    "Akaryakıt" bütün yakıtlardır; yakıt başlığın başka cümlesinde de yazabilir
+    ("Akaryakıt için ÖTV kararı! Zam yapılmayacak").
+    """
+    metin = _kucult(baslik)
+    yakitlar = [yakit for yakit, desen in YAKITLAR if "akaryakıt" in metin or desen.search(metin)]
+    yonler = {_yon(cumle) for cumle in _CUMLE.findall(metin)
+              if _IPTAL.search(cumle) and not _SORU.search(cumle.strip())} - {None}
+    return [(yakit, yon) for yakit in yakitlar for yon in sorted(yonler)]
+
+
 def kaynak_kimligi(ad: str) -> str:
     """Kaynak adını yayının kimliğine indirger: aynı yayının adları aynı sonucu verir."""
     ad = _kucult(ad).translate(_KATLA).strip()
@@ -383,6 +401,7 @@ def beklentiler(
     beklentidedir). Haberlerin sırası önemsizdir.
     """
     iddialar: dict[tuple[str, str], list[_Kayit]] = defaultdict(list)
+    iptaller: dict[tuple[str, str], list[_Kayit]] = defaultdict(list)
     for haber in haberler:
         zaman = parse_timestamp(haber.get("tarih"))
         kaynak = kaynak_kimligi(haber.get("kaynak") or "")
@@ -391,6 +410,8 @@ def beklentiler(
         for iddia in basligi_coz(haber["baslik"]):
             iddialar[(iddia.yakit, iddia.yon)].append(
                 _Kayit(zaman, kaynak, iddia.tutar, _beklenen_gun(iddia.gun, zaman), _metin_kimligi(haber["baslik"])))
+        for degisim in basligin_iptalleri(haber["baslik"]):
+            iptaller[degisim].append(_Kayit(zaman, kaynak, None, None, _metin_kimligi(haber["baslik"])))
     kesimler: dict[tuple[str, str], list[datetime]] = defaultdict(list)
     for olay in olaylar:
         if not olay.supheli:
@@ -416,7 +437,7 @@ def beklentiler(
             if len(destek) < MIN_KAYNAK or len(destek) < CELISKI_KATI * len(karsi):
                 continue
             sonuc.append(Beklenti(yakit, yon, _ortak_tutar(kume), tuple(destek), tuple(karsi), ilk, son,
-                                  _ortak_gun(kume)))
+                                  _ortak_gun(kume), _iptal_ani(kume, iptaller[(yakit, yon)])))
     return sorted(sonuc, key=lambda b: (b.ilk_haber, b.yakit, b.yon))
 
 
@@ -446,6 +467,22 @@ def _bagimsiz_kaynaklar(kayitlar: Iterable[_Kayit]) -> list[str]:
     for kayit in sorted(kayitlar, key=lambda k: (k.zaman, k.kaynak)):
         ilk_yazan.setdefault(kayit.metin, kayit.kaynak)
     return sorted(set(ilk_yazan.values()))
+
+
+def _iptal_ani(kume: list[_Kayit], iptaller: list[_Kayit]) -> datetime | None:
+    """Beklenti sürerken en az iki bağımsız kaynağın "yapılmayacak" dediği an.
+
+    Bundan sonra yine en az iki kaynak değişimi bekliyorsa iptal sayılmaz.
+    """
+    ilk, son = kume[0].zaman, kume[-1].zaman + GERCEKLESME_SURESI
+    gorulen: list[_Kayit] = []
+    for kayit in sorted(iptaller, key=lambda k: (k.zaman, k.kaynak)):
+        if ilk <= kayit.zaman <= son:
+            gorulen.append(kayit)
+            if len(_bagimsiz_kaynaklar(gorulen)) >= MIN_KAYNAK:
+                sonraki = _bagimsiz_kaynaklar(k for k in kume if k.zaman > kayit.zaman)
+                return None if len(sonraki) >= MIN_KAYNAK else kayit.zaman
+    return None
 
 
 def _ortak_gun(kume: list[_Kayit]) -> date | None:
@@ -491,7 +528,7 @@ def durum_belirle(
                 and beklenti.ilk_haber - ERKEN_GERCEKLESME_PAYI <= olay.zaman
                 <= son_an):
             return "gerceklesti", olay
-    if simdi > son_an:
+    if simdi > son_an or (beklenti.iptal is not None and simdi >= beklenti.iptal):
         return "yansimadi", None
     return "beklenen", None
 
