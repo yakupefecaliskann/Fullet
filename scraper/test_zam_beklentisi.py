@@ -32,6 +32,9 @@ class BaslikCozmeTest(unittest.TestCase):
     def test_soru_olumsuz_ve_gerceklesmis_cumle_sayilmaz(self):
         for baslik in ("Benzine zam gelecek mi?",
                        "Motorine beklenen zam iptal edildi",
+                       "Motorin ve Benzinde Beklenen Zam Freni: Akaryakıtta ÖTV Zammı İptal mi?",
+                       "Motorine beklenen 2 liralık zam uygulanmayabilir",
+                       "Benzine beklenen zam gelmeyebilir",
                        "Benzine zam geldi, yeni fiyatlar uygulandı",
                        "Benzine beklenen zam geldi",
                        "Benzinde yeni fiyatlar bekleniyor",
