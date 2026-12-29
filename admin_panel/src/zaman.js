@@ -67,6 +67,11 @@ export function gunMetni(gun) {
   return `${tarih.getUTCDate()} ${AYLAR[tarih.getUTCMonth()]}`;
 }
 
+// Takvim tarihi → "1 Oca" ("2027-01-01").
+export function takvimGunuMetni(tarih) {
+  return gunMetni(Date.parse(tarih) / 864e5);
+}
+
 // Günüyle saat (TSİ): "bugün 18:45", "dün 18:45", "19 Ara 18:45".
 export function gunluSaat(deger, simdi = Date.now()) {
   const ms = zamanMs(deger);

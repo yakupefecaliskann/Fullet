@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  gunluSaat, onceMetni, saatOnce, sonrakiZamanlama, sureMetni, tsiSaat,
+  gunluSaat, onceMetni, saatOnce, sonrakiZamanlama, sureMetni, takvimGunuMetni, tsiSaat,
 } from '../src/zaman.js';
 
 const SIMDI = Date.UTC(2026, 11, 21, 22, 0);
 const once = (dakika) => new Date(SIMDI - dakika * 60e3).toISOString();
+
+describe('takvimGunuMetni', () => {
+  it('beklenen günü gün ve ay olarak yazar', () => {
+    expect(takvimGunuMetni('2027-01-01')).toBe('1 Oca');
+    expect(takvimGunuMetni('2026-12-31')).toBe('31 Ara');
+  });
+});
 
 describe('onceMetni', () => {
   it('sınırlarda doğru birimi seçer', () => {

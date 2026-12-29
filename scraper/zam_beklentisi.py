@@ -98,7 +98,10 @@ YAKITLAR = (
 _ZAM = re.compile(r"\bzam(?!an)")
 _INDIRIM = re.compile(r"indirim|ucuzla")
 _SORU = re.compile(r"\?\s*$|\b(mı|mi|mu|mü|mıdır|midir)\b")
-_OLUMSUZ = re.compile(r"\byok\b|iptal|gelmeyecek|olmayacak|yapılmayacak|ertelendi")
+_OLUMSUZ = re.compile(
+    r"\byok\b|iptal|gelmeyecek|olmayacak|yapılmayacak|ertelendi"
+    r"|\bfreni?\b|mayabilir|meyebilir|\bduruyor\b|durduruldu"
+)
 _GERCEKLESEN = re.compile(r"\bgeldi\b|yapıldı|düştü|değişti|uygulandı|yansıdı|\bindi\b|zamlandı|güncellendi")
 _BEKLENEN = re.compile(
     r"bekleniyor|bekliyor|beklentisi|beklenen|öngörüyor|öngörülüyor|geliyor|gelecek|yolda|kapıda|kesinleşti|yapılacak"
