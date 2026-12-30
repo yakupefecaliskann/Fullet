@@ -445,7 +445,7 @@ kendiliğinden açılır. Koordinatı başka ilin içine düşen kayıt listede 
 
 Güvenlik sınırı: markanın istasyonlarının %90'ından azı listede bulunursa liste eksik sayılır, kimse
 işaretlenmez ve alarm açılır (kaynak `istasyon_listesi`). Tek koşuda 15'ten çok istasyon kapanırsa da aynı
-alarm açılır; sonraki olağan koşu onu kapatır, bu yüzden gizlenenlere panelden bakılır. Opet'in listesi GitHub'dan okunamadığı için Opet bu kuralın dışındadır.
+alarm açılır; sonraki olağan koşu onu kapatır, bu yüzden gizlenenlere panelden bakılır. Opet'in listesi sunucudan değil, haftalık yerel görevden okunur; kural ona da uygulanır.
 
 Değişenler Fullet Durum'daki "İstasyon değişimleri" bölümünde görünür (grup başına 50 kayıt; hepsi için
 `SELECT marka, isim, il FROM public.istasyonlar WHERE kapanma_tarihi IS NOT NULL`). Elle gizlenende yalnız
@@ -690,9 +690,11 @@ Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya d
 
 - Hedef artık marka × bölge: 2 × 82 = 164. Bir marka EPDK'dan tamamen kaybolursa
   kapsam %50'ye iner ve uyarı alarmı açılır.
-- `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
-  kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
-  istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.
+- Opet istasyon listesi (30 Aralık 2026'dan beri): GitHub'daki istasyon koşusu bu botu atlar.
+  Geliştirici bilgisayarındaki "Fullet Opet Listesi" görevi pazar 13:00'te `scraper/yerel_kosu.py`'yi
+  çalıştırır (penceresiz, ~10 sn); bilgisayar kapalıysa koşu açılışa kalır. Kurma:
+  `powershell -ExecutionPolicy Bypass -File scripts/opet_gorevi_kur.ps1`; kaldırma:
+  `Unregister-ScheduledTask "Fullet Opet Listesi"`. İki hafta koşmazsa sağlık kontrolü uyarır, üç haftada kırmızı olur.
 - Silinen botun açık alarmlarını kendi başarılı koşusu kapatırdı; artık kapatacak
   koşu yok. Birleştirmeden sonra bir kez elle kapatılır (`FULLET_DRY_RUN=0` ile;
   kuru modda işlev sessizce döner): `resolve_system_alerts(source="bot:opet_bot.py")`.
