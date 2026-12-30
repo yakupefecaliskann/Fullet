@@ -116,6 +116,8 @@ describe('telemetry ve backend_health_check ile aynı koşu anlamı', () => {
     const SAGLIK = kok('scraper/backend_health_check.py');
     const istasyon = /"station":\s*\((\d+) \* 24,/.exec(blok(SAGLIK, 'BOT_SILENCE_HOURS'));
     expect(ISTASYON_BOTU_UYARI_SAAT).toBe(Number(istasyon[1]) * 24);
+    const yerel = /"yerel": \((\d+) \* 24/.exec(SAGLIK);
+    expect(DIGER_BOT_UYARI_SAAT['opet_station_bot.py']).toBe(Number(yerel[1]) * 24);
     expect(DIGER_BOT_UYARI_SAAT['news_bot.py']).toBe(Number(blok(SAGLIK, 'NEWS_STALE_WARN_HOURS').split('=')[1]));
     expect(HABER_BAYAT_SAAT).toBe(Number(blok(SAGLIK, 'NEWS_STALE_FAIL_HOURS').split('=')[1]));
   });

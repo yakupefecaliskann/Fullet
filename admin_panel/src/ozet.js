@@ -108,8 +108,9 @@ export const DIGER_BOTLAR = [
   'tp_station_bot.py',
 ];
 // backend_health_check.BOT_SILENCE_HOURS: haftalık istasyon koşusu 8 günde,
-// 12 saatlik haber koşusu NEWS_STALE_WARN_HOURS'ta uyarır.
-export const DIGER_BOT_UYARI_SAAT = { 'news_bot.py': 24 };
+// 12 saatlik haber koşusu NEWS_STALE_WARN_HOURS'ta uyarır. Opet listesi haftada bir
+// geliştirici bilgisayarından okunur; bilgisayar kapalıysa gecikebilir, eşiği iki hafta.
+export const DIGER_BOT_UYARI_SAAT = { 'news_bot.py': 24, 'opet_station_bot.py': 14 * 24 };
 export const ISTASYON_BOTU_UYARI_SAAT = 8 * 24;
 export const GECMIS_KOSU_SAYISI = 8;
 export const BOT_ADLARI = {

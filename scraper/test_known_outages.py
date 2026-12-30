@@ -333,7 +333,7 @@ class ShellRotationTest(unittest.TestCase):
 
 
 class OpetRotationTest(unittest.TestCase):
-    """Opet API'si GitHub'ı reddediyor: fiyat EPDK'dan, envanter bilinen arıza."""
+    """Opet API'si GitHub'ı reddediyor: fiyat EPDK'dan, envanter yerel görevden."""
 
     def test_opet_fiyati_epdk_botundan_gelir(self):
         import epdk_bot
@@ -343,9 +343,23 @@ class OpetRotationTest(unittest.TestCase):
         self.assertIn("Opet", epdk_bot.MARKALAR.values())
         self.assertEqual(ops_report.EXPECTED_FUELS["Opet"], ("Kursunsuz 95", "Motorin"))
 
-    def test_envanter_kaydi_fiyat_uyarilarini_susturmaz(self):
-        self.assertIsNotNone(outage_for_bot("opet_station_bot.py"))
-        self.assertIsNone(known_outages.outage_for_brand("Opet"))
+    def _kosan_botlar(self, mod):
+        with unittest.mock.patch("sys.argv", ["run_all_bots.py", "--mode", mod]), \
+                unittest.mock.patch.object(run_all_bots, "_run_bot_group") as grup, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run_all_bots.main(), 0)
+        return [bot for cagri in grup.call_args_list for bot in cagri.args[0]]
+
+    def test_envanter_yalnizca_yerel_gorevde_kosar(self):
+        sunucu = self._kosan_botlar("stations")
+        self.assertNotIn("opet_station_bot.py", sunucu)
+        self.assertEqual(len(sunucu), len(run_all_bots.STATION_BOTS) - 1)
+        self.assertEqual(self._kosan_botlar("yerel"), ["opet_station_bot.py"])
+
+    def test_envanter_sessizligi_izlenir(self):
+        """Görev durursa susturacak kayıt yok; bot sağlık taramasının listesinde kalır."""
+        self.assertIsNone(outage_for_bot("opet_station_bot.py"))
+        self.assertLessEqual(set(run_all_bots.YEREL_BOTLAR), set(run_all_bots.STATION_BOTS))
 
 
 class OpetEnvanterErisimiTest(unittest.TestCase):
