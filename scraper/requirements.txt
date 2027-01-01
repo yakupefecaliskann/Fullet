@@ -19,7 +19,7 @@ certifi==2026.11.20 \
     #   httpcore
     #   httpx
     #   requests
-cffi==2.1.1 ; platform_python_implementation != 'PyPy' \
+cffi==2.1.1 \
     --hash=sha256:046bfc24911b37851ee1b51aab8bffe713d89c68c6a057b09484ce9fd5f69b4e \
     --hash=sha256:06c72bb76605a4b0cd0aad6930b69d4baf7dd5d806cfc409b824191099700e66 \
     --hash=sha256:0beceaabe56af686895136a2de78db54ecd8e4046b236b8fd6d6cb61389e9bf2 \
@@ -381,7 +381,7 @@ httpcore==1.0.9 \
     --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55 \
     --hash=sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8
     # via httpx
-httpx==0.28.1 \
+httpx[http2]==0.28.1 \
     --hash=sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc \
     --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
     # via
@@ -560,9 +560,9 @@ packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
     # via deprecation
-postgrest==2.34.1 \
-    --hash=sha256:7abb123b050011408f61410e334b4288c5c69768acea4eef8c4c1e518853c09a \
-    --hash=sha256:fb3f7b225601b9bd6dfbf439a341f67302b3b7fbb43868a347fc438440d77601
+postgrest==2.34.3 \
+    --hash=sha256:068bd8d9c46700bd3e4a1ebedccf4fa23aface470e053b6c844b1e4605fe019c \
+    --hash=sha256:aaa89239453d17393b713cc783fafd5a8c442bc248cae229f06abc8b68c6c520
     # via supabase
 propcache==0.5.4 \
     --hash=sha256:004e685b315646c410771836e72a44f143bbe624f29653a42687815069a303d5 \
@@ -704,7 +704,7 @@ propcache==0.5.4 \
     --hash=sha256:fc2461ecc45f17893f8207e73b46ea8ba93e33630e51cf4af3fbc21d47462b1a \
     --hash=sha256:ff6b113f50bc066a698db5d944d2c6dc7507168dd3341e255a8892fd0715a558
     # via yarl
-pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy' \
+pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
     # via cffi
@@ -858,7 +858,7 @@ pydantic-core==2.50.5 \
     --hash=sha256:fa66340c6d3e08a276803812e7665312dfc75dd24eedfa8e09f18a0f8e3e0e8f \
     --hash=sha256:feb8c87dbc4684777ddafbf37c922d9e2748272ba61e362ebf85db73ebda6234
     # via pydantic
-pyjwt==2.15.1 \
+pyjwt[crypto]==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
     # via supabase-auth
@@ -866,43 +866,38 @@ python-dotenv==1.2.4 \
     --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
     --hash=sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0
     # via -r requirements.in
-realtime==2.34.1 \
-    --hash=sha256:74f1c1839a4b74c40fdb83afc105e7eb5c359a1a31d2082751e58b87d5f936ce \
-    --hash=sha256:88c10d9f4acfc524d613e4f52d5e34596b5519079b3260dfefd7feab2dab92e2
+realtime==2.34.3 \
+    --hash=sha256:1b49bb79753ab069885c623456d97a5d13a941ea10609b757d8872225bf8a018 \
+    --hash=sha256:c9f4d4c5f89eb68d069312d9832cd82facc40773ce84e2e6550196166846b138
     # via supabase
 requests==2.33.0 \
     --hash=sha256:3324635456fa185245e24865e810cecec7b4caf933d7eb133dcde67d48cee69b \
     --hash=sha256:c7ebc5e8b0f21837386ad0e1c8fe8b829fa5f544d8df3b2253bff14ef29d7652
     # via -r requirements.in
-soupsieve==2.10 ; python_full_version < '3.11.5' \
-    --hash=sha256:49e9380d7d2905463583bafe285e818c7366a9ed7b3aee221c1ac79c905d8bc0 \
-    --hash=sha256:8596eb8967d744174820280fa62b4542a2e955bfaccca73ed8a13c6eb8e9b502
-    # via beautifulsoup4
-soupsieve==4.1.6 ; python_full_version >= '3.11.5' \
+soupsieve==4.1.6 \
     --hash=sha256:7bf8e1f92ffd3fffa5ed6e6bea5522ffebb7ea54e1d50e53552f3f5973bd6290 \
     --hash=sha256:85558f511c7d71e6695637939f3ff5997d54100abeca44df0d02903fe9368808
     # via beautifulsoup4
-storage3==2.34.1 \
-    --hash=sha256:0f2615d75bd9415b804274a430bb89ee0bead1bec0c0a26717aecbdb0ee05b30 \
-    --hash=sha256:e5462b05f095ba6ea59d95f70c5841dfc67922401aa7f9570e151e9df96c05bd
+storage3==2.34.3 \
+    --hash=sha256:554d356a0acefcba1e6b354ef7e276e7558af35130bb3095f49e5487ec1f7c65 \
+    --hash=sha256:c4b42fd82d23c69c21a72f82052e7546c03b44f0a6fc91d9ce2930e0451af285
     # via supabase
-supabase==2.34.1 \
-    --hash=sha256:122cb31eb917e7a61817e4b51a754c7a858eecc882d44af4f1c3b26f1ebd0a5c \
-    --hash=sha256:bf06e59d0b37fbbdbc4d4d1f6b60844c517b744aa9bc34432deae06f59a6cc1d
+supabase==2.34.3 \
+    --hash=sha256:3de2223dbfbd87d4c2afb215aa12d87125b4807cfc453ae4a59ad1259264f754 \
+    --hash=sha256:57f334802957b75ba703db3487af37be18a39114866c460855dc04f508b50c0e
     # via -r requirements.in
-supabase-auth==2.34.1 \
-    --hash=sha256:45aa3334335926a8940beb89a9438386a9af0561d7315797e46c47b50d0c9620 \
-    --hash=sha256:d4d7d89ef16f55d1562b6408a361c1982d5f9764c43a64d18222655ee58c3207
+supabase-auth==2.34.3 \
+    --hash=sha256:2a9f5ca10eba8954c33eef4b9778e9454c0f55f4aec4697089b975fac3765161 \
+    --hash=sha256:9d783586ef011ca060c9734fd643035df3eb13fd8835cff2d6e699cc8589e6af
     # via supabase
-supabase-functions==2.34.1 \
-    --hash=sha256:6829e5138de7af07197fb2e3dc9f067a50a6bd5615476494b92fa49d4f429c6a \
-    --hash=sha256:873947ae6015be3bca68bf6da6eab58ae0b24b19ff9136ba31b07ad38a730d98
+supabase-functions==2.34.3 \
+    --hash=sha256:8d3d2dac96ff318704dda827e71e8d13fe3bffe7eafaf8a68a018d80f02e0811 \
+    --hash=sha256:b323acd71aac2c1884b123a19dbc0bd4f798d4a041daa4ea93f2a227a84b1313
     # via supabase
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
     # via
-    #   anyio
     #   beautifulsoup4
     #   pydantic
     #   pydantic-core
