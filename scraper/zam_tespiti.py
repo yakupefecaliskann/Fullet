@@ -22,7 +22,8 @@ Eşikler 90 günlük fiyat_gecmisi ölçümüne dayanır (Eylül–Aralık 2026)
   olur.
 - Markalar aynı zamı 37 saate kadar arayla uygular (25–27 Kasım motorin
   indirimi: Aytemiz ve PO 25'i gece, Opet ve TotalEnergies 27'si öğlen).
-  Aynı yakıtta birbirinden ayrı iki olay arasında en az 24 saat vardır ve o
+  Aynı yakıtta birbirinden ayrı iki olay arasında yaklaşık bir gün ya da fazlası vardır
+  (en kısası 23:59:59, 31 Aralık ve 1 Ocak motorin indirimleri) ve o
   durumda bile ya yönleri zıttır ya da aynı markayı içerirler (1–2 Ekim LPG).
 
 Bilinen sınırlar (bildirime bağlamadan önce okunmalı):
