@@ -62,8 +62,8 @@ Kurallar:
   (en az iki bağımsız kaynak) ya da yakıtın tek kaynağı olan markanındır (bugün LPG'nin
   zammı yalnızca Petrol Ofisi'nden izlenir). Olay son GERCEKLESEN_PENCERESI içinde
   başlamış olmalı. Aynı yakıt ve yönde, olay zamanları GERCEKLESEN_SOGUMA'dan
-  yakın ikinci bir bildirim gitmez (zam_tespiti: aynı yakıtta iki ayrı olay
-  arasında en az 24 saat ölçüldü).
+  yakın ikinci bir bildirim gitmez: aynı zammın, tutarı farklı olduğu için
+  ayrı olay sayılan geç markasıdır.
 - Beklenen: durumu "beklenen" ve bildirime_uygun olan beklenti (en az üç
   kaynak, karşı kaynağın on katı; ölçümü zam_beklentisi'nde). Son haber son
   BEKLENEN_PENCERESI içinde olmalı. Aynı yakıt ve yönde BEKLENEN_SOGUMA
@@ -127,7 +127,10 @@ SESSIZ_SURE = timedelta(hours=(SESSIZ_BITIS - SESSIZ_BASLANGIC) % 24)
 
 # Bir gün ve sessiz saatler: teyidi gece gelen olay sabahı beklerken pencereden çıkmasın.
 GERCEKLESEN_PENCERESI = timedelta(hours=24) + SESSIZ_SURE
-GERCEKLESEN_SOGUMA = timedelta(hours=24)
+# Art arda iki gece gelen değişim iki ayrı bildirimdir; 24 saat, 1 Ocak 2027 motorin
+# indirimini bir saniyeyle elemişti. Fiyat koşuları 6 saat arayla olduğundan süre 6'nın
+# katı olmamalı. 120 günde aynı yakıt ve yönde bundan kısa aralıklı iki olay yok.
+GERCEKLESEN_SOGUMA = timedelta(hours=15)
 BEKLENEN_PENCERESI = timedelta(hours=24)
 # zam_beklentisi: beklenen değişim bu süre içinde gerçekleşir ya da yansımadı sayılır.
 BEKLENEN_SOGUMA = GERCEKLESME_SURESI

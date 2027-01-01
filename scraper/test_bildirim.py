@@ -188,12 +188,21 @@ class GerceklesenKararTest(unittest.TestCase):
         # Aynı yakıt ve yönde 10 sa sonra başlayan ikinci olay: aynı zammın geç kalan markası.
         akis, gonderilecek = _karar([_olay(saat=10)], onceki=ilk)
         self.assertEqual((len(akis["bildirimler"]), gonderilecek), (1, []))
-        # Zıt yön, başka yakıt ve 24 sa sonraki olay geçer.
+        # Zıt yön ve başka yakıt geçer.
         akis, _ = _karar([_olay(saat=10, yon="indirim", fark=-1), _olay("Kursunsuz 95", saat=10)], onceki=ilk)
         self.assertEqual(len(akis["bildirimler"]), 3)
-        sonra, _ = _karar([_olay(saat=20)], onceki=ilk, simdi=SIMDI + timedelta(hours=10))
-        akis, _ = _karar([_olay(saat=-4)], onceki=sonra, simdi=SIMDI + timedelta(hours=10))
+
+    def test_art_arda_iki_gecenin_degisimi_ayri_bildirilir(self):
+        # 31 Aralık ve 1 Ocak motorin indirimleri: ikisi de 00:20 koşusunda, 23:59:59 arayla.
+        ilk, _ = _karar([_olay(saat=27)])
+        ikinci = {**_olay(saat=3), "zaman": iso_utc(SIMDI - timedelta(hours=3, seconds=1))}
+        akis, gonderilecek = _karar([ikinci], onceki=ilk)
         self.assertEqual(len(akis["bildirimler"]), 2)
+        self.assertEqual({m["konu"] for m in gonderilecek}, {"il_ankara_motorin", "il_istanbul_motorin"})
+
+    def test_soguma_kosu_araliginin_kati_degil(self):
+        # Koşular 6 saat arayla; kat olursa iki olayın sırasını saniyeler belirler.
+        self.assertNotEqual(b.GERCEKLESEN_SOGUMA % timedelta(hours=6), timedelta(0))
 
     def test_ayni_kosuda_iki_yakin_olaydan_biri(self):
         akis, _ = _karar([_olay(saat=2), _olay(saat=12)])
