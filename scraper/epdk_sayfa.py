@@ -1,9 +1,10 @@
-"""EPDK'nın herkese açık "Akaryakıt Bayi Fiyatı Raporu" sayfası: epdk_bot'un yedeği.
+"""EPDK'nın herkese açık fiyat sorgu sayfaları: epdk_bot'un (AKARYAKIT) ve epdk_lpg'nin (LPG) yedeği.
 
 epdk_bot fiyatı EPDK'nın web servisinden okur. Servis 1 Ocak 2027 gecesinden
 itibaren yaklaşık bir gün 503 verdi; aynı bildirimleri gösteren bu sayfa ise
 açıktı. 2 Ocak 2027 ölçümü: Shell ve Opet'in iki yakıtında, 82 bölgenin 328
-fiyatının hepsi servisten son okunan fiyatla birebir aynıydı.
+fiyatının hepsi servisten son okunan fiyatla birebir aynıydı; LPG'de
+karşılaştırılan 235 il × marka fiyatının da hepsi aynıydı.
 
 Sayfa JSF/PrimeFaces formudur, makine için yapılmamıştır; bu yüzden yalnızca servis
 okunamayınca kullanılır. Alan adları (`j_idt32` gibi) sayfa yeniden derlenince
@@ -15,15 +16,26 @@ from __future__ import annotations
 import html
 import re
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Callable, Iterable
 
 from http_utils import build_session
 
-ADRES = (
-    "https://bildirim.epdk.gov.tr/bildirim-portal/faces/pages/tarife/petrol/"
-    "illereGorePetrolAkaryakitFiyatSorgula.xhtml"
-)
+_KOK = "https://bildirim.epdk.gov.tr/bildirim-portal/faces/pages/tarife/"
+
+
+@dataclass(frozen=True)
+class Rapor:
+    adres: str
+    sutunlar: tuple[str, ...]  # sonuç tablosunun sütunları, sayfadaki sırayla
+
+
+AKARYAKIT = Rapor(_KOK + "petrol/illereGorePetrolAkaryakitFiyatSorgula.xhtml",
+                  ("Tarih", "Il", "FirmaMarkasi", "YakitTipi", "Fiyat"))
+# LPG'de "marka", dağıtıcının ticari unvanıdır.
+LPG = Rapor(_KOK + "lpg/illereGoreLPGFiyatSorgula.xhtml",
+            ("Il", "FirmaMarkasi", "YakitTipi", "Fiyat", "Tarih"))
 TABLO = "listFiyatDetay"
 SONUC_ALANLARI = "akaryakitSorguSonucu messages"
 HEPSI = "Tümü"
@@ -46,21 +58,23 @@ def _nitelik(etiket: str, ad: str) -> str:
     return html.unescape(bulunan.group(1)) if bulunan else ""
 
 
-def _tek(adaylar: list[str], ne: str) -> str:
+def _tek(adaylar: list[Any], ne: str) -> Any:
     if len(adaylar) != 1:
         raise ValueError(f"EPDK sayfası değişmiş: {ne} için {len(adaylar)} aday var")
     return adaylar[0]
 
 
-def formu_coz(sayfa: str) -> dict[str, str]:
-    """Sayfadaki sorgu formunun alan adları ve ilk `ViewState` değeri."""
-    secimler = {
-        _nitelik(bas, "name"): {html.unescape(d) for d in re.findall(r'<option value="([^"]*)"', govde)}
+def formu_coz(sayfa: str, marka: str, yakit: str) -> dict[str, str]:
+    """Sorgu formunun alan adları, markanın seçenek değeri ve ilk `ViewState` değeri."""
+    secenekler = [
+        (_nitelik(bas, "name"), html.unescape(metin).strip(), html.unescape(deger))
         for bas, govde in re.findall(r"(<select\b[^>]*>)(.*?)</select>", sayfa, re.S)
-    }
+        for deger, metin in re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)', govde)
+    ]
 
-    def secim(ornek: str) -> str:
-        return _tek([ad for ad, degerler in secimler.items() if {ornek, HEPSI} <= degerler], ornek)
+    def secim(aranan: str) -> tuple[str, str]:
+        """Görünen metni `aranan` olan seçeneğin alan adı ve gönderilecek değeri."""
+        return _tek([(ad, deger) for ad, metin, deger in secenekler if metin == aranan], aranan)
 
     tarihler = [_nitelik(e, "name") for e in re.findall(r"<input\b[^>]*>", sayfa)
                 if 'aria-required="true"' in e and 'type="text"' in e]
@@ -71,32 +85,31 @@ def formu_coz(sayfa: str) -> dict[str, str]:
                  "Sorgula düğmesi")
     durum = _tek([_nitelik(e, "value") for e in re.findall(r"<input\b[^>]*>", sayfa)
                   if _nitelik(e, "name") == "javax.faces.ViewState"], "ViewState")
+    marka_alani, marka_degeri = secim(marka)
     return {
         "form": dugme.rsplit(":", 1)[0], "dugme": dugme, "durum": durum,
         "baslangic": tarihler[0], "bitis": tarihler[1],
-        "marka": secim("SHELL"), "bolge": secim("ANKARA"), "yakit": secim("Motorin"),
+        "marka": marka_alani, "marka_degeri": marka_degeri,
+        "bolge": secim("ANKARA")[0], "yakit": secim(yakit)[0],
     }
 
 
-def satirlari_oku(yanit: str) -> list[Satir]:
-    """Sonuç tablosunun satırları. Sütunlar: tarih, il, marka, yakıt, fiyat."""
+def satirlari_oku(yanit: str, sutunlar: tuple[str, ...]) -> list[Satir]:
     satirlar = []
     for satir in re.findall(r"<tr\b[^>]*\bdata-ri=[^>]*>(.*?)</tr>", yanit, re.S):
         hucreler = [html.unescape(re.sub(r"<[^>]+>", "", h)).strip()
                     for h in re.findall(r"<td\b[^>]*>(.*?)</td>", satir, re.S)]
-        if len(hucreler) != 5:
-            raise ValueError(f"EPDK sayfası değişmiş: satırda 5 yerine {len(hucreler)} sütun var")
-        tarih, il, marka, yakit, fiyat = hucreler
-        satirlar.append({
-            "Tarih": datetime.strptime(tarih, "%d.%m.%Y").date().isoformat(),
-            "Il": il, "FirmaMarkasi": marka, "YakitTipi": yakit, "Fiyat": fiyat,
-        })
+        if len(hucreler) != len(sutunlar):
+            raise ValueError(f"EPDK sayfası değişmiş: satırda {len(sutunlar)} yerine {len(hucreler)} sütun var")
+        alan = dict(zip(sutunlar, hucreler))
+        alan["Tarih"] = datetime.strptime(alan["Tarih"], "%d.%m.%Y").date().isoformat()
+        satirlar.append(alan)
     return satirlar
 
 
 def sorgula(
     marka: str, yakit: str, baslangic: date, bitis: date,
-    sure_doldu: Callable[[], bool] = lambda: False, oturum: Any = None,
+    sure_doldu: Callable[[], bool] = lambda: False, rapor: Rapor = AKARYAKIT, oturum: Any = None,
 ) -> list[Satir]:
     """Bir markanın bir yakıttaki bütün bölge bildirimleri (iki gün de dahil).
 
@@ -109,7 +122,7 @@ def sorgula(
         if sure_doldu():
             raise SureDoldu("süre bütçesi doldu")
         yanit = oturum.post(
-            ADRES, timeout=ZAMAN_ASIMI,
+            rapor.adres, timeout=ZAMAN_ASIMI,
             headers={"Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest"},
             data={**secilen, "javax.faces.partial.ajax": "true", "javax.faces.ViewState": form["durum"], **alanlar},
         )
@@ -121,13 +134,13 @@ def sorgula(
 
     if sure_doldu():
         raise SureDoldu("süre bütçesi doldu")
-    sayfa = oturum.get(ADRES, timeout=ZAMAN_ASIMI)
+    sayfa = oturum.get(rapor.adres, timeout=ZAMAN_ASIMI)
     sayfa.raise_for_status()
-    form = formu_coz(sayfa.text)
+    form = formu_coz(sayfa.text, marka, yakit)
     secilen = {
         form["form"]: form["form"],
         form["baslangic"]: f"{baslangic:%d.%m.%Y}", form["bitis"]: f"{bitis:%d.%m.%Y}",
-        form["marka"]: marka, form["bolge"]: HEPSI, form["yakit"]: yakit,
+        form["marka"]: form["marka_degeri"], form["bolge"]: HEPSI, form["yakit"]: yakit,
     }
     sonuc = gonder({
         "javax.faces.source": form["dugme"], form["dugme"]: form["dugme"],
@@ -138,14 +151,14 @@ def sorgula(
     if sayi is None:
         raise ValueError("EPDK sayfası değişmiş: sonuçta kayıt sayısı yok")
     toplam = int(sayi.group(1))
-    satirlar = satirlari_oku(sonuc)
+    satirlar = satirlari_oku(sonuc, rapor.sutunlar)
     while len(satirlar) < toplam:
         yeni_satirlar = satirlari_oku(gonder({
             "javax.faces.source": TABLO, TABLO: TABLO,
             "javax.faces.partial.execute": TABLO, "javax.faces.partial.render": TABLO,
             f"{TABLO}_pagination": "true", f"{TABLO}_encodeFeature": "true",
             f"{TABLO}_first": str(len(satirlar)), f"{TABLO}_rows": str(SAYFA_BOYU),
-        }))
+        }), rapor.sutunlar)
         if not yeni_satirlar:
             break
         satirlar += yeni_satirlar
@@ -158,12 +171,13 @@ def sorgula(
 
 def bildirimleri_oku(
     markalar: Iterable[str], yakitlar: Iterable[str], baslangic: date, bitis: date,
-    sure_doldu: Callable[[], bool] = lambda: False, sor: Callable[..., list[Satir]] = sorgula,
+    sure_doldu: Callable[[], bool] = lambda: False, rapor: Rapor = AKARYAKIT,
+    sor: Callable[..., list[Satir]] = sorgula,
 ) -> list[Satir]:
     """Bütün marka × yakıt sorgularının satırları; düşen sorgu uyarıyla atlanır."""
     def dene(istek: tuple[str, str]) -> list[Satir]:
         try:
-            return sor(*istek, baslangic, bitis, sure_doldu)
+            return sor(*istek, baslangic, bitis, sure_doldu, rapor)
         except Exception as exc:  # ağ, HTTP ya da değişen sayfa: yalnızca bu sorgu düşer
             print(f"[WARN] EPDK sorgu sayfası {' '.join(istek)} okunamadı: {exc}")
             return []

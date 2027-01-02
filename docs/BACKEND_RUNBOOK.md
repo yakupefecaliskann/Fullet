@@ -693,7 +693,9 @@ Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya d
 - Servis kapalıysa (ilk kez 2 Ocak 2027, 503) aynı bildirimler EPDK'nın herkese açık
   sorgu sayfasından okunur: `epdk_sayfa.py`. 2 Ocak ölçümü: 82 bölge, iki marka, iki
   yakıt, 328 fiyatın 328'i birebir. Uyarı "EPDK servisi kapalı, fiyatlar yedekten
-  geliyor" açılır ve servis dönünce kapanır. LPG'nin böyle bir yedeği yok.
+  geliyor" açılır ve servis dönünce kapanır. Aynı okuma
+  öbür dört markanın yedek dosyasını da doldurur. LPG'nin yedeği EPDK'nın LPG sorgu
+  sayfasıdır (`epdk_lpg.sayfadan_oku`).
 - `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
   kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
   istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.

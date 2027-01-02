@@ -15,6 +15,7 @@ yazıyor, 28 Aralık 2026); fiyatı bu yüzden Milangaz'ın, yani Likitgaz'ın t
 Kendi fiyat servisi otogazı yalnızca bir ilçede ve hatalı veriyor (69,64 TL): okunmaz.
 
 Servis bazı geceler yanıt vermiyor (24-26 Aralık 2026, 00:20 koşuları). Okunamayan
+bölge EPDK'nın LPG sorgu sayfasından tamamlanır (`sayfadan_oku`); o da olmazsa
 fiyatın yerine önceki yayındaki, kendi doğrulama zamanıyla taşınır (`eksikleri_tasi`).
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Mapping
 
+import epdk_sayfa
 import epdk_soap
 from config import ISTANBUL_REGION_DISTRICTS
 from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, ES_ZAMANLI, TSI
@@ -44,6 +46,11 @@ UNVANLAR = {
 }
 # LPG yan veridir, fiyat yayınını bekletemez: bu süreden sonra yeni bölge sorulmaz.
 SURE_SINIRI_SN = 240
+# Servis bütün süreyi tüketse de yedeğe kalan pay. Üç sorgu ~25 sn sürüyor (2 Ocak 2027).
+YEDEK_SURESI_SN = 90
+# Sayfa bildirimleri listeler, geçerli olan en yenisidir. Fiyat ayda bir değişebiliyor (Aytemiz ve
+# Likitgaz: 3 Kasım, 3 Aralık 2026); üç ayda bildirimi olmayan dağıtıcı alınmaz.
+MAX_BILDIRIM_YASI = timedelta(days=92)
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
 # Shell 81, Aytemiz ve Likitgaz 82 bölgede tarife veriyor (28 Aralık 2026). Bunun altında okuma
@@ -51,6 +58,7 @@ _OTURUM = build_session(total_retries=1)
 MIN_BOLGE = 70
 
 ISTANBUL_YAKALARI = {"341": "ANADOLU", "342": "AVRUPA"}
+_YAKA_KODLARI = {f"İSTANBUL ({yaka})": kod for kod, yaka in ISTANBUL_YAKALARI.items()}
 
 Tarife = dict[tuple[str, str], float]  # (marka, bölge kodu) → TL/litre
 
@@ -75,13 +83,40 @@ def bolgeyi_sor(bolge_kodu: str, gun: date) -> dict[str, float]:
     return yaniti_coz(epdk_soap.sor(_OTURUM, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, f"{gun:%d/%m/%Y}", int(bolge_kodu)))
 
 
+def sayfadan_oku(
+    gun: date, sure_doldu: Callable[[], bool], oku: Callable[..., list[dict[str, str]]] = epdk_sayfa.bildirimleri_oku,
+) -> dict[str, dict[str, float]]:
+    """EPDK'nın LPG sorgu sayfasından bölge kodu → {marka: fiyat}; her bölgede en yeni bildirim.
+
+    Aynı gün iki fiyat varsa hangisinin sonra geldiği bilinmez, yüksek olan alınır (epdk_bot'taki gibi).
+    """
+    en_yeni: dict[tuple[str, str], tuple[str, float]] = {}
+    for satir in oku(UNVANLAR, [URUN], gun - MAX_BILDIRIM_YASI, gun, sure_doldu, epdk_sayfa.LPG):
+        kod = _YAKA_KODLARI.get(satir["Il"]) or IL_KODLARI.get(normalize_city(satir["Il"]))
+        try:
+            fiyat = round(float(satir["Fiyat"]), 2)
+        except ValueError:
+            continue
+        if kod is None or fiyat <= 0 or satir["Tarih"] > gun.isoformat():
+            continue
+        anahtar = (kod, UNVANLAR[satir["FirmaMarkasi"]])
+        en_yeni[anahtar] = max(en_yeni.get(anahtar, ("", 0.0)), (satir["Tarih"], fiyat))
+    fiyatlar: dict[str, dict[str, float]] = {}
+    for (kod, marka), (_, fiyat) in en_yeni.items():
+        fiyatlar.setdefault(kod, {})[marka] = fiyat
+    return fiyatlar
+
+
 def tarifeyi_oku(
     gun: date | None = None,
     sor: Callable[[str, date], dict[str, float]] = bolgeyi_sor,
     bolgeler: Iterable[str] = BOLGE_KODLARI,
     saat: Callable[[], float] = time.monotonic,
+    yedek: Callable[[date, Callable[[], bool]], dict[str, dict[str, float]]] = sayfadan_oku,
 ) -> tuple[Tarife, list[str]]:
     """(tarife, sorunlu markalar). Bölge hatası okumayı durdurmaz, SURE_SINIRI_SN durdurur.
+
+    Servisten okunamayan bölgelerin fiyatı `yedek`ten alınır.
 
     Markanın iller medyanından AYKIRI_ORAN'dan fazla sapan bölge atılır; MIN_BOLGE'den
     az bölgesi kalan markanın tarifesi hiç alınmaz ve marka sorunlu sayılır.
@@ -90,21 +125,28 @@ def tarifeyi_oku(
     gun = gun or datetime.now(TSI).date()
     bitis = saat() + SURE_SINIRI_SN
 
-    def dene(kod: str) -> tuple[str, dict[str, float]]:
+    def dene(kod: str) -> tuple[str, dict[str, float] | None]:
         if saat() > bitis:
-            return kod, {}
+            return kod, None
         try:
             return kod, sor(kod, gun)
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
             print(f"[WARN] EPDK LPG bölge {kod} okunamadı: {exc}")
-            return kod, {}
+            return kod, None
 
     with ThreadPoolExecutor(ES_ZAMANLI) as havuz:
-        yanitlar = list(havuz.map(dene, bolgeler))
+        yanitlar = dict(havuz.map(dene, bolgeler))
+    okunamayan = [kod for kod, yanit in yanitlar.items() if yanit is None]
+    if okunamayan:
+        yedek_bitis = saat() + YEDEK_SURESI_SN
+        sayfadaki = yedek(gun, lambda: saat() > yedek_bitis)
+        yanitlar.update({kod: sayfadaki.get(kod, {}) for kod in okunamayan})
+        print(f"[YEDEK] EPDK LPG: servisten okunamayan {len(okunamayan)} bölgenin "
+              f"{sum(bool(yanitlar[kod]) for kod in okunamayan)} tanesi sorgu sayfasından alındı.")
     tarife: Tarife = {}
     sorunlu = []
     for marka in UNVANLAR.values():
-        fiyatlar = {kod: yanit[marka] for kod, yanit in yanitlar if marka in yanit}
+        fiyatlar = {kod: yanit[marka] for kod, yanit in yanitlar.items() if marka in yanit}
         orta = statistics.median(fiyatlar.values()) if fiyatlar else 0.0
         saglam = {kod: f for kod, f in fiyatlar.items() if abs(f - orta) <= AYKIRI_ORAN * orta}
         if len(saglam) < MIN_BOLGE:

@@ -43,9 +43,9 @@ class CozmeTest(unittest.TestCase):
 
 
 class TarifeTest(unittest.TestCase):
-    def _oku(self, sor):
+    def _oku(self, sor, yedek=lambda gun, sure_doldu: {}):
         with unittest.mock.patch("builtins.print"):
-            return l.tarifeyi_oku(date(2026, 12, 25), sor=sor)
+            return l.tarifeyi_oku(date(2026, 12, 25), sor=sor, yedek=yedek)
 
     def test_dusen_bolge_ve_aykiri_fiyat_atlanir(self):
         def sor(kod, _):
@@ -58,6 +58,40 @@ class TarifeTest(unittest.TestCase):
         self.assertNotIn(("Shell", "06"), tarife)
         self.assertNotIn(("Shell", "35"), tarife)
         self.assertEqual(tarife[("Aytemiz", "35")], 47.0)
+
+    def test_servisten_okunamayan_bolge_sayfadan_tamamlanir(self):
+        def sor(kod, _):
+            if kod == "06":
+                raise TimeoutError
+            return {**DIGER, "Shell": 48.0}
+
+        tarife, sorunlu = self._oku(sor, lambda gun, sure_doldu: {"06": {"Shell": 48.5}, "35": {"Shell": 49.0}})
+        self.assertEqual((sorunlu, tarife[("Shell", "06")], tarife[("Shell", "35")]), ([], 48.5, 48.0))
+
+    def test_servis_kapaliyken_butun_fiyatlar_sayfadan_gelir(self):
+        def kapali(kod, _):
+            raise ConnectionError("503")
+
+        tarife, sorunlu = self._oku(kapali, lambda gun, sure_doldu: {k: {**DIGER, "Shell": 48.0} for k in BOLGE_KODLARI})
+        self.assertEqual((sorunlu, len(tarife)), ([], 3 * len(BOLGE_KODLARI)))
+
+    def test_servis_tamsa_sayfa_sorulmaz(self):
+        yedek = unittest.mock.Mock()
+        self._oku(lambda kod, _: {**DIGER, "Shell": 48.0}, yedek)
+        yedek.assert_not_called()
+
+    def test_sayfada_her_bolgenin_en_yeni_gecerli_bildirimi_alinir(self):
+        def satir(il, fiyat, tarih):
+            return {"Il": il, "FirmaMarkasi": SHELL, "YakitTipi": "Otogaz", "Fiyat": fiyat, "Tarih": tarih}
+
+        oku = unittest.mock.Mock(return_value=[
+            satir("ANKARA", "48.14", "2027-01-01"), satir("ANKARA", "47.31", "2026-12-03"),
+            satir("ANKARA", "99", "2027-01-05"), satir("İSTANBUL (AVRUPA)", "47.9", "2027-01-01"),
+            satir("İSTANBUL (AVRUPA)", "48.3", "2027-01-01"), satir("VAN", "yok", "2027-01-01"),
+            satir("BİLİNMEYEN", "48", "2027-01-01")])
+        gun = date(2027, 1, 2)
+        self.assertEqual(l.sayfadan_oku(gun, bool, oku), {"06": {"Shell": 48.14}, "342": {"Shell": 48.3}})
+        self.assertEqual(oku.call_args.args, (l.UNVANLAR, ["Otogaz"], gun - l.MAX_BILDIRIM_YASI, gun, bool, l.epdk_sayfa.LPG))
 
     def test_yarim_okunan_marka_alinmaz(self):
         az = set(BOLGE_KODLARI[:l.MIN_BOLGE - 1])
@@ -73,7 +107,8 @@ class TarifeTest(unittest.TestCase):
             return {**DIGER, "Shell": 48.0}
 
         with unittest.mock.patch("builtins.print"), unittest.mock.patch.object(l, "ES_ZAMANLI", 1):
-            tarife, sorunlu = l.tarifeyi_oku(date(2026, 12, 25), sor=sor, saat=lambda: an[0])
+            tarife, sorunlu = l.tarifeyi_oku(date(2026, 12, 25), sor=sor, saat=lambda: an[0],
+                                              yedek=lambda gun, sure_doldu: {})
         self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz", "TotalEnergies"]))
 
     def test_istanbulun_bir_yakasi_eksikse_oburu_de_alinmaz(self):

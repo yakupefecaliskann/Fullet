@@ -278,8 +278,9 @@ def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
 
 
 def sayfadan_oku(bugun: date, sure_doldu: Callable[[], bool]) -> list[Bildirim]:
+    """Altı markanın bildirimleri. Shell ve Opet önce sorulur: başka kaynakları yok, süre dolarsa kesilen yedekler olur."""
     return satirlari_coz(epdk_sayfa.bildirimleri_oku(
-        MARKALAR, YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
+        [*MARKALAR, *YEDEK_MARKALAR], YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
 
 
 def kazi(

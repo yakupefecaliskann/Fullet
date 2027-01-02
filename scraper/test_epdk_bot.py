@@ -474,12 +474,13 @@ class SorguSayfasiYedegiTest(unittest.TestCase):
 
         self._kazi(self._kapali, yedek, saat=lambda: an[0])
 
-    def test_sayfa_shell_ve_opeti_bildirim_yasi_kadar_geriye_sorar(self):
+    def test_sayfa_alti_markayi_bildirim_yasi_kadar_geriye_sorar(self):
         satir = {"Tarih": "2026-12-20", "Il": "ANKARA", "FirmaMarkasi": "OPET", "YakitTipi": "Motorin", "Fiyat": "87.0"}
         with unittest.mock.patch.object(e.epdk_sayfa, "bildirimleri_oku", return_value=[satir]) as oku:
             self.assertEqual(e.sayfadan_oku(BUGUN, bool), [e.Bildirim("ANKARA", "Opet", "Motorin", 87.0, BUGUN)])
         markalar, yakitlar, baslangic, bitis, _ = oku.call_args.args
-        self.assertEqual((set(markalar), set(yakitlar)), ({"SHELL", "OPET"}, set(e.YAKITLAR)))
+        self.assertEqual(markalar[:2], ["SHELL", "OPET"])  # başka kaynağı olmayanlar önce
+        self.assertEqual((set(markalar), set(yakitlar)), ({*e.MARKALAR, *e.YEDEK_MARKALAR}, set(e.YAKITLAR)))
         self.assertEqual((baslangic, bitis), (BUGUN - e.MAX_BILDIRIM_YASI, BUGUN))
 
     def test_servis_alarmi(self):
