@@ -36,14 +36,15 @@ sonraki koşuda kapanır. Bu yüzden aciliyeti son başarılı koşunun yaşınd
 okunur: 12 saate kadar takip, sonrası acil. Tanınmayan alarm gizlenmez: hata
 acile, uyarı takibe düşer.
 
-### Bildirdim, hallettim, onarıldı
+### Bildirdim, onarıldı
 
-Her uyarıda numaralı adımlar ve iki düğme vardır (`src/takip.js`):
+Her uyarıda numaralı adımlar ve tek düğme vardır (`src/takip.js`):
 
 - **Claude'a bildir** hatanın metnini kopyalar ve uyarıyı "bildirdin" diye işaretler.
-- **Hallettim, kontrol et** uyarıyı kapatmaz; sıradaki koşunun sonucunu bekler.
-  Alarmı yalnız sistem kapatır (bot başarılı koşunca). Kapandıysa uyarı
-  "Onarıldı" listesine geçer; kontrol geçtiği hâlde açıksa "henüz düzelmemiş" yazar.
+
+Gerisi kendiliğinden olur: alarmı yalnız sistem kapatır (bot başarılı koşunca).
+Kapandıysa uyarı "Onarıldı" listesine geçer; bildirimden sonraki koşu bittiği
+hâlde açıksa "sorun sürüyor" yazar. "Biliniyor" listesindekilerde düğme yoktur.
 
 İşaretler tarayıcının deposunda durur: telefonda yapılan işaret bilgisayarda
 görünmez. "Onarıldı" listesi ise son 7 günde kapanan alarmlardan gelir ve her

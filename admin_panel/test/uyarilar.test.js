@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { durumuHesapla } from '../src/hesap.js';
-import { alarmiCevir, sonrakiKontrol } from '../src/uyarilar.js';
+import { alarmiCevir, EPDK_KESINTI_ALARMI, EPDK_SERVIS_ALARMI, sonrakiKontrol } from '../src/uyarilar.js';
 import {
   BAYAT_SAAT, BOLUMLER, DIGER_BOTLAR, FIYAT_BOTLARI, KOSU_ACIL_SAAT, KOSU_GECIKTI_SAAT, MARKALAR, TAZE_SAAT, YAYIN_MIN_IL,
 } from '../src/ozet.js';
@@ -124,6 +124,19 @@ describe('bilinen konular', () => {
     expect(alarmla(lpg('critical', 'TotalEnergies')).takip).toHaveLength(1);
     expect(alarmla(lpg('warning', 'Petrol Ofisi')).takip).toHaveLength(1);
     expect(alarmla(lpg('critical', 'Petrol Ofisi')).acil).toHaveLength(1);
+  });
+});
+
+describe('EPDK kesintisi', () => {
+  it('servis kapalı, yedek çalışıyor: yapılacak iş yok, ekran yeşil kalır', () => {
+    const d = hesapla({ alarmlar: [alarm('warning', 'epdk', EPDK_SERVIS_ALARMI)] });
+    expect(basliklar(d)).toEqual({ ...bos, bilinen: ['EPDK’nın servisi kapalı; Opet fiyatları EPDK’nın sitesinden geliyor'] });
+    expect(d.genel.ton).toBe('iyi');
+  });
+
+  it('iki yol da kapalı: acil; marka adlı eski alarm olduğu gibi', () => {
+    expect(alarmla(alarm('error', 'epdk', EPDK_KESINTI_ALARMI)).acil).toEqual(['Opet fiyatları yenilenemiyor: EPDK kapalı']);
+    expect(alarmla(alarm('warning', 'epdk', 'Shell: x')).takip).toEqual(['Shell fiyatı EPDK’dan gelmedi']);
   });
 });
 

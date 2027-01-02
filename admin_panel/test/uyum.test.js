@@ -30,6 +30,7 @@ import {
   YAYIN_MIN_IL,
   kosuTonu,
 } from '../src/ozet.js';
+import { EPDK_KESINTI_ALARMI, EPDK_SERVIS_ALARMI } from '../src/uyarilar.js';
 import { GORUNUR_DURUMLAR, GOSTERILEN_FIYAT_DURUMLARI } from '../src/veri.js';
 
 const kok = (yol) => readFileSync(fileURLToPath(new URL(`../../${yol}`, import.meta.url)), 'utf8');
@@ -66,6 +67,12 @@ function dolu(liste) {
   expect(liste.length).toBeGreaterThan(0);
   return liste;
 }
+
+it('EPDK kesinti başlıkları scraper/epdk_bot.py ile aynı', () => {
+  const bot = kok('scraper/epdk_bot.py');
+  expect(blok(bot, 'SERVIS_ALARMI')).toBe(`SERVIS_ALARMI = "${EPDK_SERVIS_ALARMI}"`);
+  expect(blok(bot, 'KESINTI_ALARMI')).toBe(`KESINTI_ALARMI = "${EPDK_KESINTI_ALARMI}"`);
+});
 
 describe('scraper/ops_report.py ile aynı kurallar', () => {
   it('markalar', () => {

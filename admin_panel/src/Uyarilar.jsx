@@ -1,6 +1,6 @@
 // Uyarı grupları: kırmızı acil, sarı takip, gri bilinen. Rengin yanında her
 // zaman ikon ve grup adı vardır. Aciller adımlarıyla açık gelir.
-import { Copy, SearchCheck } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { useState } from 'react';
 
 import { Acilir, DurumIsareti } from './bilesenler.jsx';
@@ -12,13 +12,11 @@ import { gunluSaat, onceMetni } from './zaman.js';
 function isaretMetni(durum, uyari, simdi) {
   switch (durum?.tur) {
     case 'bildirildi':
-      return ['Claude’a bildirdin', `Metni ${onceMetni(durum.an, simdi)} kopyaladın. Claude düzelttiğini söyleyince “Hallettim, kontrol et” düğmesine bas.`];
-    case 'bekliyor':
-      return ['Kontrol bekleniyor', `Sistem ${sonrakiKontrol(uyari.bot, simdi)} bakacak. Düzeldiyse bu uyarı kendiliğinden kapanır ve “Onarıldı” listesine geçer.`];
+      return ['Claude’a bildirdin', `Metni ${onceMetni(durum.an, simdi)} kopyaladın. Başka bir düğmeye basman gerekmez: sistem ${sonrakiKontrol(uyari.bot, simdi)} kendisi bakacak. Düzeldiyse uyarı kapanır ve “Onarıldı” listesine geçer.`];
     case 'kontrolde':
       return ['Kontrol ediliyor', 'Sistem şu an bakıyor. Sonuç bir saat içinde burada yazar.'];
     case 'suruyor':
-      return ['Kontrol edildi: henüz düzelmemiş', `Sistem yeniden baktı (${gunluSaat(durum.an, simdi)}), sorun sürüyor. Claude’a yeniden bildir.`];
+      return ['Kontrol edildi: sorun sürüyor', `Sistem bildirdikten sonra yeniden baktı (${gunluSaat(durum.an, simdi)}). Claude düzelttiğini söylediyse yeniden bildir; söylemediyse onu bekle.`];
     default:
       return null;
   }
@@ -30,7 +28,7 @@ function Eylemler({ uyari, durum, takip, simdi }) {
     try {
       await navigator.clipboard.writeText(bildirimMetni(uyari, simdi));
       setKopyaHatasi(false);
-      takip.isaretle(uyari, 'bildirildi');
+      takip.isaretle(uyari);
     } catch {
       setKopyaHatasi(true);
     }
@@ -42,11 +40,6 @@ function Eylemler({ uyari, durum, takip, simdi }) {
         <button type="button" className={bildirildi ? 'dugme dugme-ikincil' : 'dugme'} onClick={bildir}>
           <Copy aria-hidden="true" />{bildirildi ? 'Metni yeniden kopyala' : 'Claude’a bildir'}
         </button>
-        {durum?.tur === 'bekliyor' || durum?.tur === 'kontrolde' ? null : (
-          <button type="button" className={durum?.tur === 'bildirildi' ? 'dugme' : 'dugme dugme-ikincil'} onClick={() => takip.isaretle(uyari, 'halledildi')}>
-            <SearchCheck aria-hidden="true" />Hallettim, kontrol et
-          </button>
-        )}
         {durum ? <button type="button" className="dugme dugme-yazi" onClick={() => takip.kaldir(uyari)}>İşareti kaldır</button> : null}
       </div>
       {kopyaHatasi ? <p role="alert">Metin kopyalanamadı. Aşağıdaki teknik ayrıntıyı elle kopyala.</p> : null}
@@ -131,7 +124,7 @@ export function Onarilanlar({ liste, simdi }) {
           <div>
             <p className="satir-ad">{o.baslik}</p>
             <p className="satir-not">
-              {o.isaretli ? 'Hallettim dedin, sistem kontrol etti: düzelmiş' : 'Sistem kontrol etti: düzelmiş'}
+              {o.isaretli ? 'Bildirmiştin, sistem kontrol etti: düzelmiş' : 'Sistem kontrol etti: düzelmiş'}
               {` · ${gunluSaat(o.kapanis, simdi)}`}
             </p>
           </div>

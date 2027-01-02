@@ -11,7 +11,7 @@ import Ozet from './ekranlar/Ozet.jsx';
 import Sistem from './ekranlar/Sistem.jsx';
 import { durumuHesapla } from './hesap.js';
 import {
-  isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
+  acikAnahtarlar, isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
 } from './takip.js';
 
 const SEKMELER = [
@@ -39,12 +39,10 @@ function useSekme() {
   return sekme;
 }
 
-// Yöneticinin işaretleri (takip.js) ve onlardan çıkan Onarıldı listesi.
-function useTakip(durum, yenile, simdi) {
+// Yöneticinin bildirim işaretleri (takip.js) ve onlardan çıkan Onarıldı listesi.
+function useTakip(durum, simdi) {
   const [isaretler, setIsaretler] = useState(isaretleriOku);
-  const acik = useMemo(() => new Set(
-    [...(durum.uyarilar?.acil ?? []), ...(durum.uyarilar?.takip ?? [])].map((u) => u.anahtar).filter(Boolean),
-  ), [durum]);
+  const acik = useMemo(() => acikAnahtarlar(durum.uyarilar), [durum]);
   const tamOkundu = !durum.baglantiYok && !durum.okunamayan.length;
   useEffect(() => {
     if (tamOkundu) setIsaretler((onceki) => kapananlariIsle(onceki, acik, simdi));
@@ -55,11 +53,7 @@ function useTakip(durum, yenile, simdi) {
     kosular: durum.kosular ?? [],
     onarilanlar: durum.baglantiYok ? [] : onarilanlar(durum.kapananlar, isaretler, acik, simdi),
     kaldir: (uyari) => setIsaretler((onceki) => isaretiKaldir(onceki, uyari)),
-    isaretle: (uyari, tur) => {
-      setIsaretler((onceki) => isaretle(onceki, uyari, tur, Date.now()));
-      // Sorun bu arada kapandıysa hemen görünsün.
-      if (tur === 'halledildi') yenile();
-    },
+    isaretle: (uyari) => setIsaretler((onceki) => isaretle(onceki, uyari, Date.now())),
   };
 }
 
@@ -96,7 +90,7 @@ function Sekmeler({ secili, acil }) {
 export default function Panel({ yuk, ilOku, yenile, simdi, cikis }) {
   const durum = useMemo(() => durumuHesapla(yuk, simdi), [yuk, simdi]);
   const sekme = useSekme();
-  const takip = useTakip(durum, yenile, simdi);
+  const takip = useTakip(durum, simdi);
   const acil = durum.uyarilar?.acil.length ?? 0;
   useEffect(() => {
     document.title = acil ? `(${acil}) Fullet Durum` : 'Fullet Durum';
