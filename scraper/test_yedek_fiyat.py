@@ -109,6 +109,22 @@ class MarkayiYazTest(unittest.TestCase):
         self.assertEqual(set(satirlar), {"Kursunsuz 95"})
 
 
+class SayfadanTamamlaTest(unittest.TestCase):
+    def _sorulan(self, dusen, gelen):
+        oku = unittest.mock.Mock(return_value=[])
+        self.assertEqual(y.sayfadan_tamamla(dusen, [{"marka": m} for m in gelen], oku=oku), [])
+        return oku.call_args.args[2] if oku.called else None
+
+    def test_yalniz_dusen_ve_dosyada_olmayan_marka_sorulur(self):
+        self.assertEqual(self._sorulan(["po_bot.py", "tp_bot.py"], ["Shell", "Opet"]), ["PO", "T"])
+        self.assertEqual(self._sorulan(["po_bot.py", "tp_bot.py"], ["Shell", "Opet", "Petrol Ofisi"]), ["T"])
+
+    def test_gereksiz_ya_da_yararsiz_sorgu_gonderilmez(self):
+        self.assertIsNone(self._sorulan([], ["Shell", "Opet"]))
+        self.assertIsNone(self._sorulan(["epdk_bot.py"], []))
+        self.assertIsNone(self._sorulan(["po_bot.py"], []))  # kıyas yok, yazılamazdı
+
+
 class CalistirTest(unittest.TestCase):
     def _calistir(self, dusen, yaz):
         acilan, kapanan = [], []
@@ -169,7 +185,7 @@ class IkinciKaynakTest(unittest.TestCase):
         with unittest.mock.patch("telemetry.create_system_alert", lambda **k: acilan.append((k["severity"], k["title"]))), \
              unittest.mock.patch("telemetry.resolve_system_alerts", lambda **k: kapanan.append(k["title"])), \
              unittest.mock.patch("builtins.print"):
-            return y.ikinci_kaynakla_denetle("Petrol Ofisi", kayitlar, say=say), acilan, kapanan
+            return y.ikinci_kaynakla_denetle("Petrol Ofisi", kayitlar, say=say, surdur=lambda *_: Counter()), acilan, kapanan
 
     def test_tek_yakittaki_yaygin_fark_alarm_acar(self):
         sonuc = self._denetle(lambda *_: {"Kursunsuz 95": (0, 100), "Motorin": (21, 100)})

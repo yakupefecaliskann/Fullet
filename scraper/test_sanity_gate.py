@@ -367,6 +367,54 @@ class TotalLpgVakasiTest(unittest.TestCase):
         self.assertIn("reddedilmediyse", warning.kwargs["message"])
 
 
+class KolonKarismasiTest(unittest.TestCase):
+    PIYASA = {"Kursunsuz 95": 79.4, "Motorin": 86.4}
+
+    def _reddedilen(self, benzin, motorin, teyitli=(), piyasa=None):
+        ogeler = [{"marka": "Aytemiz", "il": f"IL{i}", "fiyatlar": {"Kursunsuz 95": benzin, "Motorin": motorin}}
+                  for i in range(10)]
+        with unittest.mock.patch.object(sanity_gate, "_reference_medians", return_value=piyasa or self.PIYASA):
+            return sanity_gate.check_fuel_sanity(ogeler, "Aytemiz", teyitli)[0]
+
+    def test_yer_degistiren_sutunlar_yuzde_onun_altinda_da_reddedilir(self):
+        self.assertEqual(self._reddedilen(86.3, 79.3), {"Kursunsuz 95", "Motorin"})
+
+    def test_iki_kez_okunan_sutunda_yalniz_yanlis_yakit_reddedilir(self):
+        self.assertEqual(self._reddedilen(79.3, 79.3), {"Motorin"})
+        self.assertEqual(self._reddedilen(86.3, 86.3), {"Kursunsuz 95"})
+
+    def test_olagan_ve_buyuk_zam_gecer(self):
+        for benzin, motorin in ((79.3, 86.3), (79.3, 90.3), (83.4, 86.3), (83.4, 90.4)):
+            with self.subTest(benzin=benzin, motorin=motorin):
+                self.assertEqual(self._reddedilen(benzin, motorin), set())
+
+    def test_teyit_edilen_ya_da_fiyatlari_zaten_yakin_piyasada_kural_uygulanmaz(self):
+        self.assertEqual(self._reddedilen(79.3, 79.9, teyitli=["Motorin"]), set())
+        self.assertEqual(self._reddedilen(82.5, 80.0, piyasa={"Kursunsuz 95": 80.0, "Motorin": 82.5}), set())
+
+
+class TekIldeBozukFiyatTest(unittest.TestCase):
+    def _gecir(self, **bozuk):
+        ogeler = [{"marka": "Petrol Ofisi", "il": f"IL{i}", "fiyatlar": {"Kursunsuz 95": 79.4, "Motorin": 86.4}}
+                  for i in range(10)]
+        ogeler.append({"marka": "Petrol Ofisi", "il": "IZMIR", "fiyatlar": {"Kursunsuz 95": 79.0, "Motorin": 86.0, **bozuk}})
+        with unittest.mock.patch.object(sanity_gate, "create_system_alert") as ac, \
+                unittest.mock.patch.object(sanity_gate, "resolve_system_alerts") as kapat, \
+                contextlib.redirect_stdout(io.StringIO()):
+            kalan = sanity_gate._aykiri_illeri_ayikla(ogeler, "Petrol Ofisi")
+        return len(kalan), ac.call_count, kapat.call_count
+
+    def test_bozuk_il_butun_satiriyla_atilir_uyari_acilir(self):
+        for bozuk in ({"Kursunsuz 95": 57.5}, {"Motorin": 860.0}, {"Kursunsuz 95": 86.0, "Motorin": 79.0}):
+            with self.subTest(bozuk):
+                self.assertEqual(self._gecir(**bozuk), (10, 1, 0))
+
+    def test_ada_fiyati_ve_zam_gecesinde_yari_guncel_sayfa_gecer(self):
+        for bozuk in ({}, {"Motorin": 89.0}, {"Kursunsuz 95": 83.4, "Motorin": 90.4}):
+            with self.subTest(bozuk):
+                self.assertEqual(self._gecir(**bozuk), (11, 0, 1))
+
+
 class PiyasaTeyidiTest(unittest.TestCase):
     """13 Ağustos 2026: motorin 81,8'den 72,7'ye inince altı marka da reddedilmişti."""
 

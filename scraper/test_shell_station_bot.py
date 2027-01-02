@@ -160,6 +160,17 @@ class DetayIlceTamamlamaTest(unittest.TestCase):
         self.assertEqual((kayit["il"], kayit["ilce"]), ("ISTANBUL", "BESIKTAS"))
 
 
+class RetTest(unittest.TestCase):
+    def test_ret_gelince_kalan_sayfalar_sorulmaz(self):
+        self.addCleanup(bot._reddedildi.clear)
+        with unittest.mock.patch.object(bot.requests, "get",
+                                        return_value=unittest.mock.Mock(status_code=403)) as get:
+            for _ in range(3):
+                with self.assertRaises(bot.ErisimReddi):
+                    bot._get("https://find.shell.com/tr/fuel")
+        self.assertEqual(get.call_count, 1)
+
+
 class DizinKapsamasiTest(unittest.TestCase):
     """Bolge sayfalarinin cogu dusserse YARIM envanter yazilmamali.
 

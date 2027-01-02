@@ -10,17 +10,25 @@ Sayfa JSF/PrimeFaces formudur, makine için yapılmamıştır; bu yüzden yalnı
 okunamayınca kullanılır. Alan adları (`j_idt32` gibi) sayfa yeniden derlenince
 değişir: alanlar adlarından değil, içlerindeki seçeneklerden tanınır. Beklenen yapı
 yoksa ValueError verilir, tahmin yürütülmez.
+
+Yük: sayfa yanıt başına 10 satır verir. Üç haftalık liste marka × yakıt başına ~75
+istekti (2 Ocak 2027: koşu başına ~300, altı marka sorulurken ~750). Fiyat zaten her
+ilin EN YENİ bildirimidir; bu yüzden son günlerden başlanır ve bütün bölgeler bulununca
+durulur (`en_yenileri_oku`). İstekler tek tek ve aralıklı gider. Sayfa isteği
+reddederse (2 Ocak 2027, GitHub sunucusuna 418) aynı makinede bir daha sorulmaz.
 """
 from __future__ import annotations
 
 import html
 import re
-from concurrent.futures import ThreadPoolExecutor
+import tempfile
+import time
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from http_utils import build_session
+from http_utils import ErisimReddi, build_session, yaniti_denetle
 
 _KOK = "https://bildirim.epdk.gov.tr/bildirim-portal/faces/pages/tarife/"
 
@@ -41,10 +49,16 @@ SONUC_ALANLARI = "akaryakitSorguSonucu messages"
 HEPSI = "Tümü"
 # Sunucu daha büyük sayfa isteğine boş yanıt veriyor (20, 50, 100 ve 738 denendi).
 SAYFA_BOYU = 10
-# Sorgu ~15 sn sürüyor; marka × yakıt başına bir sorgu var. Kamu sitesine aynı anda
-# en çok bu kadarı gider.
-ES_ZAMANLI = 2
+ISTEK_ARASI_SN = 0.3
 ZAMAN_ASIMI = (5, 30)
+# Sorgu önce bu kadar gün geriye bakar; bütün bölgeler çıkmazsa bir sonraki kademe yalnızca
+# daha eski günleri sorar. 2 Ocak 2027'de Opet motorininin 82 bölgesi de ilk kademedeydi.
+KADEMELER_GUN = (1, 4, 10, 35)
+BOLGE_SAYISI = 82  # 81 il, İstanbul iki yaka
+# Ret, makinenin geçici klasörüne yazılır: botun ikinci denemesi, yedek_fiyat ve LPG okuması
+# ayrı süreçlerdir ve aynı sunucudan aynı yanıtı alırlardı. Sonraki koşu yeni bir makinededir.
+RED_DOSYASI = "fullet_epdk_sayfa_reddi"
+RED_SURESI_SN = 3600
 
 Satir = dict[str, str]  # SOAP satırıyla aynı alanlar (epdk_bot.satirlari_coz okur)
 
@@ -121,12 +135,13 @@ def sorgula(
     def gonder(alanlar: dict[str, str]) -> str:
         if sure_doldu():
             raise SureDoldu("süre bütçesi doldu")
+        time.sleep(ISTEK_ARASI_SN)
         yanit = oturum.post(
             rapor.adres, timeout=ZAMAN_ASIMI,
             headers={"Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest"},
             data={**secilen, "javax.faces.partial.ajax": "true", "javax.faces.ViewState": form["durum"], **alanlar},
         )
-        yanit.raise_for_status()
+        yaniti_denetle(yanit)
         yeni = re.search(r'ViewState[^>]*><!\[CDATA\[(.*?)\]\]>', yanit.text, re.S)
         if yeni:
             form["durum"] = yeni.group(1)
@@ -135,7 +150,7 @@ def sorgula(
     if sure_doldu():
         raise SureDoldu("süre bütçesi doldu")
     sayfa = oturum.get(rapor.adres, timeout=ZAMAN_ASIMI)
-    sayfa.raise_for_status()
+    yaniti_denetle(sayfa)
     form = formu_coz(sayfa.text, marka, yakit)
     secilen = {
         form["form"]: form["form"],
@@ -169,20 +184,58 @@ def sorgula(
     return satirlar
 
 
+def en_yenileri_oku(
+    marka: str, yakit: str, baslangic: date, bitis: date, sure_doldu: Callable[[], bool], rapor: Rapor,
+    oturum: Any, sor: Callable[..., list[Satir]] = sorgula,
+) -> list[Satir]:
+    """Her bölgenin en yeni bildirimini içeren satırlar; eski günlere ancak eksik bölge varsa bakılır.
+
+    Dar aralık yanlış fiyat veremez: yeniden eskiye gidilir, bir bölgenin ilk bulunan günü en yenisidir.
+    """
+    satirlar: list[Satir] = []
+    son = bitis
+    for ilk in [*(g for gun in KADEMELER_GUN if (g := bitis - timedelta(days=gun)) > baslangic), baslangic]:
+        satirlar += sor(marka, yakit, ilk, son, sure_doldu, rapor, oturum)
+        if len({satir["Il"] for satir in satirlar}) >= BOLGE_SAYISI:
+            break
+        son = ilk - timedelta(days=1)
+    return satirlar
+
+
+def _red_kaydi() -> Path:
+    return Path(tempfile.gettempdir()) / RED_DOSYASI
+
+
+def reddedildi_mi() -> bool:
+    """Sayfa bu makineyi son RED_SURESI_SN içinde reddetti mi."""
+    try:
+        return time.time() - _red_kaydi().stat().st_mtime < RED_SURESI_SN
+    except OSError:
+        return False
+
+
 def bildirimleri_oku(
     markalar: Iterable[str], yakitlar: Iterable[str], baslangic: date, bitis: date,
     sure_doldu: Callable[[], bool] = lambda: False, rapor: Rapor = AKARYAKIT,
-    sor: Callable[..., list[Satir]] = sorgula,
+    oku: Callable[..., list[Satir]] = en_yenileri_oku,
 ) -> list[Satir]:
-    """Bütün marka × yakıt sorgularının satırları; düşen sorgu uyarıyla atlanır."""
-    def dene(istek: tuple[str, str]) -> list[Satir]:
-        try:
-            return sor(*istek, baslangic, bitis, sure_doldu, rapor)
-        except Exception as exc:  # ağ, HTTP ya da değişen sayfa: yalnızca bu sorgu düşer
-            print(f"[WARN] EPDK sorgu sayfası {' '.join(istek)} okunamadı: {exc}")
-            return []
-
+    """Marka × yakıt sorgularının satırları. Düşen sorgu uyarıyla atlanır, ret kalanları da durdurur."""
+    if reddedildi_mi():
+        print("[WARN] EPDK sorgu sayfası bu makineyi az önce reddetti; yeniden sorulmadı.")
+        return []
+    oturum = build_session(total_retries=1)
+    satirlar: list[Satir] = []
     yakitlar = list(yakitlar)
-    istekler = [(marka, yakit) for marka in markalar for yakit in yakitlar]
-    with ThreadPoolExecutor(ES_ZAMANLI) as havuz:
-        return [satir for satirlar in havuz.map(dene, istekler) for satir in satirlar]
+    for marka, yakit in ((marka, yakit) for marka in markalar for yakit in yakitlar):
+        try:
+            satirlar += oku(marka, yakit, baslangic, bitis, sure_doldu, rapor, oturum)
+        except ErisimReddi as exc:
+            _red_kaydi().touch()
+            print(f"[FAIL] EPDK sorgu sayfası isteği reddetti, kalan sorgular gönderilmedi: {exc}")
+            break
+        except SureDoldu as exc:
+            print(f"[WARN] EPDK sorgu sayfası: {exc}, {marka} {yakit} ve sonrası okunmadı.")
+            break
+        except Exception as exc:  # ağ, HTTP ya da değişen sayfa: yalnızca bu sorgu düşer
+            print(f"[WARN] EPDK sorgu sayfası {marka} {yakit} okunamadı: {exc}")
+    return satirlar

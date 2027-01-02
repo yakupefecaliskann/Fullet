@@ -1,3 +1,5 @@
+import os
+import tempfile
 import unittest
 import unittest.mock
 from datetime import date
@@ -33,6 +35,12 @@ def _tr(i, il="ANKARA", marka="SHELL", yakit="Motorin", fiyat="85.5", tarih="01.
         f'<td role="gridcell">{h}</td>' for h in (tarih, il, marka, yakit, fiyat)) + "</tr>"
 
 
+def setUpModule():
+    yama = unittest.mock.patch.object(s, "ISTEK_ARASI_SN", 0)
+    yama.start()
+    unittest.addModuleCleanup(yama.stop)
+
+
 class SahteOturum:
     """Sitenin davranışı: sorgu ilk 10 satırı ve toplamı, sayfalama istenen 10 satırı verir."""
 
@@ -41,7 +49,7 @@ class SahteOturum:
         self.istekler = []
 
     def _yanit(self, metin):
-        return unittest.mock.Mock(text=metin)
+        return unittest.mock.Mock(text=metin, status_code=200)
 
     def get(self, adres, **_):
         return self._yanit(self.sayfa)
@@ -109,18 +117,75 @@ class SorgulaTest(unittest.TestCase):
             self._sor(SahteOturum([_tr(i) for i in range(25)]), sure_doldu=lambda: next(kalan))
 
 
+class EnYenileriOkuTest(unittest.TestCase):
+    def _oku(self, bildirimler, baslangic=BAS):
+        """`bildirimler`: bölge adı → gün listesi. (satırlar, sorulan aralıklar) döner."""
+        araliklar = []
+
+        def sor(marka, yakit, bas, bit, *_):
+            araliklar.append((bas, bit))
+            return [{"Il": il, "Tarih": gun.isoformat()} for il, gunler in bildirimler.items()
+                    for gun in gunler if bas <= gun <= bit]
+
+        return s.en_yenileri_oku("SHELL", "Motorin", baslangic, BIT, bool, s.AKARYAKIT, None, sor), araliklar
+
+    def test_butun_bolgeler_bulununca_eski_gunler_sorulmaz(self):
+        satirlar, araliklar = self._oku({f"IL{i}": [BIT, date(2026, 12, 20)] for i in range(s.BOLGE_SAYISI)})
+        self.assertEqual((len(satirlar), araliklar), (s.BOLGE_SAYISI, [(date(2027, 1, 1), BIT)]))
+
+    def test_eksik_bolge_icin_geriye_gidilir_ayni_gun_iki_kez_sorulmaz(self):
+        iller = {f"IL{i}": [BIT] for i in range(s.BOLGE_SAYISI - 1)}
+        satirlar, araliklar = self._oku({**iller, "VAN": [date(2026, 12, 25)]})
+        self.assertEqual(len(satirlar), s.BOLGE_SAYISI)
+        self.assertEqual(araliklar, [(date(2027, 1, 1), BIT), (date(2026, 12, 29), date(2026, 12, 31)),
+                                     (date(2026, 12, 23), date(2026, 12, 28))])
+
+    def test_hic_bulunmayan_bolgede_baslangicta_durulur(self):
+        _, araliklar = self._oku({})
+        self.assertEqual(araliklar[-1], (BAS, date(2026, 12, 22)))
+        self.assertEqual(sum((bit - bas).days + 1 for bas, bit in araliklar), (BIT - BAS).days + 1)
+
+
 class BildirimleriOkuTest(unittest.TestCase):
-    def test_dusen_sorgu_oburlerini_durdurmaz(self):
-        def sor(marka, yakit, bas, bit, sure_doldu, rapor):
-            if (marka, yakit) == ("OPET", "Motorin"):
-                raise ConnectionError("503")
+    def setUp(self):
+        klasor = tempfile.TemporaryDirectory()
+        self.addCleanup(klasor.cleanup)
+        yama = unittest.mock.patch.object(s.tempfile, "gettempdir", return_value=klasor.name)
+        yama.start()
+        self.addCleanup(yama.stop)
+
+    def _oku(self, hatalar):
+        """`hatalar`: (marka, yakıt) → istisna. (satırlar, sorulan sorgular) döner."""
+        sorulan = []
+
+        def oku(marka, yakit, *_):
+            sorulan.append((marka, yakit))
+            if (marka, yakit) in hatalar:
+                raise hatalar[(marka, yakit)]
             return [{"FirmaMarkasi": marka, "YakitTipi": yakit}]
 
-        with unittest.mock.patch("builtins.print") as yazdir:
-            satirlar = s.bildirimleri_oku(["SHELL", "OPET"], ["Benzin", "Motorin"], BAS, BIT, sor=sor)
-        self.assertEqual([tuple(x.values()) for x in satirlar],
-                         [("SHELL", "Benzin"), ("SHELL", "Motorin"), ("OPET", "Benzin")])
-        self.assertIn("OPET Motorin okunamadı", yazdir.call_args.args[0])
+        with unittest.mock.patch("builtins.print"):
+            satirlar = s.bildirimleri_oku(["SHELL", "OPET"], ["Benzin", "Motorin"], BAS, BIT, oku=oku)
+        return [tuple(x.values()) for x in satirlar], sorulan
+
+    def test_dusen_sorgu_oburlerini_durdurmaz(self):
+        satirlar, sorulan = self._oku({("SHELL", "Motorin"): ConnectionError("503")})
+        self.assertEqual(satirlar, [("SHELL", "Benzin"), ("OPET", "Benzin"), ("OPET", "Motorin")])
+        self.assertEqual(len(sorulan), 4)
+
+    def test_ret_kalan_sorgulari_ve_sonraki_sureci_durdurur(self):
+        ret = {("SHELL", "Motorin"): s.ErisimReddi("HTTP 418")}
+        self.assertEqual(self._oku(ret), ([("SHELL", "Benzin")], [("SHELL", "Benzin"), ("SHELL", "Motorin")]))
+        self.assertEqual(self._oku({}), ([], []))
+
+    def test_eski_ret_yeniden_denemeyi_engellemez(self):
+        self._oku({("SHELL", "Benzin"): s.ErisimReddi("HTTP 418")})
+        eski = s.time.time() - s.RED_SURESI_SN - 1
+        os.utime(s._red_kaydi(), (eski, eski))
+        self.assertEqual(len(self._oku({})[0]), 4)
+
+    def test_sure_dolunca_kalan_sorulmaz(self):
+        self.assertEqual(len(self._oku({("SHELL", "Benzin"): s.SureDoldu("süre doldu")})[1]), 1)
 
 
 if __name__ == "__main__":

@@ -46,7 +46,7 @@ from typing import Any, Mapping
 
 import epdk_lpg
 import zam_tespiti
-from freshness import parse_timestamp
+from freshness import now_utc, parse_timestamp
 from il_adlari import il_adi
 
 SURUM = 1
@@ -128,20 +128,29 @@ def _lpg_alarmlari(sorunlu: list[str], iller: Mapping[str, Any]) -> None:
 
     if is_write_allowed():
         epdk_lpg.alarmlari_guncelle(sorunlu, iller, create_system_alert, resolve_system_alerts)
+        epdk_lpg.po_lpgsini_denetle(iller, create_system_alert, resolve_system_alerts)
 
 
-def main(argv: list[str] | None = None, istemci=None, lpg_oku=epdk_lpg.tarifeyi_oku) -> int:
+def _lpg_oku(onceki: Mapping[str, Any]) -> tuple[epdk_lpg.Tarife, list[str]]:
+    """Servisten okur; EPDK'nın sorgu sayfasına ancak taşınacak fiyat eskidiyse gider."""
+    if epdk_lpg.sayfa_gerekli(onceki, now_utc()):
+        return epdk_lpg.tarifeyi_oku()
+    return epdk_lpg.tarifeyi_oku(yedek=lambda *_: {})
+
+
+def main(argv: list[str] | None = None, istemci=None, lpg_oku=_lpg_oku) -> int:
     parser = argparse.ArgumentParser(description="Zam akışı ve il fiyat özeti yayın dosyaları (salt okuma).")
     zam_tespiti.gun_argumani(parser)
     parser.add_argument("--klasor", required=True, help="yayın dosyalarının yazılacağı klasör (ör. yayin/v1)")
     parser.add_argument("--onceki", help="önceki yayının klasörü (ör. yayin-son/v1); okunamayan LPG oradan taşınır")
     args = parser.parse_args(argv)
 
-    tarife, sorunlu = lpg_oku()
+    onceki = onceki_iller(args.onceki)
+    tarife, sorunlu = lpg_oku(onceki)
     ozet = zam_tespiti.ozet_oku(istemci, args.gun, partial(epdk_lpg.il_satirlari, tarife))
     if ozet is None:
         return 1
-    tasinan = epdk_lpg.eksikleri_tasi(ozet["iller"], onceki_iller(args.onceki), parse_timestamp(ozet["olusturma"]))
+    tasinan = epdk_lpg.eksikleri_tasi(ozet["iller"], onceki, parse_timestamp(ozet["olusturma"]))
     if tasinan:
         print(f"[INFO] {tasinan} il × marka LPG fiyatı önceki yayından taşındı.")
     _lpg_alarmlari(sorunlu, ozet["iller"])

@@ -5,8 +5,8 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from column_mapping import prices_from_row, resolve_fuel_columns
-from http_utils import HTTP, scrape_targets
+from column_mapping import prices_from_row, resolve_fuel_columns, tablo_satirlari
+from http_utils import HTTP, scrape_targets, yaniti_denetle
 from db_utils import finish_bot_run, save_regional_prices_to_supabase
 from normalization import PROVINCES, covered_provinces, normalize_city, normalize_province
 
@@ -26,7 +26,7 @@ def _price_page_urls():
         headers=HEADERS,
         timeout=(5, 30),
     )
-    response.raise_for_status()
+    yaniti_denetle(response)
     soup = BeautifulSoup(response.text, "html.parser")
     urls = []
     seen = set()
@@ -63,7 +63,7 @@ def _city_from_page(soup, url):
 
 def _parse_city_page(url):
     response = HTTP.get(url, headers=HEADERS, timeout=(5, 30))
-    response.raise_for_status()
+    yaniti_denetle(response)
     soup = BeautifulSoup(response.text, "html.parser")
     city = _city_from_page(soup, url)
     if not city:
@@ -73,28 +73,18 @@ def _parse_city_page(url):
     if table is None:
         return []
 
-    rows = table.select("tr")
-    if not rows:
-        return []
-    header_row = next((row for row in rows if row.find_all("th")), rows[0])
-    header_cells = [
-        cell.get_text(" ", strip=True) for cell in header_row.find_all(["th", "td"])
-    ]
+    headers, rows = tablo_satirlari(table)
     # Sabit indeks yerine başlıktan çözüm. TP tablosunda iki ayrı "MOTORİN
     # (TL/LT)" kolonu var (ikisi de aynı değeri taşıyor) ve kilogram bazlı
     # ürünler (KALORİFER, FUEL OIL, Y.K. FUEL OIL) birim kapısıyla eleniyor.
-    column_map = resolve_fuel_columns(header_cells)
+    column_map = resolve_fuel_columns(headers)
     if not column_map:
         print(f"[WARN] TP {city}: yakıt kolonu eşleşmedi, sayfa atlandı.")
         return []
 
     parsed = []
     normalized_city = normalize_city(city)
-    for row in rows[1:]:
-        cols = [cell.get_text(" ", strip=True) for cell in row.select("td")]
-        if len(cols) < 4:
-            continue
-
+    for cols in rows:
         district = cols[0].strip()
         normalized_district = normalize_city(district)
         if not normalized_district or normalized_district == normalized_city:

@@ -15,8 +15,8 @@ ilde 0–4 kuruş içinde aynıydı. 25 Aralık'ta Opet 82 bölgenin tamamında 
 164 değerin 158'i 0–5 kuruş içinde, en büyük fark 26 kuruş (Muğla benzin;
 döküm BACKEND_RUNBOOK §10.3).
 
-Servis okunamayan bölge bırakırsa aynı bildirimler EPDK'nın herkese açık sorgu
-sayfasından tamamlanır (epdk_sayfa.py); servis dönünce yine servisten okunur.
+Servis okunamayan bölge bırakırsa Shell ve Opet'in bildirimleri EPDK'nın herkese açık
+sorgu sayfasından tamamlanır (epdk_sayfa.py); servis dönünce yine servisten okunur.
 
 Sınırlar:
 - Fiyat il düzeyindedir; İstanbul iki yakadır (341 Anadolu, 342 Avrupa).
@@ -41,7 +41,7 @@ from typing import Any, Callable, Iterable
 
 import epdk_sayfa
 import epdk_soap
-from http_utils import HTTP
+from http_utils import HTTP, ErisimReddi
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -66,9 +66,10 @@ KAYNAKLAR = {
     "Opet": "epdk.gov.tr/bildirim/opet",
 }
 
-# Fiyatı kendi sitesinden okunan markalar. Bildirimleri her koşuda aynı yanıttan
-# okunup YEDEK_DOSYASI_DEGISKENI'ndeki dosyaya yazılır; markanın kendi botu düşerse
-# yedek_fiyat.py kullanır. "T", Türkiye Petrolleri'dir: 25 Aralık 2026'da 29 bölgenin
+# Fiyatı kendi sitesinden okunan markalar. Servisin yanıtında bu markalar da vardır;
+# YEDEK_DOSYASI_DEGISKENI'ndeki dosyaya yazılır, markanın kendi botu düşerse
+# yedek_fiyat.py kullanır. Servis kapalıyken sorgu sayfasına yalnızca botu düşen marka
+# sorulur (yedek_fiyat.sayfadan_tamamla). "T", Türkiye Petrolleri'dir: 25 Aralık 2026'da 29 bölgenin
 # hepsinde tppd.com.tr fiyatlarıyla kuruşu kuruşuna aynıydı.
 YEDEK_MARKALAR = {
     "PO": "Petrol Ofisi",
@@ -86,6 +87,7 @@ YEDEK_KAYNAKLAR = {
 YEDEK_DOSYASI_DEGISKENI = "FULLET_EPDK_YEDEK"
 
 SERVIS_ALARMI = "EPDK servisi kapalı, fiyatlar yedekten geliyor"
+KESINTI_ALARMI = "EPDK'nın iki yolu da kapalı, Shell ve Opet yenilenemiyor"
 
 # EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
 # pompadaki standart ürün değildir, alınmaz.
@@ -277,10 +279,19 @@ def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
     return yaniti_coz(epdk_soap.sor(oturum, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, bolge_kodu))
 
 
-def sayfadan_oku(bugun: date, sure_doldu: Callable[[], bool]) -> list[Bildirim]:
-    """Altı markanın bildirimleri. Shell ve Opet önce sorulur: başka kaynakları yok, süre dolarsa kesilen yedekler olur."""
+def sayfadan_oku(bugun: date, sure_doldu: Callable[[], bool],
+                 markalar: Iterable[str] = tuple(MARKALAR)) -> list[Bildirim]:
+    """`markalar`ın (EPDK adıyla) sorgu sayfasındaki bildirimleri.
+
+    Öntanımlı olarak yalnızca başka kaynağı olmayan Shell ve Opet sorulur.
+    """
     return satirlari_coz(epdk_sayfa.bildirimleri_oku(
-        [*MARKALAR, *YEDEK_MARKALAR], YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
+        markalar, YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
+
+
+def kayitlari_kur(bildirimler: Iterable[Bildirim], bugun: date) -> list[dict[str, Any]]:
+    """Yazılabilir il kayıtları: en yeni bildirim, aykırı fiyat ve eksik yakıt ayıklanmış."""
+    return tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
 
 
 def kazi(
@@ -299,7 +310,7 @@ def kazi(
     Bir bölgenin hatası koşuyu durdurmaz: düşen bölgeler sonda bir kez daha sorulur,
     yine okunamazsa o ilin fiyatı bu koşuda tazelenmez.
     Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
-    görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
+    görünür. Servis isteği reddederse, ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
     SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz. Sonunda okunamayan bölge kaldıysa
     `yedek` kaynağın bildirimleri eklenir; aynı bütçeyi kullanır ve yanıt veren bölge
     sayısını değiştirmez (o sayı servisin durumudur).
@@ -309,10 +320,15 @@ def kazi(
     baslangic = saat()
     bildirimler: list[Bildirim] = []
     bolge_illeri: dict[str, set[str]] = {}
+    reddedilen: list[str] = []
 
     def dene(kod: str) -> list[Bildirim] | None:
         try:
             return sor(kod)
+        except ErisimReddi as exc:
+            reddedilen.append(kod)
+            print(f"[WARN] EPDK servisi bölge {kod} isteğini reddetti: {exc}")
+            return None
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
             print(f"[WARN] EPDK bölge {kod} okunamadı: {exc}")
             return None
@@ -323,6 +339,9 @@ def kazi(
         dusen = []
         for bas in range(0, len(kodlar), es_zamanli):
             kalan = len(kodlar) - bas
+            if reddedilen:
+                print(f"[FAIL] EPDK servisi isteği reddediyor; kalan {kalan} bölge sorulmadı.")
+                return []
             if ardisik_hata >= ARDISIK_HATA_SINIRI:
                 print(f"[FAIL] EPDK: {ardisik_hata} bölge üst üste okunamadı, servis "
                       f"erişilemez sayıldı; kalan {kalan} bölge sorulmadı.")
@@ -345,13 +364,13 @@ def kazi(
 
     with ThreadPoolExecutor(es_zamanli) as havuz:
         dusen = gruplari_sor(havuz, bolgeler)
-        if bolge_illeri:  # hiçbiri okunamadıysa servis kapalıdır
+        if bolge_illeri and not reddedilen:  # hiçbiri okunamadıysa servis kapalıdır
             gruplari_sor(havuz, dusen)
     yedekten: list[Bildirim] = []
     if len(bolge_illeri) < len(bolgeler):
         yedekten = yedek(bugun, lambda: saat() - baslangic > SURE_BUTCESI_SN)
         bildirimler.extend(yedekten)
-    kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
+    kayitlar = kayitlari_kur(bildirimler, bugun)
     for marka in MARKALAR.values():
         fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
         if yedekten:  # sorgu sayfası bölge kodu vermez: eksikler yalnızca sayılır
@@ -388,11 +407,20 @@ def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[...
 
 def servis_alarmi(yanit_veren: int, fiyatli: int, hedef: int, alarm_ac: Callable[..., None],
                   alarm_kapat: Callable[..., None]) -> None:
-    """Servis hiç yanıt vermiyorken fiyatların yedekten sürdüğünü bildirir.
+    """Servis hiç yanıt vermiyorken fiyatların yedekten sürdüğünü ya da yedeğin de kapalı olduğunu bildirir.
 
     Yedek çalışınca bot başarılı sayılır ve kendi alarmı kapanır; bu kayıt olmasa
-    kesinti görünmez kalırdı. Yedek de boşsa botun kendi alarmı yeter.
+    kesinti görünmez kalırdı. Yedek de boşsa "epdk_bot.py failed" ne olduğunu ve ne
+    kadar süre kaldığını söylemez.
     """
+    if yanit_veren or fiyatli:
+        alarm_kapat(source="epdk", title=KESINTI_ALARMI)
+    else:
+        alarm_kapat(source="epdk", title=SERVIS_ALARMI)
+        alarm_ac(severity="error", source="epdk", title=KESINTI_ALARMI,
+                 message="EPDK'nın servisi de sorgu sayfası da yanıt vermedi. Shell ve Opet'te son doğrulanan fiyat "
+                         "18 saat sonra \"eski\" işaretlenir, 48 saat sonra gizlenir. Öbür dört marka kendi "
+                         "sitesinden geliyor. Her koşuda yeniden denenir.")
     if yanit_veren:
         alarm_kapat(source="epdk", title=SERVIS_ALARMI)
     elif fiyatli:

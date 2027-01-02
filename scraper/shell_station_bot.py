@@ -33,6 +33,7 @@ import html
 import json
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -40,6 +41,7 @@ from urllib.parse import urljoin
 
 import requests
 
+from http_utils import ErisimReddi, yaniti_denetle
 from normalization import PROVINCES, normalize_city
 from station_inventory_common import envanteri_isle
 
@@ -94,13 +96,22 @@ def _page_props(text):
     )
 
 
+# Site bir isteği reddederse sıradaki ~1.800 sayfa da sorulmaz (iş parçacıkları paylaşır).
+_reddedildi = threading.Event()
+
+
 def _get(url):
     last_error = None
     for attempt in range(3):
+        if _reddedildi.is_set():
+            raise ErisimReddi("site bu koşuda isteği reddetti, kalan sayfalar sorulmadı")
         try:
             response = requests.get(url, headers=HEADERS, timeout=30)
-            response.raise_for_status()
+            yaniti_denetle(response)
             return response.text
+        except ErisimReddi:
+            _reddedildi.set()
+            raise
         except Exception as exc:
             last_error = exc
             time.sleep(1 + attempt)

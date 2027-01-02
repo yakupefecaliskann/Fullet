@@ -3,7 +3,7 @@ from datetime import datetime
 
 from bs4 import BeautifulSoup
 
-from column_mapping import describe_column_map, prices_from_row, resolve_fuel_columns
+from column_mapping import describe_column_map, prices_from_row, resolve_fuel_columns, tablo_satirlari
 from http_utils import HTTP
 from db_utils import finish_bot_run, save_to_supabase
 from normalization import PROVINCES, covered_provinces
@@ -12,18 +12,6 @@ try:
     sys.stdout.reconfigure(encoding="utf-8")
 except AttributeError:
     pass
-
-
-def _header_cells(table):
-    """Tablonun başlık satırındaki metinleri döner (th varsa th, yoksa ilk tr)."""
-    rows = table.select("tr")
-    if not rows:
-        return []
-    header_row = next((row for row in rows if row.find_all("th")), rows[0])
-    return [
-        cell.get_text(" ", strip=True)
-        for cell in header_row.find_all(["th", "td"])
-    ]
 
 
 def scrape_data():
@@ -46,20 +34,14 @@ def scrape_data():
 
         # Sabit kolon indeksi yerine başlık metninden çözüm (yol haritası S1-2):
         # kaynak tabloya kolon eklendiğinde sessizce yanlış ürün okunmasın.
-        column_map = resolve_fuel_columns(_header_cells(table))
+        headers, rows = tablo_satirlari(table)
+        column_map = resolve_fuel_columns(headers)
         print(f"[INFO] Petrol Ofisi kolon eşlemesi: {describe_column_map(column_map)}")
         if not column_map:
             print("[WARN] Petrol Ofisi: yakıt kolonu eşleşmedi, kazıma durduruldu.")
             return scraped_data
 
-        rows = table.select("tr")
-        for row in rows:
-            cols = [cell.get_text(" ", strip=True) for cell in row.find_all("td")]
-            if len(cols) < 3:
-                continue
-            if cols[0].lower() in ("şehir", "sehir"):
-                continue
-
+        for cols in rows:
             city = cols[0]
             prices = prices_from_row(cols, column_map)
             if not prices:

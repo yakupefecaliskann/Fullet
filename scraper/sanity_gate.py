@@ -5,7 +5,7 @@ Shell LPG hatası (yol haritası S1-1) aylarca fark edilmedi çünkü hiçbir ka
 0 < fiyat < 300 kontrolü yapıyor; kilogram başına fuel oil fiyatı (38,51) bu
 aralığa rahatça giriyor ve litre başına LPG diye yazılıyordu.
 
-Bu modül üç kural ve bir referans düzeltmesi uygular. Ana kural:
+Bu modül beş kural ve bir referans düzeltmesi uygular. Ana kural:
 
     Bir markanın bir yakıttaki MEDYANI, aynı yakıtta diğer markaların
     medyanından %10'dan fazla sapıyorsa -> o yakıt YAZILMAZ, critical alarm.
@@ -44,6 +44,21 @@ otogaz verdi: İstanbul MERKEZ-ANADOLU = 69,64 TL. Piyasa 45,90 TL'ydi (PO
 aynı gün 45,90-46,59). Ülke medyanı kuralı bunu göremez çünkü TEK satırdır
 (MIN_SAMPLES_FOR_GATE altında). Ama aynı satırdaki benzin 74,80 TL'ydi:
 LPG/benzin = 0,93, otogazın hiçbir zaman görmediği bir oran.
+
+Dördüncü kural KOLON KARIŞMASIdır (2 Ocak 2027, arıza provası):
+
+    Markanın motorin-benzin farkı piyasadakinin çeyreğinden azsa ya da tersse, öbür
+    markalardan SIBLING_SUSPICION_DEVIATION'dan fazla sapan yakıt yazılmaz.
+
+Benzinle motorin arasında %9 fark var: sütunlar yer değiştirse ya da aynı sütun iki kez
+okunsa her iki yakıt da %10'luk ana eşiğin altında kalıyor, 81 ilde yanlış fiyat yazılıyordu.
+
+Beşinci kural TEK İLDE BOZUK FİYATtır (aynı prova):
+
+    Markanın kendi iller medyanından AYKIRI_IL_ORANI'ndan fazla sapan ya da iki yakıtı
+    karışmış kaynak satırı yazılmaz, uyarı açılır; o ilin kayıtlı fiyatına dokunulmaz.
+
+Ülke medyanı tek ili göremez: benzini 57,50 gelen bir il "en ucuz" diye yayına giriyordu.
 
 Referans düzeltmesi BAĞIMSIZ GÖZLEMdir (aynı vaka): 69,64 ilk kez 11 Aralık
 2026'da yazıldı; il yedeği (db_utils._apply_province_fallback_prices) onu
@@ -117,6 +132,16 @@ SIBLING_SUSPICION_DEVIATION = 0.03
 # silinmez, korunur (bkz. apply_sanity_gate).
 LPG_TO_GASOLINE_MIN_RATIO = 0.30
 LPG_TO_GASOLINE_MAX_RATIO = 0.85
+
+# Kolon karışması: piyasada iki yakıtın arası bundan azsa fark bir şey söylemez, kural uygulanmaz.
+KARISMA_EN_AZ_FARK = 0.04
+# Markanın farkı piyasadakinin bu oranının altındaysa (ters fark eksidir) sütunlar karışmıştır.
+KARISMA_ORANI = 0.25
+
+# Bir ilin fiyatı, markanın iller medyanından en çok bu kadar sapabilir. 2 Ocak 2027'de altı markanın
+# en büyük gerçek sapması benzin ve motorinde %2,6, istasyona yazılan LPG'de %3,6'ydı; pay, zam gecesi
+# illerin yarısı yeni fiyata geçmişken okunan sayfa içindir.
+AYKIRI_IL_ORANI = 0.10
 
 # Piyasa teyidi: iki markanın yeni medyanı en çok bu oranda ayrışabilir (markalar
 # arası olağan fark kuruş düzeyindedir) ve reddedilen fiyat bu süre sonra teyit sayılmaz.
@@ -315,6 +340,46 @@ def _gate_lpg_ratio(
     return [item for item in without_lpg if item["fiyatlar"]], True
 
 
+def _karismis(benzin: float | None, motorin: float | None, ref_benzin: float | None, ref_motorin: float | None) -> bool:
+    """İki yakıtın arası, beklenen farka göre ters mi ya da kapanmış mı (KOLON KARIŞMASI)."""
+    if not (benzin and motorin and ref_benzin and ref_motorin):
+        return False
+    beklenen = ref_motorin - ref_benzin
+    return abs(beklenen) >= KARISMA_EN_AZ_FARK * ref_benzin and (motorin - benzin) / beklenen < KARISMA_ORANI
+
+
+def _aykiri_illeri_ayikla(items: list[dict[str, Any]], brand: str) -> list[dict[str, Any]]:
+    """TEK İLDE BOZUK FİYAT kuralı: aykırı satırı bütünüyle atar, uyarıyı açar ya da kapatır.
+
+    Yalnız bozuk yakıt atılsaydı süpürge onu "raporlanmadı" sayıp kayıtlı doğru fiyatı gizlerdi.
+    """
+    medyan = {fuel: statistics.median(values) for fuel, values in _incoming_medians(items).items()
+              if len(values) >= MIN_SAMPLES_FOR_GATE}
+    kept, dropped = [], []
+    for item in items:
+        prices = item["fiyatlar"]
+        aykiri = [f"{fuel} {price} (medyan {medyan[fuel]:.2f})" for fuel, price in prices.items()
+                  if fuel in medyan and abs(price - medyan[fuel]) > AYKIRI_IL_ORANI * medyan[fuel]]
+        if not aykiri and _karismis(prices.get("Kursunsuz 95"), prices.get("Motorin"),
+                                    medyan.get("Kursunsuz 95"), medyan.get("Motorin")):
+            aykiri = [f"benzin {prices['Kursunsuz 95']} ve motorin {prices['Motorin']} karışmış"]
+        if aykiri:
+            dropped.append(" / ".join(p for p in (item.get("il"), item.get("ilce")) if p) + ": " + ", ".join(aykiri))
+        else:
+            kept.append(item)
+    source, title = f"sanity_gate_il:{brand}", f"{brand}: bazı illerde bozuk fiyat geldi, yazılmadı"
+    if not dropped:
+        resolve_system_alerts(source=source)
+        return items
+    message = (f"{brand}: {len(dropped)} kaynak satırının fiyatı markanın öbür illerinden kopuk. Bu satırlar "
+               f"yazılmadı, kayıtlı fiyatları 18 saat sonra eski, 48 saat sonra gizli olur. "
+               f"Örnek: {'; '.join(dropped[:3])}")
+    print(f"[WARN] {message}")
+    create_system_alert(severity="warning", source=source, title=title, message=message,
+                        metadata={"brand": brand, "rows": dropped[:20]})
+    return kept
+
+
 def _incoming_medians(items: Iterable[dict[str, Any]]) -> dict[str, list[float]]:
     by_fuel: dict[str, list[float]] = {}
     for item in items:
@@ -461,6 +526,20 @@ def check_fuel_sanity(
             )
             rejected.add(fuel)
 
+    # KOLON KARIŞMASI: kendi referansını tutan ya da teyit edilen yakıt doğru sütundur, yazılır.
+    cift = ("Kursunsuz 95", "Motorin")
+    gelen = [statistics.median(incoming[fuel]) if len(incoming.get(fuel, ())) >= MIN_SAMPLES_FOR_GATE else None
+             for fuel in cift]
+    if _karismis(*gelen, *(reference.get(fuel) for fuel in cift)):
+        for fuel in cift:
+            if sapmalar.get(fuel, 0.0) > supheli_esik and fuel not in teyitli and fuel not in rejected:
+                rejected.add(fuel)
+                reasons[fuel] = (
+                    f"{brand} benzin medyanı {gelen[0]:.2f}, motorin medyanı {gelen[1]:.2f} TL; öbür markalarda "
+                    f"{reference[cift[0]]:.2f} ve {reference[cift[1]]:.2f} TL. İki sütun karışmış olabilir; "
+                    f"{fuel} YAZILMADI."
+                )
+
     return rejected, reasons
 
 
@@ -490,6 +569,7 @@ def apply_sanity_gate(
     # Satır içi oran kontrolü medyan kuralından ÖNCE çalışır: bozuk tek bir
     # satır hem gelen medyanı kirletmesin hem de kapıdan sızmasın.
     items, lpg_systematic = _gate_lpg_ratio(items, brand)
+    items = _aykiri_illeri_ayikla(items, brand)
 
     reference_source = f"sanity_gate_referans:{brand}"
     try:
