@@ -12,6 +12,10 @@ def _secim(ad, *degerler):
     return f'<select id="{ad}" name="{ad}">' + "".join(f'<option value="{d}">{d}</option>' for d in degerler) + "</select>"
 
 
+def _tr_lpg(i, il="ANKARA", unvan="X &amp; Y A.Ş."):
+    return f'<tr data-ri="{i}">' + "".join(f"<td>{h}</td>" for h in (il, unvan, "Otogaz", "48.1", "03.12.2026")) + "</tr>"
+
+
 SAYFA = (
     f'<form id="{F}"><input type="hidden" name="{F}" value="{F}" />'
     f'<input id="a" name="{F}:t1" type="text" size="10" aria-required="true" />'
@@ -81,6 +85,15 @@ class SorgulaTest(unittest.TestCase):
             with self.subTest(ad), self.assertRaises(ValueError):
                 self._sor(oturum)
 
+    def test_lpg_raporunda_dagitici_unvanla_bulunur_lisans_numarasiyla_sorulur(self):
+        sayfa = (SAYFA.replace('<option value="SHELL">SHELL<', '<option value="LPG-DAĞ/1">X &amp; Y A.Ş.<')
+                 .replace("Motorin", "Otogaz"))
+        oturum = SahteOturum([_tr_lpg(0)], sayfa=sayfa)
+        satir, = s.sorgula("X & Y A.Ş.", "Otogaz", BAS, BIT, rapor=s.LPG, oturum=oturum)
+        self.assertEqual(satir, {"Il": "ANKARA", "FirmaMarkasi": "X & Y A.Ş.", "YakitTipi": "Otogaz",
+                                 "Fiyat": "48.1", "Tarih": "2026-12-03"})
+        self.assertEqual(oturum.istekler[0][f"{F}:m"], "LPG-DAĞ/1")
+
     def test_kayit_yoksa_bos_doner(self):
         self.assertEqual(self._sor(SahteOturum([])), [])
 
@@ -98,7 +111,7 @@ class SorgulaTest(unittest.TestCase):
 
 class BildirimleriOkuTest(unittest.TestCase):
     def test_dusen_sorgu_oburlerini_durdurmaz(self):
-        def sor(marka, yakit, bas, bit, sure_doldu):
+        def sor(marka, yakit, bas, bit, sure_doldu, rapor):
             if (marka, yakit) == ("OPET", "Motorin"):
                 raise ConnectionError("503")
             return [{"FirmaMarkasi": marka, "YakitTipi": yakit}]
