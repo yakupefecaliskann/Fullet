@@ -197,7 +197,7 @@ const KURALLAR = [
   [/^epdk_lpg$/, (alarm, { simdi }) => ({
     seviye: 'takip',
     baslik: `${alarm.title.split(':')[0]} LPG fiyatı yenilenemedi`,
-    etki: `Kullanıcılar son bilinen LPG fiyatını görüyor. Gece EPDK sitesi kapandığında olur, sabah düzelir.`,
+    etki: `Kullanıcılar son bilinen LPG fiyatını görüyor. Dağıtıcının sitesi ve EPDK birlikte kapalıyken olur.`,
     adimlar: bekle(simdi),
   })],
   [/^yayin$/, (alarm, { simdi }) => {

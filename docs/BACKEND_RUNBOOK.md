@@ -215,8 +215,8 @@ başarısız saymaz.
 
 Fiyat ve haber koşularının sonunda `scraper/yayin_verisi.py` veritabanından
 okur ve uygulamanın ve web sayfalarının okuyacağı durağan dosyaları üretir (alan
-tanımları modülün başında). Shell, Aytemiz ve TotalEnergies'in il LPG fiyatını EPDK'dan ekler
-(`epdk_lpg.py`); veritabanına yalnızca bu okumanın alarmını yazar:
+tanımları modülün başında). Shell, Aytemiz ve TotalEnergies'in il LPG fiyatını dağıtıcıların
+sitelerinden (`lpg_siteleri.py`), okunamayanı EPDK'dan (`epdk_lpg.py`) ekler; veritabanına yalnızca bu okumanın alarmını yazar:
 
 - `ozet.json`: zam akışı, haberden beklenen değişimler, il listesi;
 - `il/<il>.json`: il × yakıt × marka fiyatı, son değişim, son doğrulama.
@@ -413,8 +413,8 @@ kendiliğinden `visible` yapar.
 
 ## 7.1.1 Fiyat kaynağı düşerse otomatik yedek — `scraper/yedek_fiyat.py`
 
-EPDK servisi her yanıtında Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye
-Petrolleri'nin bildirimlerini de verir; `epdk_bot.py` bunları dosyaya yazar. Servis
+EPDK servisi her yanıtında Petrol Ofisi, TotalEnergies, Aytemiz, Türkiye
+Petrolleri ve (2 Ocak 2027'den beri) Shell'in bildirimlerini de verir; `epdk_bot.py` bunları dosyaya yazar. Servis
 kapalıysa sorgu sayfasına yalnızca botu düşen marka sorulur. Bu markalardan birinin botu iki denemede
 de düşerse (ya da kaynağı `known_outages.py`'de kapalıysa) `run_all_bots.py` aynı
 koşuda benzin ve motorinini EPDK'dan sürdürür. Bot düzelince sonraki koşu kendi
@@ -431,13 +431,19 @@ TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 - TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
 - EPDK 24-27 Aralık 2026 gecelerinin dördünde de en geç 00:25:30 sularında kısa süre kesildi. Bot
   bölgeleri beşerli sorar ki 00:20 koşusu kesintiden önce bitsin; kaçan bölge sonraki sağlam koşuda tazelenir.
-- Shell ve Opet: asıl kaynakları EPDK. EPDK 48 saat kapalı kalırsa fiyatları gizlenir.
+- Opet: asıl kaynağı EPDK. EPDK 48 saat kapalı kalırsa fiyatı gizlenir.
 
 Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatlar her fiyat
 koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`). Bot bazı
 illeri getiremediyse yalnızca o illerin 11 saattir doğrulanmayan fiyatları EPDK'dan
 sürdürülür (`[YEDEK]`). Bot çalışıp fiyatı çapraz doğrulamayı geçemezse de düşmüş
-sayılır ve yedek devreye girer. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
+sayılır ve yedek devreye girer. Opet'in kaynağı zaten EPDK olduğu için ikinci kaynağı yoktur.
+
+**Aytemiz'in iki sayfası.** 2 Ocak 2027 akşamı sitenin "Benzin Fiyatları" sayfası aylar öncesinin
+listesini gösterdi (64,79 TL); çapraz doğrulama yazdırmadı, fiyat EPDK'dan sürdü. Aynı sitenin
+arşivi güncel: 158 il × yakıtın 158'i yayındakiyle birebirdi. Bot artık sayfanın Ankara fiyatını
+arşivle karşılaştırır; %8'den çok saparsa ya da tablo yoksa bütün illeri arşivden okur
+(`aytemiz_arsiv.py`). Fark %8'in altındaysa sayfa geçerli sayılır.
 
 **Arıza provası.** `scraper/ariza_provasi.py` gerçek botları sahte siteler ve
 bellekteki bir veritabanıyla koşturur; ağa ve canlı veriye dokunmaz. Senaryolar
@@ -447,11 +453,12 @@ veritabanı hatası. Yeni bir kaynak ya da kural eklenince senaryosu da eklenir.
 
 Provanın gösterdiği, kapanmamış sınırlar (2 Ocak 2027):
 
-- Shell ve Opet'in EPDK dışında kaynağı yok; servis ve sayfa 48 saat kapalı kalırsa gizlenirler.
+- Opet'in EPDK dışında kaynağı yok: sitesi, fiyat API'si ve `llms.txt`'si GitHub'ın beş ayrı
+  sunucusunda da 403 verdi (2 Ocak 2027). Servis ve sayfa 48 saat kapalı kalırsa fiyatı gizlenir.
 - PO LPG'sinin yedeği yok. Yanlış sütun oran bandından geçerse (kalorifer yakıtı, 59,45 TL)
   yazılır; yayın adımı EPDK tarifeleriyle karşılaştırıp uyarı açar, durdurmaz: gerçek zam da
   bu kadar olabiliyor (2 Kasım 2026: %23).
-- Servis kapalıyken dört markanın ikinci kaynak karşılaştırması yapılamaz.
+- Servis kapalıyken beş markanın ikinci kaynak karşılaştırması yapılamaz.
 - Bir ildeki %10'un altında kalan bozuk fiyat ayırt edilemez.
 
 ## 7.1.2 Kapanan ve yanlış konumlu istasyonlar — `scraper/station_inventory_common.py`
@@ -624,7 +631,15 @@ Ya da Dashboard → Edge Functions → `fiyat-push` → Delete.
 Kaynağı kaybolmuyor: commit `224d200` içinde duruyor
 (`supabase/functions/fiyat-push/index.ts`, 3 Ağustos 2026'da depodan silinmişti).
 
-### 10.3 Shell fiyat kaynağı — ✅ EPDK (B9, Aralık 2026)
+### 10.3 Shell fiyat kaynağı — ✅ kendi sitesi (2 Ocak 2027), yedeği EPDK
+
+`shell_bot.py`, Shell'in halka açık pompa fiyat listesini (`pompafiyat.turkiyeshell.com`;
+shell.com.tr'nin "Akaryakıt Pompa Satış Fiyatları" sayfası buraya götürüyor) iki istekle
+ilçe ilçe okur. Ölçüm (2 Ocak 2027): 81 il, 450 ilçe; EPDK'dan gelen canlı fiyatla 2.654
+satırın 2.594'ü birebir, kalanı Muğla'da 10–20 kuruş (EPDK yalnızca il fiyatı verir). Liste
+21 günden eskiyse okunmaz. Bot düşerse §7.1.1'deki yedek EPDK'dan sürdürür; yedek Shell
+bildirimi yalnızca Opet'inkiyle kıyaslanır. Aşağısı 20 Aralık – 2 Ocak arasındaki EPDK dönemidir.
+
 
 Shell'in benzin ve motorin fiyatı `epdk_bot.py` ile EPDK'nın açık web servisinden
 (sorgu 72, il × marka) geliyor; kaynak etiketi `epdk.gov.tr/bildirim/shell`.
@@ -657,8 +672,8 @@ uygulanmış olmalı; hepsi tek dosyada, tek işlemde: `database/b9_canliya_hazi
    "Yükseliyor" görünür. `arsiv` şeması Data API'de açık değil, anon ve
    authenticated'ın erişimi kaldırıldı.
 
-Bot, güncel fiyatı çıkmayan bölgeleri marka marka listeler (`[WARN] EPDK Shell:
-güncel fiyatı olmayan ...`, `[WARN] EPDK Opet: ...`); tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
+`epdk_bot.py`, güncel fiyatı çıkmayan bölgeleri listeler (`[WARN] EPDK Opet:
+güncel fiyatı olmayan ...`); tek bir eksik bölge bile kapsamı %100'ün altına düşürür ve
 uyarı alarmı açar (`db_utils.MIN_TARGET_COVERAGE_BY_BOT`). Bir ilin fiyatı
 iller medyanından %10'dan fazla saparsa (`AYKIRI_ORAN`) ya da bir yakıtın son
 bildirimi 21 günden eskiyse (`MAX_BILDIRIM_YASI`) o il bu koşuda hiç yazılmaz
@@ -706,19 +721,18 @@ kalan 6 değer üç ilde: Muğla (benzin +26, motorin +18 kuruş), Balıkesir (+
 Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya da bildirim
 çıkmaz; fiyat geçmişine kuruşluk bir satır düşer (günlük kıpırtı da öyle yazılır).
 
-- Hedef artık marka × bölge: 2 × 82 = 164. Bir marka EPDK'dan tamamen kaybolursa
-  kapsam %50'ye iner ve uyarı alarmı açılır.
+- Hedef marka × bölge: Shell 2 Ocak 2027'de ayrılınca 82.
 - Servis kapalıysa (ilk kez 2 Ocak 2027, 503) aynı bildirimler EPDK'nın herkese açık
   sorgu sayfasından okunur: `epdk_sayfa.py`. 2 Ocak ölçümü: 82 bölge, iki marka, iki
   yakıt, 328 fiyatın 328'i birebir. Uyarı "EPDK servisi kapalı, fiyatlar yedekten
   geliyor" açılır ve servis dönünce kapanır. LPG'nin yedeği EPDK'nın LPG sorgu
   sayfasıdır (`epdk_lpg.sayfadan_oku`); taşınan fiyat 11 saat eskimeden sorulmaz.
-- Sayfanın yükü (2 Ocak 2027 ölçümü): koşu başına ~750 istekten 40'a indi. Yalnızca Shell
-  ve Opet sorulur, son günlerden başlanır, bütün bölgeler bulununca durulur; istekler tek
+- Sayfanın yükü (2 Ocak 2027 ölçümü): koşu başına ~750 istekten 40'a, Shell ayrılınca 20'ye
+  indi. Yalnızca Opet (ve botu düşen marka) sorulur, son günlerden başlanır, bütün bölgeler bulununca durulur; istekler tek
   tek ve aralıklı gider.
 - Sayfa ya da servis isteği reddederse (401, 403, 418, 429) kalan sorgular gönderilmez ve aynı
   koşuda bir daha denenmez. Red dolanılmaz. İlk ret 2 Ocak 19:02 koşusunda, ilk istekte geldi;
-  sebebi bilinmiyor. İkisi de kapalıysa "EPDK'nın iki yolu da kapalı" alarmı açılır.
+  aynı akşam beş ayrı GitHub sunucusunda ve 19:54 koşusunda sayfa açıktı: ret kalıcı değil. İkisi de kapalıysa "EPDK'nın iki yolu da kapalı" alarmı açılır.
 - `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
   kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
   istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.
@@ -819,11 +833,11 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `sanity_gate_referans:<marka>` | `<marka> fiyatı doğrulanamadı, yazılmadı` | Karşılaştırılacak markaların fiyatı okunamadı; marka o koşuda hiç yazılmadı. Sonraki başarılı okumada kapanır. |
 | `ops_report` | `<marka>: <sorun>` | Bir markanın her sorununun ayrı alarmı var; biri düzelince yalnızca o kapanır. |
 | `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
-| `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Shell ve Opet'te hata: fiyatları 48 saat sonra gizlenir. Öbür markalarda uyarı: fiyat kendi sitesinden gelir ama yedeği ve ikinci kaynağı yoktur. EPDK'daki marka adına bakın (`epdk_bot.MARKALAR`, `YEDEK_MARKALAR`). |
+| `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Opet'te hata: fiyatı 48 saat sonra gizlenir. Öbür markalarda uyarı: fiyat kendi sitesinden gelir ama yedeği ve ikinci kaynağı yoktur. EPDK'daki marka adına bakın (`epdk_bot.MARKALAR`, `YEDEK_MARKALAR`). |
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
-| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell, Aytemiz ya da TotalEnergies (Milangaz) LPG'si yenilenemedi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
+| `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell, Aytemiz ya da TotalEnergies (Milangaz) LPG'si ne dağıtıcının sitesinden ne EPDK'dan yenilenebildi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); önce siteye (`lpg_siteleri.py`), sonra dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |
 | `backend_health` | `Sağlık kontrolü: <denetim>` | Her denetimin ayrı alarmı var. Yarıda kesilen koşu alarm kapatmaz. |
 | `yayin` | §6'daki beş başlık | Pages ve bildirim adımları. |
 | `kullanim_sayaci` | `Olağandışı yeni cihaz artışı` | §8. |

@@ -176,13 +176,13 @@ describe('panelin kendi hesapları', () => {
   it('kısmi koşu, kaydı olmayan ve geciken bot takip edilir', () => {
     const kosular = [
       ...temizKosular(['epdk_bot.py', 'shell_station_bot.py', 'tp_station_bot.py']),
-      kosu('epdk_bot.py', 'degraded', 1, { targets_ok: 157, targets_total: 164 }),
+      kosu('epdk_bot.py', 'degraded', 1, { targets_ok: 75, targets_total: 82 }),
       kosu('shell_station_bot.py', 'success', 240),
     ];
     const d = hesapla({ kosular });
     expect(basliklar(d)).toEqual({
       ...bos,
-      takip: expect.arrayContaining(['Shell ve Opet (EPDK): fiyatların bir kısmı gelmedi', 'Shell istasyonları: 10 gündür güncellenmedi', 'TP istasyonları: hiç kayıt yok']),
+      takip: expect.arrayContaining(['Opet (EPDK): fiyatların bir kısmı gelmedi', 'Shell istasyonları: 10 gündür güncellenmedi', 'TP istasyonları: hiç kayıt yok']),
     });
     expect(d.uyarilar.takip).toHaveLength(3);
   });

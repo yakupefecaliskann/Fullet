@@ -6,7 +6,7 @@ from ariza_provasi import (
     AYTEMIZ, BENZIN, ILLER, LPG, MARKALAR, MOTORIN, OPET, PO, SAYFA, SERVIS, SHELL, SITE, TP, TOTAL, Internet, Prova)
 
 TAZE, BAYAT, GIZLI = {"fresh": 81}, {"stale": 81}, {"unknown": 81}
-KENDI_SITESI = (PO, TOTAL, AYTEMIZ, TP)
+KENDI_SITESI = (PO, TOTAL, AYTEMIZ, TP, SHELL)
 
 
 class ArizaProvasi(unittest.TestCase):
@@ -18,7 +18,8 @@ class ArizaProvasi(unittest.TestCase):
         self.p.zaman_gecir(6)
 
     def boz(self, **durum):
-        adres = {"servis": SERVIS, "sayfa": SAYFA, "po": SITE[PO], "aytemiz": SITE[AYTEMIZ], "tp": SITE[TP], "total": SITE[TOTAL]}
+        adres = {"servis": SERVIS, "sayfa": SAYFA, "po": SITE[PO], "aytemiz": SITE[AYTEMIZ], "tp": SITE[TP], "total": SITE[TOTAL],
+                 "shell": SITE[SHELL]}
         self.p.net.ariza.update({adres[ad]: deger for ad, deger in durum.items()})
 
     def zam(self, benzin=0.0, motorin=0.0, markalar=MARKALAR):
@@ -50,8 +51,8 @@ class KaynakKapaninca(ArizaProvasi):
         self.assertEqual(self.p.kos(), 0)
         self.durum(*MARKALAR)
         self.dogru()
-        self.assertEqual({marka for marka, _ in self.p.net.sorulan}, {SHELL, OPET})
-        self.assertLessEqual(self.p.net.istekler[SAYFA], 50)  # eskiden ~300, altı markayla ~750
+        self.assertEqual({marka for marka, _ in self.p.net.sorulan}, {OPET})
+        self.assertLessEqual(self.p.net.istekler[SAYFA], 25)  # eskiden ~300, altı markayla ~750
         self.alarm("EPDK servisi kapalı")
 
     def test_sayfa_reddederse_tek_istekle_durulur(self):
@@ -67,17 +68,17 @@ class KaynakKapaninca(ArizaProvasi):
         for saat, beklenen in ((14, BAYAT), (30, GIZLI)):
             self.p.zaman_gecir(saat)
             self.p.kos()
-            self.durum(SHELL, OPET, beklenen=beklenen)
+            self.durum(OPET, beklenen=beklenen)
             self.durum(*KENDI_SITESI)
 
-    def test_dort_site_birden_kapaninca_epdk_bildirimi_yazilir(self):
-        self.boz(po=403, aytemiz=403, tp=403, total=403)
+    def test_bes_site_birden_kapaninca_epdk_bildirimi_yazilir(self):
+        self.boz(po=403, aytemiz=403, tp=403, total=403, shell=403)
         self.zam(3, 3)
         self.p.kos()
         self.durum(*MARKALAR)
         self.dogru()
         # Reddeden siteye hedef hedef gidilmez: ilk istek ve botun bir kez yinelenmesi.
-        self.assertEqual([self.p.net.istekler[SITE[marka]] for marka in KENDI_SITESI], [2, 2, 2, 2])
+        self.assertEqual([self.p.net.istekler[SITE[marka]] for marka in KENDI_SITESI], [2, 2, 2, 2, 2])
 
     def test_site_ve_servis_birlikte_kapaninca_yalniz_dusen_marka_sayfadan_okunur(self):
         self.boz(po=403, servis=503)
@@ -85,7 +86,23 @@ class KaynakKapaninca(ArizaProvasi):
         self.p.kos()
         self.durum(*MARKALAR)
         self.dogru()
-        self.assertEqual({marka for marka, _ in self.p.net.sorulan}, {SHELL, OPET, PO})
+        self.assertEqual({marka for marka, _ in self.p.net.sorulan}, {OPET, PO})
+
+    def test_shell_sitesi_ve_epdk_servisi_kapaninca_shell_sayfadan_surer(self):
+        self.boz(shell=503, servis=503)
+        self.zam(3, 3)
+        self.p.kos()
+        self.durum(*MARKALAR)
+        self.dogru()
+        self.assertEqual({marka for marka, _ in self.p.net.sorulan}, {SHELL, OPET})
+
+    def test_shell_listesi_birakilmissa_eski_fiyat_yazilmaz(self):
+        self.boz(shell=lambda _, metin: re.sub(r"\d\d\.\d\d\.20\d\d", "01.09.2026", metin))
+        self.zam(3, 3)
+        self.p.kos()
+        self.durum(SHELL)
+        self.dogru(SHELL)  # EPDK'dan
+        self.alarm("Shell fiyatı yedek kaynaktan")
 
     def test_markanin_getiremedigi_iller_epdkdan_surer(self):
         def kirk_il(_, metin):
@@ -150,7 +167,6 @@ class ZamGecesi(ArizaProvasi):
         self.p.kos()
         self.durum(*KENDI_SITESI)
         self.dogru(*KENDI_SITESI)
-        self.alarm("Shell: Motorin piyasadan kopuk")
         self.alarm("Opet: Motorin piyasadan kopuk")
 
     def test_tek_markada_gorulen_buyuk_sicrama_tutulur(self):

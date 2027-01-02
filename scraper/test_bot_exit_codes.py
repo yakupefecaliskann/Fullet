@@ -97,7 +97,7 @@ class TargetCoverageTest(unittest.TestCase):
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = finish_bot_run(
-                "shell_bot.py", scraped=534, summary=SaveSummary(1, 1),
+                "shell_station_bot.py", scraped=534, summary=SaveSummary(1, 1),
                 targets_ok=140, targets_total=150,
             )
         self.assertEqual(code, 0)

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import config
 import epdk_bot
+import shell_bot
 import run_all_bots
 import yedek_fiyat as y
 
@@ -124,6 +125,12 @@ class SayfadanTamamlaTest(unittest.TestCase):
         self.assertIsNone(self._sorulan(["epdk_bot.py"], []))
         self.assertIsNone(self._sorulan(["po_bot.py"], []))  # kıyas yok, yazılamazdı
 
+    def test_shell_dusunce_kendisiyle_degil_opetle_kiyaslanir(self):
+        self.assertEqual(self._sorulan(["shell_bot.py"], ["Opet"]), ["SHELL"])
+        with unittest.mock.patch("builtins.print"):
+            self.assertEqual(y.ada_fiyatlarini_ayikla([_kayit("Shell", 70.0, 80.0), _kayit("Opet", 78.4, 90.3)], "Shell"), [])
+            self.assertEqual(y.ada_fiyatlarini_ayikla([_kayit("Shell", 78.4, 90.3)], "Shell"), [])
+
 
 class CalistirTest(unittest.TestCase):
     def _calistir(self, dusen, yaz):
@@ -227,7 +234,7 @@ class BaglantiTest(unittest.TestCase):
     def test_epdk_botu_dosyaya_butun_markalari_canliya_yalniz_kendininkileri_yazar(self):
         import db_utils
 
-        hepsi = [_kayit("Shell", 78.4, 90.3), _kayit("Petrol Ofisi", 78.4, 90.3)]
+        hepsi = [_kayit("Opet", 78.4, 90.3), _kayit("Petrol Ofisi", 78.4, 90.3)]
         with tempfile.TemporaryDirectory() as klasor:
             dosya = Path(klasor) / "yedek.json"
             with unittest.mock.patch.dict(os.environ, {epdk_bot.YEDEK_DOSYASI_DEGISKENI: str(dosya)}), \
@@ -270,9 +277,10 @@ class BaglantiTest(unittest.TestCase):
         """1.0.7 station_bottom_sheet._sourceLabel: sıradaki ilk eşleşen parça etiketi belirler."""
         sira = ("opet", "bp", "petrolofisi", "aytemiz", "guzelenerji", "total", "tppd", "tp", "shell")
         beklenen = {"Petrol Ofisi": "petrolofisi", "Aytemiz": "aytemiz", "TotalEnergies": "total",
-                    "Türkiye Petrolleri": "tppd"}
+                    "Türkiye Petrolleri": "tppd", "Shell": "shell"}
         for marka, kaynak in epdk_bot.YEDEK_KAYNAKLAR.items():
             self.assertEqual(next(p for p in sira if p in kaynak), beklenen[marka])
+        self.assertEqual(next(p for p in sira if p in shell_bot.KAYNAK), "shell")
 
 
 if __name__ == "__main__":

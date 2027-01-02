@@ -48,12 +48,13 @@ PRICE_BOTS = [
     "aytemiz_bot.py",
     "total_bot.py",
     "tp_bot.py",
+    "shell_bot.py",
     "epdk_bot.py",
 ]
-# Shell'in kendi fiyat sitesi 9 Eyl 2026'da kapandı; eski shell_bot.py 20 Ara
-# 2026'da silindi. Opet'in fiyat API'si 24 Ara 2026'da GitHub sunucularını
-# reddetmeye başladı (403); opet_bot.py 25 Ara 2026'da silindi. Son hâlleri git
-# geçmişinde. İki markanın fiyatı da EPDK'nın açık web servisinden: epdk_bot.py.
+# Opet'in fiyat API'si 24 Ara 2026'da GitHub sunucularını reddetmeye başladı (403);
+# opet_bot.py 25 Ara 2026'da silindi, fiyatı EPDK'dan: epdk_bot.py. shell_bot.py
+# 2 Oca 2027'de Shell'in yeni fiyat sitesi için yeniden yazıldı (eskisi kapanan
+# turkiyeshell.com/pompatest içindi).
 
 BOT_TIMEOUTS_SECONDS = {
     # 25 Ağu 2026 — 600'den 900'e. Bot 09.08-25.08 arasında KIRIKTI ve saniyeler

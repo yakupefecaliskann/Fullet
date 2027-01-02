@@ -17,7 +17,8 @@ function kosular(simdi, sorun, takip) {
   const son = planli.length ? planli[planli.length - 1] : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - 1, 21, 20);
   const botlar = [
     ['po_bot.py', 5178, 38],
-    ['epdk_bot.py', 5224, 480],
+    ['shell_bot.py', 2654, 30],
+    ['epdk_bot.py', 2570, 240],
     ['total_bot.py', 1658, 22],
     ['aytemiz_bot.py', 1852, 64],
     ['tp_bot.py', 424, 17],
@@ -40,8 +41,8 @@ function kosular(simdi, sorun, takip) {
         created_at: new Date(basla + sure * 1e3).toISOString(),
         duration_seconds: sure,
         records_written: status === 'failed' ? 0 : kayit,
-        targets_ok: bot === 'epdk_bot.py' ? (status === 'degraded' ? 157 : 164) : null,
-        targets_total: bot === 'epdk_bot.py' ? 164 : null,
+        targets_ok: bot === 'epdk_bot.py' ? (status === 'degraded' ? 75 : 82) : null,
+        targets_total: bot === 'epdk_bot.py' ? 82 : null,
         // run_all_bots.py'nin özet kalıpları.
         summary: status === 'timeout' ? `${bot} timed out after ${sure.toFixed(0)}s` : `${bot} ${status} in ${sure.toFixed(1)}s`,
       });

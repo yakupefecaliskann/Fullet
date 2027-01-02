@@ -73,7 +73,7 @@ MIN_TARGET_COVERAGE = 0.70
 # (ör. İstanbul Avrupa'da 111 Shell istasyonu).
 # %70'lik genel eşik bunu 25 il düşene kadar göstermezdi.
 MIN_TARGET_COVERAGE_BY_BOT = {
-    "epdk_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0, "po_bot.py": 1.0, "aytemiz_bot.py": 1.0,
+    "epdk_bot.py": 1.0, "shell_bot.py": 1.0, "total_bot.py": 1.0, "tp_bot.py": 1.0, "po_bot.py": 1.0, "aytemiz_bot.py": 1.0,
 }
 
 

@@ -1,10 +1,10 @@
 """Kendi kaynağı düşen markanın benzin ve motorin fiyatını EPDK bildiriminden sürdürür.
 
-Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye Petrolleri kendi sitelerinden
+Petrol Ofisi, TotalEnergies, Aytemiz, Türkiye Petrolleri ve Shell kendi sitelerinden
 okunur. Biri engellerse ya da kapanırsa fiyatı 48 saat sonra gizlenirdi (Opet, 24
 Aralık 2026). EPDK servisi her yanıtında bu markaların bildirimlerini de verir, epdk_bot
 dosyaya yazar; run_all_bots, botu düşen markaları bu betiğe verir. Servis kapalıysa dosyada
-yalnızca Shell ve Opet vardır: düşen marka EPDK'nın sorgu sayfasından okunur
+yalnızca Opet vardır: düşen marka EPDK'nın sorgu sayfasından okunur
 (`sayfadan_tamamla`). Bot düzelince sonraki koşu yine markanın kendi kaynağından yazar.
 
 Bildirim körlemesine yazılmaz (25 Aralık 2026, 82 bölge ölçümü):
@@ -37,7 +37,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from epdk_bot import MARKALAR, TSI, YEDEK_KAYNAKLAR, YEDEK_MARKALAR, kayitlari_kur, sayfadan_oku
+from epdk_bot import TSI, YEDEK_KAYNAKLAR, YEDEK_MARKALAR, kayitlari_kur, sayfadan_oku
 from freshness import STALE_MAX_HOURS, age_hours, now_utc, parse_timestamp
 
 try:
@@ -47,12 +47,15 @@ except AttributeError:
 
 # run_all_bots.PRICE_BOTS içindeki bot → markası.
 YEDEKLI_BOTLAR = {
+    "shell_bot.py": "Shell",
     "po_bot.py": "Petrol Ofisi",
     "total_bot.py": "TotalEnergies",
     "aytemiz_bot.py": "Aytemiz",
     "tp_bot.py": "Türkiye Petrolleri",
 }
 
+# Yedek bildirim bunların EPDK'daki bildirimiyle kıyaslanır (marka kendisiyle kıyaslanmaz).
+KIYAS_MARKALARI = ("Shell", "Opet")
 MAX_KIYAS_FARKI_TL = 0.30
 AYNI_FIYAT_TL = 0.30
 
@@ -62,7 +65,7 @@ AYNI_FIYAT_TL = 0.30
 FARK_GUNU = 1
 MAX_FARKLI_ORAN = 0.20
 
-# Sorgu sayfası marka başına ~30-60 sn sürer; dört marka birden düşse de koşuyu uzatamaz.
+# Sorgu sayfası marka başına ~30-60 sn sürer; beş marka birden düşse de koşuyu uzatamaz.
 SAYFA_SURESI_SN = 300
 
 # Botu çalışan markada bu kadar saattir doğrulanmayan fiyat yedekten sürdürülür: iki koşu
@@ -92,7 +95,7 @@ def ada_fiyatlarini_ayikla(kayitlar: Iterable[Mapping[str, Any]], marka: str) ->
     kayitlar = list(kayitlar)
     kiyas: dict[tuple[str, str], list[float]] = {}
     for kayit in kayitlar:
-        if kayit["marka"] in MARKALAR.values():
+        if kayit["marka"] in KIYAS_MARKALARI and kayit["marka"] != marka:
             for yakit, fiyat in kayit["fiyatlar"].items():
                 kiyas.setdefault((kayit["il"], yakit), []).append(fiyat)
     uygun = []
@@ -251,13 +254,13 @@ def sayfadan_tamamla(dusen_botlar: Iterable[str], kayitlar: list[dict[str, Any]]
                      oku=sayfadan_oku) -> list[dict[str, Any]]:
     """Botu düşen ve EPDK servisinden de gelmeyen markaların sorgu sayfasındaki il kayıtları.
 
-    Çalışan marka sorulmaz. Shell ve Opet kaydı yoksa hiç sorulmaz: kıyas olmadan
+    Çalışan marka sorulmaz. Shell ya da Opet kaydı yoksa hiç sorulmaz: kıyas olmadan
     yazılamazlardı (`ada_fiyatlarini_ayikla`).
     """
     gelen = {kayit["marka"] for kayit in kayitlar}
     dusen = {YEDEKLI_BOTLAR[bot] for bot in dusen_botlar if bot in YEDEKLI_BOTLAR}
     eksik = [firma for firma, marka in YEDEK_MARKALAR.items() if marka in dusen - gelen]
-    if not eksik or gelen.isdisjoint(MARKALAR.values()):
+    if not eksik or gelen.isdisjoint(KIYAS_MARKALARI):
         return []
     bugun, son = datetime.now(TSI).date(), time.monotonic() + SAYFA_SURESI_SN
     return kayitlari_kur(oku(bugun, lambda: time.monotonic() > son, eksik), bugun)
