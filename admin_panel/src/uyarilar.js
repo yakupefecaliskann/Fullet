@@ -22,6 +22,9 @@ export const SEVIYELER = ['acil', 'takip', 'bilinen'];
 export const SEVIYE_TONU = { acil: 'kotu', takip: 'uyari', bilinen: 'bilinen' };
 
 // Haftalık istasyon koşusu (pg_cron, 40 1 * * 0 UTC).
+// scraper/epdk_bot.py'deki başlıklar (uyum.test.js karşılaştırır).
+export const EPDK_SERVIS_ALARMI = 'EPDK servisi kapalı, fiyatlar yedekten geliyor';
+export const EPDK_KESINTI_ALARMI = "EPDK'nın iki yolu da kapalı, Opet yenilenemiyor";
 const ISTASYON_ZAMANI = 'pazar günü 04:40’ta';
 
 // Uyarının yeniden sınanacağı an: "saat 00:20’de". bot yoksa fiyat koşusu.
@@ -188,12 +191,30 @@ const KURALLAR = [
     etki: 'Yeni fiyat öbür markalardan çok farklı olduğu için gösterilmedi. Kullanıcılar önceki fiyatı görüyor.',
     adimlar: bekleyipBildir(simdi),
   })],
-  [/^epdk$/, (alarm, { simdi }) => ({
-    seviye: agirMi(alarm) ? 'acil' : 'takip',
-    baslik: `${alarm.title.split(':')[0]} fiyatı EPDK’dan gelmedi`,
-    etki: agirMi(alarm) ? 'Kullanıcılar bu markada önceki fiyatı görüyor.' : 'Gösterilen fiyatlar doğru. Yalnız yedek kaynak eksik.',
-    adimlar: agirMi(alarm) ? bekleyipBildir(simdi) : bekle(simdi),
-  })],
+  [/^epdk$/, (alarm, { simdi }) => {
+    if (alarm.title === EPDK_SERVIS_ALARMI) {
+      return {
+        seviye: 'bilinen',
+        baslik: 'EPDK’nın servisi kapalı; Opet fiyatları EPDK’nın sitesinden geliyor',
+        etki: 'Fiyatlar doğru ve yenileniyor. Sorun EPDK tarafında.',
+        adimlar: ['Bir şey yapma. EPDK servisini açınca bu not kendiliğinden kapanır.'],
+      };
+    }
+    if (alarm.title === EPDK_KESINTI_ALARMI) {
+      return {
+        seviye: 'acil',
+        baslik: 'Opet fiyatları yenilenemiyor: EPDK kapalı',
+        etki: `Kullanıcılar Opet’te önceki fiyatı görüyor; ${BAYAT_SAAT} saat yenilenmezse gizlenir. Öbür markalar etkilenmiyor.`,
+        adimlar: bekleyipBildir(simdi),
+      };
+    }
+    return {
+      seviye: agirMi(alarm) ? 'acil' : 'takip',
+      baslik: `${alarm.title.split(':')[0]} fiyatı EPDK’dan gelmedi`,
+      etki: agirMi(alarm) ? 'Kullanıcılar bu markada önceki fiyatı görüyor.' : 'Gösterilen fiyatlar doğru. Yalnız yedek kaynak eksik.',
+      adimlar: agirMi(alarm) ? bekleyipBildir(simdi) : bekle(simdi),
+    };
+  }],
   [/^epdk_lpg$/, (alarm, { simdi }) => ({
     seviye: 'takip',
     baslik: `${alarm.title.split(':')[0]} LPG fiyatı yenilenemedi`,

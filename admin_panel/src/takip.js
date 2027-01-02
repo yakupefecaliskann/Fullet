@@ -65,6 +65,11 @@ export function isaretDurumu(uyari, isaretler, kosular, simdi) {
   return { tur: simdi - ilk >= KONTROL_SURESI_MS ? 'suruyor' : 'kontrolde', an: ilk };
 }
 
+// Hâlâ açık uyarıların anahtarları. Bilinenler de açıktır: o gruba geçen uyarı onarılmış sayılmaz.
+export function acikAnahtarlar(uyarilar) {
+  return new Set(Object.values(uyarilar ?? {}).flat().map((u) => u.anahtar).filter(Boolean));
+}
+
 // Listeden düşen uyarının işaretine kapanma anını yazar. Yalnız her bölüm yeni
 // okunmuşken çağrılmalı: okunamayan bölümün uyarısı da listede olmaz.
 export function kapananlariIsle(isaretler, acikAnahtarlar, simdi) {

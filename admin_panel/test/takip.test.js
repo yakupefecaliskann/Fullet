@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { durumuHesapla } from '../src/hesap.js';
 import {
-  bildirimMetni, isaretDurumu, isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
+  acikAnahtarlar, bildirimMetni, isaretDurumu, isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
 } from '../src/takip.js';
 
 const SIMDI = Date.UTC(2026, 11, 28, 18, 0);
@@ -52,6 +52,14 @@ describe('işaretler', () => {
 });
 
 describe('"hallettim" uyarıyı kapatmaz', () => {
+  it('bilinenlere geçen uyarı açık kalır, onarıldı sayılmaz', () => {
+    const isaretler = isaretle({}, uyari(), 'halledildi', SIMDI);
+    const acik = acikAnahtarlar({ acil: [], takip: [], bilinen: [uyari()] });
+    expect(kapananlariIsle(isaretler, acik, SIMDI + SAAT)).toBe(isaretler);
+    expect(onarilanlar([], isaretler, acik, SIMDI + SAAT)).toEqual([]);
+    expect(acikAnahtarlar(undefined).size).toBe(0);
+  });
+
   it('işaret konsa da uyarı ve genel karar değişmez', () => {
     const alarm = { id: 1, severity: 'critical', source: 'bekci', title: 'Fiyat koşuları durdu', status: 'open', created_at: iso(SIMDI - SAAT) };
     const hesapla = () => durumuHesapla({ veri: { alarmlar: [alarm], kosular: [] }, hatalar: [] }, SIMDI);

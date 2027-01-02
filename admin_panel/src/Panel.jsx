@@ -11,7 +11,7 @@ import Ozet from './ekranlar/Ozet.jsx';
 import Sistem from './ekranlar/Sistem.jsx';
 import { durumuHesapla } from './hesap.js';
 import {
-  isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
+  acikAnahtarlar, isaretiKaldir, isaretle, isaretleriOku, isaretleriYaz, kapananlariIsle, onarilanlar,
 } from './takip.js';
 
 const SEKMELER = [
@@ -42,9 +42,7 @@ function useSekme() {
 // Yöneticinin işaretleri (takip.js) ve onlardan çıkan Onarıldı listesi.
 function useTakip(durum, yenile, simdi) {
   const [isaretler, setIsaretler] = useState(isaretleriOku);
-  const acik = useMemo(() => new Set(
-    [...(durum.uyarilar?.acil ?? []), ...(durum.uyarilar?.takip ?? [])].map((u) => u.anahtar).filter(Boolean),
-  ), [durum]);
+  const acik = useMemo(() => acikAnahtarlar(durum.uyarilar), [durum]);
   const tamOkundu = !durum.baglantiYok && !durum.okunamayan.length;
   useEffect(() => {
     if (tamOkundu) setIsaretler((onceki) => kapananlariIsle(onceki, acik, simdi));
