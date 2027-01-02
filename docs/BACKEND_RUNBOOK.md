@@ -425,13 +425,18 @@ Yazma kuralları modülün başındadır. 25 Aralık 2026 provası (dört bot bi
 gibi, canlı veri, yazmadan): hiçbir fiyat değişmedi; taze kalan satır PO %96,
 TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 
-- İstasyona yazılan LPG (yalnızca PO'da var): dokunulmaz, 48 saat sonra gizlenir.
 - PO ve Aytemiz Çanakkale, PO ve TotalEnergies Balıkesir, Aytemiz Yalova: EPDK il
   fiyatı ana karanınkinden yüksek, atlanır.
 - TP'nin EPDK'da bildirimi olmayan illeri (yalnızca 29 bölge var).
 - EPDK 24-27 Aralık 2026 gecelerinin dördünde de en geç 00:25:30 sularında kısa süre kesildi. Bot
   bölgeleri beşerli sorar ki 00:20 koşusu kesintiden önce bitsin; kaçan bölge sonraki sağlam koşuda tazelenir.
 - Opet: asıl kaynağı EPDK. EPDK 48 saat kapalı kalırsa fiyatı gizlenir.
+
+**Petrol Ofisi LPG'si** (istasyona yazılan tek LPG) kendi sitesinden 11 saattir doğrulanamadıysa
+EPDK'nın LPG tarifesinden sürer: önce servis, olmazsa sorgu sayfası (`po_lpgsini_surdur`). Site
+düşmüş de olabilir, LPG'si kapıda reddedilmiş de. Ölçüm (2 Ocak 2027): 82 bölgenin 82'si ve 2.591
+istasyonun tamamı sitedeki fiyatla birebir. Dünden beri değişmiş kayıtlı fiyat ezilmez; hiç LPG'si
+yazılmamış istasyona LPG eklenmez.
 
 Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatlar her fiyat
 koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`). Bot bazı
@@ -455,7 +460,7 @@ Provanın gösterdiği, kapanmamış sınırlar (2 Ocak 2027):
 
 - Opet'in EPDK dışında kaynağı yok: sitesi, fiyat API'si ve `llms.txt`'si GitHub'ın beş ayrı
   sunucusunda da 403 verdi (2 Ocak 2027). Servis ve sayfa 48 saat kapalı kalırsa fiyatı gizlenir.
-- PO LPG'sinin yedeği yok. Yanlış sütun oran bandından geçerse (kalorifer yakıtı, 59,45 TL)
+- PO LPG'sinde yanlış sütun oran bandından geçerse (kalorifer yakıtı, 59,45 TL)
   yazılır; yayın adımı EPDK tarifeleriyle karşılaştırıp uyarı açar, durdurmaz: gerçek zam da
   bu kadar olabiliyor (2 Kasım 2026: %23).
 - Servis kapalıyken beş markanın ikinci kaynak karşılaştırması yapılamaz.
@@ -835,6 +840,8 @@ Kuru koşu (`FULLET_DRY_RUN=1`) ne alarm açar ne kapatır.
 | `ops_report` | `<marka>: <yakıt> piyasadan kopuk` | Markanın ülke medyanı piyasadan 1 TL'den uzak: kaynak eski fiyatı "taze" diye döndürüyor olabilir. Koşu yeşil kalır; markalar zammı 37 saate kadar arayla uyguladığı için fark gerçek de olabilir. Fark sürerse kaynağın sitesine bakın. |
 | `epdk` | `<marka>: EPDK'dan hiç fiyat gelmedi` | Opet'te hata: fiyatı 48 saat sonra gizlenir. Öbür markalarda uyarı: fiyat kendi sitesinden gelir ama yedeği ve ikinci kaynağı yoktur. EPDK'daki marka adına bakın (`epdk_bot.MARKALAR`, `YEDEK_MARKALAR`). |
 | `yedek_fiyat` | `<marka> fiyatı yedek kaynaktan (EPDK)` | Markanın botu düştü, fiyat EPDK'dan sürüyor (§7.1.1). Acele yok; botun neden düştüğüne bakın. |
+| `yedek_fiyat` | `Petrol Ofisi LPG fiyatı yedek kaynaktan (EPDK)` | PO'nun sitesinden LPG 11 saattir alınamıyor, EPDK'dan sürüyor. PO botunun günlüğüne bakın. |
+| `yedek_fiyat` | `Petrol Ofisi LPG: yedek fiyat yazılamadı` | PO'nun sitesi de EPDK'nın iki yolu da LPG vermedi: 48 saat içinde bakılmazsa LPG gizlenir. |
 | `yedek_fiyat` | `<marka>: yedek fiyat yazılamadı` | Hem bot hem yedek düştü: 48 saat içinde bakılmazsa fiyatlar gizlenir. |
 | `yedek_fiyat` | `<marka> fiyatı EPDK bildirimiyle uyuşmuyor` | Bot çalışıyor ama markanın en az bir yakıtında istasyonların %20'sinden fazlası, bir günden uzun süredir EPDK'dan 0,30 TL'den fazla farklı. Markanın sitesiyle elle karşılaştırın: site doğruysa EPDK geç kalmıştır, değilse bot yanlış okuyor. |
 | `epdk_lpg` | `<marka>: EPDK'dan LPG fiyatı gelmedi` | Shell, Aytemiz ya da TotalEnergies (Milangaz) LPG'si ne dağıtıcının sitesinden ne EPDK'dan yenilenebildi; önceki yayının fiyatı kendi doğrulama zamanıyla en çok 48 saat gösterilir, öbür fiyatlar etkilenmez. Taşınan fiyat 18 saati geçince açılır (kısa gece kesintileri haber vermez); önce siteye (`lpg_siteleri.py`), sonra dağıtıcı unvanına bakın (`epdk_lpg.UNVANLAR`). |

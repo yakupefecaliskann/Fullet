@@ -48,6 +48,11 @@ UNVANLAR = {
     "AYTEMİZ AKARYAKIT DAĞITIM ANONİM ŞİRKETİ": "Aytemiz",
     "LİKİTGAZ DAĞITIM VE ENDÜSTRİ ANONİM ŞİRKETİ": "TotalEnergies",  # Milangaz
 }
+# Petrol Ofisi'nin LPG'si kendi sitesinden istasyonlara yazılır, yayına ayrıca eklenmez. Tarifesi
+# yalnızca o site okunamayınca sorulur (yedek_fiyat.po_lpgsini_surdur). 2 Ocak 2027 ölçümü: 82
+# bölgenin 82'sinde sitedeki fiyatla birebir.
+PETROL_OFISI = "Petrol Ofisi"
+_OKUNAN_UNVANLAR = {**UNVANLAR, "PETROL OFİSİ ANONİM ŞİRKETİ": PETROL_OFISI}
 # LPG yan veridir, fiyat yayınını bekletemez: bu süreden sonra yeni bölge sorulmaz.
 SURE_SINIRI_SN = 240
 # Servis bütün süreyi tüketse de yedeğe kalan pay. Sayfaya dağıtıcı başına en çok ~25 istek
@@ -80,7 +85,7 @@ def yaniti_coz(soap_metni: str) -> dict[str, float]:
     """Tanınan markaların otogaz fiyatı. Satır: c1 ürün, c2 dağıtıcı unvanı, c3 fiyat."""
     fiyatlar = {}
     for alan in epdk_soap.satirlar(soap_metni, "Row"):
-        marka = UNVANLAR.get(alan.get("c2", ""))
+        marka = _OKUNAN_UNVANLAR.get(alan.get("c2", ""))
         if marka is None or alan.get("c1") != URUN:
             continue
         try:
@@ -105,7 +110,7 @@ def sayfadan_oku(
     Aynı gün iki fiyat varsa hangisinin sonra geldiği bilinmez, yüksek olan alınır (epdk_bot'taki gibi).
     """
     en_yeni: dict[tuple[str, str], tuple[str, float]] = {}
-    unvanlar = [unvan for unvan, marka in UNVANLAR.items() if marka in markalar]
+    unvanlar = [unvan for unvan, marka in _OKUNAN_UNVANLAR.items() if marka in markalar]
     for satir in oku(unvanlar, [URUN], gun - MAX_BILDIRIM_YASI, gun, sure_doldu, epdk_sayfa.LPG):
         kod = _YAKA_KODLARI.get(satir["Il"]) or IL_KODLARI.get(normalize_city(satir["Il"]))
         try:
@@ -114,7 +119,7 @@ def sayfadan_oku(
             continue
         if kod is None or fiyat <= 0 or satir["Tarih"] > gun.isoformat():
             continue
-        anahtar = (kod, UNVANLAR[satir["FirmaMarkasi"]])
+        anahtar = (kod, _OKUNAN_UNVANLAR[satir["FirmaMarkasi"]])
         en_yeni[anahtar] = max(en_yeni.get(anahtar, ("", 0.0)), (satir["Tarih"], fiyat))
     fiyatlar: dict[str, dict[str, float]] = {}
     for (kod, marka), (_, fiyat) in en_yeni.items():

@@ -152,6 +152,51 @@ class BozukFiyatGelince(ArizaProvasi):
         self.alarm("po_bot.py failed")
 
 
+class PetrolOfisiLpgYedegi(ArizaProvasi):
+    """Petrol Ofisi'nin LPG'si sitesinden gelmeyince EPDK tarifesinden sürer."""
+
+    def lpg_dogru(self):
+        taban = self.p.net.seviye[PO][LPG]
+        self.assertEqual(self.p.durumlar(PO, LPG), TAZE)
+        self.assertEqual(self.p.yanlis(PO, LPG, lambda il: {round(taban + ILLER.index(il) % 20 / 100, 2)}), [])
+
+    def test_site_kapaliyken_servisten_sonra_sayfadan_surer_site_donunce_uyari_kapanir(self):
+        self.boz(po=403)
+        self.p.kos()  # son doğrulama 6 saat önce: LPG sorulmaz
+        self.assertNotIn("Petrol Ofisi LPG", self.p.gunluk)
+        self.p.zaman_gecir(6)
+        self.p.net.seviye[PO][LPG] += 4
+        self.p.kos()
+        self.lpg_dogru()
+        self.alarm("Petrol Ofisi LPG fiyatı yedek kaynaktan")
+        self.boz(servis=503)
+        self.p.fiyatlar_eskiden_beri_ayni()
+        self.p.zaman_gecir(12)
+        self.p.net.seviye[PO][LPG] -= 3
+        self.p.kos()
+        self.lpg_dogru()
+        self.assertIn((PO, "Otogaz"), self.p.net.sorulan)
+        self.p.net.ariza.clear()
+        self.p.zaman_gecir(6)
+        self.assertEqual(self.p.kos(), 0)
+        self.assertEqual([b for _, b in self.p.alarmlar() if "LPG" in b], [])
+
+    def test_kapidan_gecemeyen_lpg_de_yedekten_surer(self):
+        # Sütun adı doğru, içindeki fiyat LPG olamaz: bot LPG'yi yazmaz ama çalışmaya devam eder.
+        self.boz(po=lambda _, metin: re.sub(r"<td>4[67]\.\d\d TL/LT</td></tr>", "<td>75.00 TL/LT</td></tr>", metin))
+        self.p.zaman_gecir(6)
+        self.p.kos()
+        self.lpg_dogru()
+
+    def test_uc_kaynak_da_kapaliysa_eski_lpg_guncel_gorunmez(self):
+        self.boz(po=403, servis=503, sayfa=418)
+        for saat, beklenen in ((14, BAYAT), (30, GIZLI)):
+            self.p.zaman_gecir(saat)
+            self.p.kos()
+            self.assertEqual(self.p.durumlar(PO, LPG), beklenen)
+        self.alarm("Petrol Ofisi LPG: yedek fiyat yazılamadı")
+
+
 class ZamGecesi(ArizaProvasi):
     def test_butun_markalarin_buyuk_degisimi_ayni_kosuda_yazilir(self):
         for benzin, motorin in ((0, 10.5), (4, -10.5), (-4, 0)):

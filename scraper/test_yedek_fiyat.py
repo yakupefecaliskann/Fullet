@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import unittest.mock
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import config
@@ -222,6 +222,50 @@ class IkinciKaynakTest(unittest.TestCase):
              unittest.mock.patch("matching._regional_targets_from_loaded", return_value=[{"id": "a"}, {"id": "b"}]), \
              unittest.mock.patch.object(y, "_mevcut_fiyatlar", return_value=mevcut):
             self.assertEqual(y.farklari_say("Petrol Ofisi", [kayit]), {"Kursunsuz 95": (0, 1), "Motorin": (1, 1)})
+
+
+class PetrolOfisiLpgTest(unittest.TestCase):
+    TARIFE = {(y.PETROL_OFISI, "06"): 47.0, (y.PETROL_OFISI, "341"): 46.5, (y.PETROL_OFISI, "342"): 46.9}
+
+    def _yaz(self, lpg, tarife=None, benzin=78.5):
+        """`lpg`: Ankara istasyonunun kayıtlı LPG satırı. Döner: (sayım, yazılan satırlar)."""
+        mevcut = {("a", "Kursunsuz 95"): {"fiyat": benzin}, **({("a", "LPG"): lpg} if lpg else {})}
+        istasyon = {"id": "a", "marka": y.PETROL_OFISI, "_normalized_city": "ANKARA", "_normalized_district": "CANKAYA"}
+        with unittest.mock.patch("database_writes._load_brand_stations",
+                                 return_value={(y.PETROL_OFISI, "ANKARA"): [istasyon]}), \
+             unittest.mock.patch.object(y, "_mevcut_fiyatlar", return_value=mevcut), \
+             unittest.mock.patch("database_writes._bulk_upsert_prices") as yaz:
+            return y.po_lpgsini_yaz(tarife or self.TARIFE), yaz.call_args.args[0]
+
+    @staticmethod
+    def _satir(fiyat, dogrulama_saat, degisim_gun=10):
+        an = y.now_utc()
+        return {"fiyat": fiyat, "son_dogrulama": (an - timedelta(hours=dogrulama_saat)).isoformat(),
+                "son_guncelleme": (an - timedelta(days=degisim_gun)).isoformat()}
+
+    def test_eskiyen_fiyat_dogrulanir_ya_da_degisir(self):
+        self.assertEqual(self._yaz(self._satir(46.9, 12))[0], Counter(dogrulanan=1))
+        sayim, satirlar = self._yaz(self._satir(51.0, 12))
+        self.assertEqual((sayim, satirlar[0]["fiyat"], satirlar[0]["veri_kaynagi"]),
+                         (Counter(degisen=1), 47.0, "epdk.gov.tr/bildirim/petrolofisi"))
+
+    def test_taze_yeni_degismis_ya_da_lpgsiz_istasyona_dokunulmaz(self):
+        for satir, sayim in ((self._satir(51.0, 6), {}), (self._satir(51.0, 12, 0), {"bekleyen": 1}), (None, {})):
+            self.assertEqual(self._yaz(satir), (Counter(sayim), []))
+
+    def test_lpg_olamayacak_tarife_yazilmaz(self):
+        with self.assertRaises(ValueError):
+            self._yaz(self._satir(46.9, 12), {(y.PETROL_OFISI, "06"): 75.0})
+
+    def test_taze_lpgde_epdk_sorulmaz(self):
+        oku = unittest.mock.Mock()
+        with unittest.mock.patch("telemetry.resolve_system_alerts") as kapat:
+            self.assertTrue(y.po_lpgsini_surdur(eskisi_var_mi=lambda saat: False, oku=oku))
+            self.assertEqual(kapat.call_count, 2)
+            kapat.reset_mock()  # dün gece yedekten doğrulandı, site hâlâ kapalı: uyarı açık kalır
+            self.assertTrue(y.po_lpgsini_surdur(eskisi_var_mi=lambda saat: saat < 11, oku=oku))
+            kapat.assert_not_called()
+        oku.assert_not_called()
 
 
 class BaglantiTest(unittest.TestCase):

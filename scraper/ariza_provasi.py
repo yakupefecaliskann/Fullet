@@ -53,6 +53,7 @@ SERVIS, SAYFA = "lisansws.epdk.gov.tr", "bildirim.epdk.gov.tr"
 DISCORD = "discord.test"
 SEVIYE = {BENZIN: 77.50, MOTORIN: 84.40, LPG: 46.20}
 ILLER = sorted(PROVINCES)
+_PO_UNVANI = "PETROL OFİSİ ANONİM ŞİRKETİ"
 _KODDAN_IL = {kod: il for il, kod in IL_KODLARI.items()}
 _EPDK_ADI = {**{marka: ad for ad, marka in epdk_bot.MARKALAR.items()},
              **{marka: ad for ad, marka in epdk_bot.YEDEK_MARKALAR.items()}}
@@ -171,6 +172,11 @@ class Internet:
                 for il in self.iller[SHELL]]})
 
     def _servis(self, istek) -> str:
+        if "LPGTarife" in istek.url:
+            kod = re.findall(r"<parametreler>([^<]+)</parametreler>", istek.body.decode("utf-8"))[-1]
+            il = "ISTANBUL" if kod in ("341", "342") else _KODDAN_IL[kod]
+            satir = f"<Row><c1>Otogaz</c1><c2>{_PO_UNVANI}</c2><c3>{self.fiyat(PO, il, LPG)}</c3></Row>"
+            return f"<e><return>{html.escape(f'<r>{satir}</r>')}</return></e>"
         kod = re.findall(r"<parametreler>([^<]+)</parametreler>", istek.body.decode("utf-8"))[-1]
         ad = {"341": "İSTANBUL (ANADOLU)", "342": "İSTANBUL (AVRUPA)"}.get(kod) or _KODDAN_IL[kod]
         il = "ISTANBUL" if kod in ("341", "342") else ad
@@ -183,27 +189,31 @@ class Internet:
         return f"<e><return>{html.escape(f'<r>{govde}</r>')}</return></e>"
 
     def _epdk_sayfasi(self, istek) -> str:
+        lpg = istek.url == epdk_sayfa.LPG.adres
+        markalar = {PO: _PO_UNVANI} if lpg else _EPDK_ADI
+        yakitlar = {"Otogaz": LPG} if lpg else epdk_bot.YAKITLAR
         if istek.method == "GET":
             secim = lambda ad, *d: f'<select name="f:{ad}">' + "".join(  # noqa: E731
                 f'<option value="{x}">{x}</option>' for x in d) + "</select>"
-            return ('<input name="f:t1" type="text" aria-required="true" />' + secim("m", "Tümü", *_EPDK_ADI.values())
+            return ('<input name="f:t1" type="text" aria-required="true" />' + secim("m", "Tümü", *markalar.values())
                     + '<input name="f:t2" type="text" aria-required="true" />' + secim("b", "Tümü", "ANKARA")
-                    + secim("y", "Tümü", *epdk_bot.YAKITLAR)
+                    + secim("y", "Tümü", *yakitlar)
                     + '<button name="f:sor"><span>Sorgula</span></button>'
                     '<input type="hidden" name="javax.faces.ViewState" value="d0" />')
         alan = {ad: degerler[0] for ad, degerler in parse_qs(istek.body).items()}
         ilk = int(alan.get(f"{epdk_sayfa.TABLO}_first", 0))
         durum, toplam = alan["javax.faces.ViewState"], ""
         if not ilk:
-            marka = next(m for m, ad in _EPDK_ADI.items() if ad == alan["f:m"])
+            marka = next(m for m, ad in markalar.items() if ad == alan["f:m"])
             self.sorulan.append((marka, alan["f:y"]))
             bas, bit = (datetime.strptime(alan[f"f:{t}"], "%d.%m.%Y").date() for t in ("t1", "t2"))
             self._sonuclar.append([
-                "".join(f"<td>{h}</td>" for h in (
-                    f"{gun:%d.%m.%Y}", ad, alan["f:m"], alan["f:y"],
-                    round(self.fiyat(marka, il, epdk_bot.YAKITLAR[alan["f:y"]]) - eski / 10, 2)))
+                "".join(f"<td>{h}</td>" for h in (*((gun_metni,) if not lpg else ()), ad, alan["f:m"], alan["f:y"],
+                                                  round(self.fiyat(marka, il, yakitlar[alan["f:y"]]) - eski / 10, 2),
+                                                  *((gun_metni,) if lpg else ())))
                 # Her marka üç haftada dokuz kez bildirir (2 Ocak 2027 ölçümü: 738 kayıt / 82 bölge).
                 for eski in range(9) if bas <= (gun := self.bildirim_gunu - timedelta(days=2 * eski)) <= bit
+                for gun_metni in (f"{gun:%d.%m.%Y}",)
                 for il in self.iller[marka]
                 for ad in (("İSTANBUL (AVRUPA)", "İSTANBUL (ANADOLU)") if il == "ISTANBUL" else (il,))])
             durum = str(len(self._sonuclar) - 1)
@@ -274,7 +284,12 @@ class _Sorgu:
         self.cakisma = on_conflict
         return self._yaz("upsert", veri)
 
-    def eq(self, k, d): return self._suz(lambda s: s.get(k) == d)
+    def eq(self, k, d):
+        if k.startswith("istasyonlar."):  # iç birleştirilen tablonun sütunu
+            uygun = {s["id"] for s in self.db.tablolar["istasyonlar"] if s.get(k.split(".")[1]) == d}
+            return self._suz(lambda s: s["istasyon_id"] in uygun)
+        return self._suz(lambda s: s.get(k) == d)
+
     def neq(self, k, d): return self._suz(lambda s: s.get(k) != d)
     def in_(self, k, d): return self._suz(lambda s, d=frozenset(d): s.get(k) in d)
     def lt(self, k, d): return self._suz(lambda s: s.get(k) is not None and parse_timestamp(s[k]) < parse_timestamp(d))

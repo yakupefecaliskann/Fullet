@@ -17,8 +17,11 @@ Bildirim körlemesine yazılmaz (25 Aralık 2026, 82 bölge ölçümü):
 - Uzaksa yalnızca bildirim, kayıtlı fiyatın son değiştiği günden yeniyse yazılır.
   Site yeni fiyatı EPDK'dan önce göstermiş olabilir; eski bildirim onu geri alırdı.
 
-Sınırlar: LPG'nin yedeği yoktur (kayıtlı LPG'ye dokunulmaz, tazelik kuralıyla
-bayatlar). TP'nin EPDK'da yalnızca 29 bölgesi, istasyonlarının yarısı vardır.
+Petrol Ofisi'nin LPG'si (istasyona LPG yazılan tek marka) ayrı yoldan sürer: kendi
+sitesinden ESKIYEN_SAAT'tir doğrulanamadıysa EPDK'nın LPG tarifesinden
+(`po_lpgsini_surdur`). Site düşmüş de olabilir, LPG'si kapıdan geçememiş de.
+
+Sınır: TP'nin EPDK'da yalnızca 29 bölgesi, istasyonlarının yarısı vardır.
 
 Botu çalışan markada aynı bildirim ikinci kaynaktır: kayıtlı fiyatlarla
 karşılaştırılır (`farklari_say`). Bot hatasız çalışıp yanlış ya da eski fiyat getirirse
@@ -37,8 +40,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+import epdk_lpg
 from epdk_bot import TSI, YEDEK_KAYNAKLAR, YEDEK_MARKALAR, kayitlari_kur, sayfadan_oku
+from epdk_lpg import PETROL_OFISI
 from freshness import STALE_MAX_HOURS, age_hours, now_utc, parse_timestamp
+from il_adlari import IL_KODLARI
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -72,7 +78,13 @@ SAYFA_SURESI_SN = 300
 # kaçmıştır ve 18. saatte bayat işaretlenecektir. 48 saati geçip gizlenmiş fiyat diriltilmez.
 ESKIYEN_SAAT = 11
 
+# Petrol Ofisi LPG'si bu kadar saat içinde doğrulandıysa botu çalışıyordur: uyarı kapanır.
+# Koşular 6 saat arayla; bu betik botlardan en çok ~20 dakika sonra başlar.
+PO_LPG_TAZE_SAAT = 2
+
 ALARM_KAYNAGI = "yedek_fiyat"
+PO_LPG_BASLIGI = "Petrol Ofisi LPG fiyatı yedek kaynaktan (EPDK)"
+PO_LPG_YAZILAMADI = "Petrol Ofisi LPG: yedek fiyat yazılamadı"
 
 
 def yedekte_basligi(marka: str) -> str:
@@ -244,6 +256,91 @@ def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]], sec=lambda satir: Tr
     return sayim
 
 
+def _po_lpg_eskisi_var_mi(saat: float) -> bool:
+    """Görünür bir Petrol Ofisi istasyonunun LPG'si bu kadar saattir doğrulanmamış mı?"""
+    from config import supabase
+
+    istasyonlar = (supabase.table("fiyatlar").select("id,istasyonlar!inner(marka,visibility_status)")
+                   .eq("istasyonlar.marka", PETROL_OFISI).eq("istasyonlar.visibility_status", "visible")
+                   .eq("yakit_tipi", "LPG").lt("son_dogrulama", (now_utc() - timedelta(hours=saat)).isoformat())
+                   .limit(1).execute().data)
+    return bool(istasyonlar)
+
+
+def _po_lpg_kayitlari(tarife: Mapping[tuple[str, str], float], bildirim: date) -> list[dict[str, Any]]:
+    iller = {kod: il for il, kod in IL_KODLARI.items()} | {
+        kod: f"İSTANBUL ({yaka})" for kod, yaka in epdk_lpg.ISTANBUL_YAKALARI.items()}
+    return [{"marka": marka, "il": iller[kod], "ilce": "", "fiyatlar": {"LPG": fiyat},
+             "tarihler": {"LPG": bildirim.isoformat()}, "veri_kaynagi": YEDEK_KAYNAKLAR[marka]}
+            for (marka, kod), fiyat in tarife.items()]
+
+
+def po_lpgsini_yaz(tarife: Mapping[tuple[str, str], float]) -> Counter:
+    """Petrol Ofisi'nin eskiyen LPG satırlarını EPDK tarifesinden yazar; sayım markayi_yaz'daki gibidir.
+
+    Tarife bugün geçerlidir ama ne zaman bildirildiğini servis söylemez. Bu yüzden dünden
+    beri değişmiş kayıtlı fiyat ezilmez: site zammı EPDK'dan önce göstermiş olabilir.
+    """
+    from database_writes import _bulk_upsert_prices
+    from db_utils import normalize_scraped_item
+    from sanity_gate import LPG_TO_GASOLINE_MAX_RATIO, LPG_TO_GASOLINE_MIN_RATIO
+
+    kayitlar = _po_lpg_kayitlari(tarife, datetime.now(TSI).date() - timedelta(days=FARK_GUNU))
+    eslesmeler = _eslesmeler([oge for oge in map(normalize_scraped_item, kayitlar) if oge], PETROL_OFISI, kayitlar)
+    benzinler = [float(satir["fiyat"]) for (_, yakit), satir in _mevcut_fiyatlar(e[0] for e in eslesmeler).items()
+                 if yakit == "Kursunsuz 95" and satir.get("fiyat") is not None]
+    if benzinler:
+        oran = statistics.median(tarife.values()) / statistics.median(benzinler)
+        if not LPG_TO_GASOLINE_MIN_RATIO <= oran <= LPG_TO_GASOLINE_MAX_RATIO:
+            raise ValueError(f"EPDK'daki LPG, benzinin {oran:.2f} katı; olağan bandın dışında")
+
+    an, sayim, satirlar = now_utc().isoformat(), Counter(), []
+    for istasyon_id, yakit, epdk_fiyati, bildirim, satir in eslesmeler:
+        yas = age_hours(satir.get("son_dogrulama") or satir.get("son_guncelleme")) if satir else None
+        if yas is None or yas < ESKIYEN_SAAT:
+            continue  # hiç LPG'si yazılmamış istasyon LPG satmıyor olabilir
+        fiyat = yazilacak_fiyat(satir, epdk_fiyati, bildirim)
+        if fiyat is None:
+            sayim["bekleyen"] += 1
+            continue
+        sayim["dogrulanan" if satir["fiyat"] is not None and fiyat == float(satir["fiyat"]) else "degisen"] += 1
+        satirlar.append({"istasyon_id": istasyon_id, "yakit_tipi": yakit, "fiyat": fiyat, "son_guncelleme": an,
+                         "veri_kaynagi": YEDEK_KAYNAKLAR[PETROL_OFISI]})
+    _bulk_upsert_prices(satirlar)
+    return sayim
+
+
+def po_lpgsini_surdur(*, eskisi_var_mi=_po_lpg_eskisi_var_mi, oku=epdk_lpg.epdkden_oku, yaz=po_lpgsini_yaz) -> bool:
+    """Petrol Ofisi'nin kendi sitesinden doğrulanamayan LPG'sini EPDK'dan sürdürür; yazılamadıysa False."""
+    from telemetry import create_system_alert, resolve_system_alerts
+
+    sayim, neden = Counter(), "EPDK'dan Petrol Ofisi LPG tarifesi okunamadı"
+    try:
+        if not eskisi_var_mi(ESKIYEN_SAAT):
+            if not eskisi_var_mi(PO_LPG_TAZE_SAAT):
+                for baslik in (PO_LPG_BASLIGI, PO_LPG_YAZILAMADI):
+                    resolve_system_alerts(source=ALARM_KAYNAGI, title=baslik)
+            return True
+        tarife, _ = oku(markalar=[PETROL_OFISI])
+        if tarife:
+            sayim, neden = yaz(tarife), "kayıtlı fiyat EPDK'dakinden yeni, üzerine yazılmadı"
+    except Exception as exc:
+        neden = f"{type(exc).__name__}: {exc}"
+    if sayim["dogrulanan"] + sayim["degisen"]:
+        mesaj = (f"Petrol Ofisi'nin sitesinden LPG {ESKIYEN_SAAT} saattir alınamıyor. LPG EPDK tarifesinden sürüyor: "
+                 f"{sayim['dogrulanan']} fiyat doğrulandı, {sayim['degisen']} fiyat değişti, {sayim['bekleyen']} "
+                 "satıra dokunulmadı. Site düzelince kendiliğinden kendi kaynağına döner.")
+        print(f"[YEDEK] {mesaj}")
+        create_system_alert(severity="warning", source=ALARM_KAYNAGI, title=PO_LPG_BASLIGI, message=mesaj,
+                            metadata=dict(sayim))
+        resolve_system_alerts(source=ALARM_KAYNAGI, title=PO_LPG_YAZILAMADI)
+        return True
+    mesaj = f"Petrol Ofisi LPG'si sitesinden de EPDK'dan da yenilenemedi ({neden}). Fiyat 48 saat sonra gizlenir."
+    print(f"[FAIL] {mesaj}")
+    create_system_alert(severity="error", source=ALARM_KAYNAGI, title=PO_LPG_YAZILAMADI, message=mesaj)
+    return False
+
+
 def _dosyayi_oku(dosya: Path | None) -> list[dict[str, Any]]:
     if dosya is None or not dosya.is_file():
         return []
@@ -342,7 +439,8 @@ def main() -> int:
     ayristirici.add_argument("--dusen", nargs="*", default=[], help="bu koşuda fiyat getiremeyen botlar")
     secenekler = ayristirici.parse_args()
     kayitlar = _dosyayi_oku(secenekler.dosya)
-    return calistir(secenekler.dusen, kayitlar + sayfadan_tamamla(secenekler.dusen, kayitlar))
+    kod = calistir(secenekler.dusen, kayitlar + sayfadan_tamamla(secenekler.dusen, kayitlar))
+    return kod if po_lpgsini_surdur() else 1
 
 
 if __name__ == "__main__":
