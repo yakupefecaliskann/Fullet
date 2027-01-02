@@ -168,6 +168,13 @@ def finish_bot_run(
         )
         return 1
 
+    # Kaynak ayakta ama fiyatına güvenilmiyor: düşmüş sayılır ki yedek_fiyat EPDK bildirimini
+    # yazabilsin. LPG'nin ve epdk_bot'un yedeği yok; onlarda kapının kritik alarmı yeter.
+    reddedilen = [fuel for fuel in (summary.rejected_fuels if summary else ()) if fuel != "LPG"]
+    if reddedilen and bot_name != "epdk_bot.py":
+        print(f"[FAIL] {bot_name}: {', '.join(reddedilen)} çapraz doğrulamayı geçemedi, yazılmadı.")
+        return 1
+
     if targets_total:
         coverage = (targets_ok or 0) / targets_total
         threshold = min_target_coverage(bot_name)
@@ -428,7 +435,8 @@ def _prepare_prices(
     if not kept:
         print("[WARN] Çapraz doğrulama sonrası yazılacak veri kalmadı.")
     eksik = _kaynakta_olmayan_yakitlar(normalized)
-    return kept, rejected_fuels | eksik, SaveSummary(skipped_items=skipped, missing_fuels=tuple(sorted(eksik)))
+    return kept, rejected_fuels | eksik, SaveSummary(
+        skipped_items=skipped, missing_fuels=tuple(sorted(eksik)), rejected_fuels=tuple(sorted(rejected_fuels)))
 
 
 def _kaynakta_olmayan_yakitlar(items: list[dict[str, Any]]) -> set[str]:
@@ -545,6 +553,7 @@ def save_regional_prices_to_supabase(
         brands=tuple(sorted(brands_touched)),
         write_errors=write_errors,
         missing_fuels=summary.missing_fuels,
+        rejected_fuels=summary.rejected_fuels,
     )
 
 
@@ -606,6 +615,7 @@ def save_to_supabase(
         brands=tuple(sorted(brands_touched)),
         write_errors=write_errors + sweep_errors,
         missing_fuels=summary.missing_fuels,
+        rejected_fuels=summary.rejected_fuels,
     )
 
 

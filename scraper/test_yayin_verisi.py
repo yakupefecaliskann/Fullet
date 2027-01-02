@@ -100,7 +100,7 @@ class MainTest(unittest.TestCase):
     def _calistir(self, il_sayisi, *ek):
         with contextlib.redirect_stdout(io.StringIO()) as cikti:
             sonuc = y.main(["--gun", "14", "--klasor", self.klasor, *ek],
-                           istemci=_SahteIstemci(self._tablolar(il_sayisi)), lpg_oku=lambda: ({}, []))
+                           istemci=_SahteIstemci(self._tablolar(il_sayisi)), lpg_oku=lambda _: ({}, []))
         return sonuc, cikti.getvalue()
 
     def test_tam_okumada_yayin_yazilir(self):
@@ -138,7 +138,7 @@ class MainTest(unittest.TestCase):
                  unittest.mock.patch("telemetry.resolve_system_alerts") as kapat, \
                  contextlib.redirect_stdout(io.StringIO()):
                 sonuc = y.main(["--gun", "14", "--klasor", self.klasor], istemci=_SahteIstemci(tablolar),
-                               lpg_oku=lambda: ({("Shell", "341"): 47.9, ("Shell", "342"): 48.3}, ["Aytemiz"]))
+                               lpg_oku=lambda _: ({("Shell", "341"): 47.9, ("Shell", "342"): 48.3}, ["Aytemiz"]))
                 self.assertEqual(sonuc, 0)
                 self.assertEqual((ac.call_count, kapat.call_count), alarmlar)
             with open(os.path.join(self.klasor, "il", "istanbul.json"), encoding="utf-8") as dosya:
@@ -162,7 +162,7 @@ class MainTest(unittest.TestCase):
 
     def test_bos_okumada_hicbir_sey_yazilmaz(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(y.main(["--klasor", self.klasor], istemci=_SahteIstemci({}), lpg_oku=lambda: ({}, [])), 1)
+            self.assertEqual(y.main(["--klasor", self.klasor], istemci=_SahteIstemci({}), lpg_oku=lambda _: ({}, [])), 1)
         self.assertFalse(os.path.exists(self.klasor))
 
 

@@ -413,8 +413,9 @@ kendiliğinden `visible` yapar.
 
 ## 7.1.1 Fiyat kaynağı düşerse otomatik yedek — `scraper/yedek_fiyat.py`
 
-`epdk_bot.py` her koşuda Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye
-Petrolleri'nin EPDK bildirimlerini de okur. Bu markalardan birinin botu iki denemede
+EPDK servisi her yanıtında Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye
+Petrolleri'nin bildirimlerini de verir; `epdk_bot.py` bunları dosyaya yazar. Servis
+kapalıysa sorgu sayfasına yalnızca botu düşen marka sorulur. Bu markalardan birinin botu iki denemede
 de düşerse (ya da kaynağı `known_outages.py`'de kapalıysa) `run_all_bots.py` aynı
 koşuda benzin ve motorinini EPDK'dan sürdürür. Bot düzelince sonraki koşu kendi
 kaynağına döner; elle bir şey yapılmaz. Bot düştüyse koşu yine kırmızı biter: yedek,
@@ -433,8 +434,25 @@ TotalEnergies %95, Aytemiz %98, TP %52. Yedeği olmayanlar:
 - Shell ve Opet: asıl kaynakları EPDK. EPDK 48 saat kapalı kalırsa fiyatları gizlenir.
 
 Aynı bildirim, botu çalışan markada **ikinci kaynaktır**: kayıtlı fiyatlar her fiyat
-koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`), hiçbir şey
-yazılmaz. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
+koşusunda EPDK ile karşılaştırılır (koşu günlüğünde `[IKINCI-KAYNAK]`). Bot bazı
+illeri getiremediyse yalnızca o illerin 11 saattir doğrulanmayan fiyatları EPDK'dan
+sürdürülür (`[YEDEK]`). Bot çalışıp fiyatı çapraz doğrulamayı geçemezse de düşmüş
+sayılır ve yedek devreye girer. Shell ve Opet'in kaynağı zaten EPDK olduğu için ikinci kaynakları yoktur.
+
+**Arıza provası.** `scraper/ariza_provasi.py` gerçek botları sahte siteler ve
+bellekteki bir veritabanıyla koşturur; ağa ve canlı veriye dokunmaz. Senaryolar
+`test_ariza_provasi.py`'dedir ve CI'da çalışır: 403, 418, 503, aynı anda düşen
+kaynaklar, yarım sayfa, yer değiştiren sütun, tek ilde bozuk fiyat, zam gecesi,
+veritabanı hatası. Yeni bir kaynak ya da kural eklenince senaryosu da eklenir.
+
+Provanın gösterdiği, kapanmamış sınırlar (2 Ocak 2027):
+
+- Shell ve Opet'in EPDK dışında kaynağı yok; servis ve sayfa 48 saat kapalı kalırsa gizlenirler.
+- PO LPG'sinin yedeği yok. Yanlış sütun oran bandından geçerse (kalorifer yakıtı, 59,45 TL)
+  yazılır; yayın adımı EPDK tarifeleriyle karşılaştırıp uyarı açar, durdurmaz: gerçek zam da
+  bu kadar olabiliyor (2 Kasım 2026: %23).
+- Servis kapalıyken dört markanın ikinci kaynak karşılaştırması yapılamaz.
+- Bir ildeki %10'un altında kalan bozuk fiyat ayırt edilemez.
 
 ## 7.1.2 Kapanan ve yanlış konumlu istasyonlar — `scraper/station_inventory_common.py`
 
@@ -693,9 +711,14 @@ Geçişteki değişim zam tespitinin 0,50 TL eşiğinin altında: sahte zam ya d
 - Servis kapalıysa (ilk kez 2 Ocak 2027, 503) aynı bildirimler EPDK'nın herkese açık
   sorgu sayfasından okunur: `epdk_sayfa.py`. 2 Ocak ölçümü: 82 bölge, iki marka, iki
   yakıt, 328 fiyatın 328'i birebir. Uyarı "EPDK servisi kapalı, fiyatlar yedekten
-  geliyor" açılır ve servis dönünce kapanır. Aynı okuma
-  öbür dört markanın yedek dosyasını da doldurur. LPG'nin yedeği EPDK'nın LPG sorgu
-  sayfasıdır (`epdk_lpg.sayfadan_oku`).
+  geliyor" açılır ve servis dönünce kapanır. LPG'nin yedeği EPDK'nın LPG sorgu
+  sayfasıdır (`epdk_lpg.sayfadan_oku`); taşınan fiyat 11 saat eskimeden sorulmaz.
+- Sayfanın yükü (2 Ocak 2027 ölçümü): koşu başına ~750 istekten 40'a indi. Yalnızca Shell
+  ve Opet sorulur, son günlerden başlanır, bütün bölgeler bulununca durulur; istekler tek
+  tek ve aralıklı gider.
+- Sayfa ya da servis isteği reddederse (401, 403, 418, 429) kalan sorgular gönderilmez ve aynı
+  koşuda bir daha denenmez. Red dolanılmaz. İlk ret 2 Ocak 19:02 koşusunda, ilk istekte geldi;
+  sebebi bilinmiyor. İkisi de kapalıysa "EPDK'nın iki yolu da kapalı" alarmı açılır.
 - `opet_station_bot.py` 403'te `EXIT_SOURCE_GONE` döner; `known_outages.py`
   kaydı (gözden geçirme 15 Şubat 2027) haftalık koşuyu kırmızıya boyamaz. Kayıtlı
   istasyonlar etkilenmez, yalnızca yeni açılanlar eklenmez.

@@ -739,7 +739,7 @@ class UctanUcaTest(unittest.TestCase):
         # Veri şimdiki zamana göre kurulur; test gece koşarsa karar sabahı beklerdi.
         with contextlib.redirect_stdout(io.StringIO()) as cikti, mock.patch.object(b, "sessiz_mi", return_value=False):
             self.assertEqual(yayin_verisi.main(["--gun", "14", "--klasor", os.path.join(kok, "v1")],
-                                               istemci=istemci, lpg_oku=lambda: ({}, [])), 0)
+                                               istemci=istemci, lpg_oku=lambda _: ({}, [])), 0)
             self.assertEqual(b.main(["karar", "--klasor", kok, "--onceki-dosya", onceki,
                                      "--kalan-dosya", os.path.join(kok, "kalan.json"), "--gonder"]), 0, cikti.getvalue())
         mesajlar = _oku(os.path.join(kok, "gonderilecek.json"))["mesajlar"]

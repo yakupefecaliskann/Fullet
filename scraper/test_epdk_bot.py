@@ -474,21 +474,34 @@ class SorguSayfasiYedegiTest(unittest.TestCase):
 
         self._kazi(self._kapali, yedek, saat=lambda: an[0])
 
-    def test_sayfa_alti_markayi_bildirim_yasi_kadar_geriye_sorar(self):
+    def test_sayfa_yalniz_shell_ve_opeti_bildirim_yasi_kadar_geriye_sorar(self):
         satir = {"Tarih": "2026-12-20", "Il": "ANKARA", "FirmaMarkasi": "OPET", "YakitTipi": "Motorin", "Fiyat": "87.0"}
         with unittest.mock.patch.object(e.epdk_sayfa, "bildirimleri_oku", return_value=[satir]) as oku:
             self.assertEqual(e.sayfadan_oku(BUGUN, bool), [e.Bildirim("ANKARA", "Opet", "Motorin", 87.0, BUGUN)])
         markalar, yakitlar, baslangic, bitis, _ = oku.call_args.args
-        self.assertEqual(markalar[:2], ["SHELL", "OPET"])  # başka kaynağı olmayanlar önce
-        self.assertEqual((set(markalar), set(yakitlar)), ({*e.MARKALAR, *e.YEDEK_MARKALAR}, set(e.YAKITLAR)))
+        # Öbür dört marka kendi sitesinden okunuyor; düşen olursa yedek_fiyat sorar.
+        self.assertEqual((list(markalar), set(yakitlar)), (["SHELL", "OPET"], set(e.YAKITLAR)))
         self.assertEqual((baslangic, bitis), (BUGUN - e.MAX_BILDIRIM_YASI, BUGUN))
 
     def test_servis_alarmi(self):
-        for yanit_veren, fiyatli, acilir, kapanir in ((0, 164, 1, 0), (0, 0, 0, 0), (82, 164, 0, 1)):
+        for yanit_veren, fiyatli, acilir, kapanir in (
+                (0, 164, [e.SERVIS_ALARMI], [e.KESINTI_ALARMI]), (0, 0, [e.KESINTI_ALARMI], [e.SERVIS_ALARMI]),
+                (82, 164, [], [e.KESINTI_ALARMI, e.SERVIS_ALARMI])):
             with self.subTest(yanit_veren=yanit_veren, fiyatli=fiyatli):
                 ac, kapat = unittest.mock.Mock(), unittest.mock.Mock()
                 e.servis_alarmi(yanit_veren, fiyatli, 164, ac, kapat)
-                self.assertEqual((ac.call_count, kapat.call_count), (acilir, kapanir))
+                self.assertEqual(([c.kwargs["title"] for c in ac.call_args_list],
+                                  [c.kwargs["title"] for c in kapat.call_args_list]), (acilir, kapanir))
+
+    def test_servis_istegi_reddederse_kalan_bolgeler_sorulmaz(self):
+        sorulan = []
+
+        def sor(kod):
+            sorulan.append(kod)
+            raise e.ErisimReddi("HTTP 418")
+
+        self._kazi(sor, lambda *_: [], es_zamanli=5)
+        self.assertEqual(len(sorulan), 5)  # yalnızca ilk grup
 
 
 class KayipMarkaAlarmiTest(unittest.TestCase):

@@ -111,6 +111,18 @@ class TarifeTest(unittest.TestCase):
                                               yedek=lambda gun, sure_doldu: {})
         self.assertEqual((len(sorulan), tarife, sorunlu), (2, {}, ["Shell", "Aytemiz", "TotalEnergies"]))
 
+    def test_kapali_servise_butun_bolgeler_sorulmaz(self):
+        for hata, en_cok in ((ConnectionError("503"), l.ARDISIK_HATA_SINIRI), (l.ErisimReddi("418"), 1)):
+            sorulan = []
+
+            def sor(kod, _):
+                sorulan.append(kod)
+                raise hata
+
+            with self.subTest(hata=hata), unittest.mock.patch.object(l, "ES_ZAMANLI", 1):
+                self._oku(sor)
+                self.assertEqual(len(sorulan), en_cok)
+
     def test_istanbulun_bir_yakasi_eksikse_oburu_de_alinmaz(self):
         tarife, sorunlu = self._oku(lambda kod, _: {**DIGER, **({} if kod == "342" else {"Shell": 48.0})})
         self.assertEqual(sorunlu, [])
@@ -128,6 +140,36 @@ class TarifeTest(unittest.TestCase):
         oburleri = [f"{marka}: EPDK'dan LPG fiyatı gelmedi" for marka in DIGER]
         self.assertEqual(alarmlar("stale"), (["Shell: EPDK'dan LPG fiyatı gelmedi"], oburleri))
         self.assertEqual(alarmlar("fresh"), ([], oburleri))
+
+
+class SayfaYukuTest(unittest.TestCase):
+    def _gerekli(self, **yaslar):
+        return l.sayfa_gerekli({"ANKARA": {"LPG": [
+            {"marka": marka, "degisim_izlenmez": True, "son_dogrulama": l.iso_utc(SIMDI - timedelta(hours=saat))}
+            for marka, saat in yaslar.items()]}}, SIMDI)
+
+    def test_sayfaya_ancak_fiyat_eskiyince_ya_da_hic_yoksa_gidilir(self):
+        self.assertFalse(self._gerekli(Shell=6, Aytemiz=6, TotalEnergies=10))
+        self.assertTrue(self._gerekli(Shell=6, Aytemiz=6, TotalEnergies=12))
+        self.assertTrue(self._gerekli(Shell=6, Aytemiz=6))
+        self.assertTrue(l.sayfa_gerekli({}, SIMDI))
+
+
+class PoLpgDenetimiTest(unittest.TestCase):
+    def _denetle(self, po, durum="fresh"):
+        lpg = [{"marka": "Petrol Ofisi", "fiyat": po, "durum": "fresh"},
+               {"marka": "Shell", "fiyat": 47.9, "durum": durum, "degisim_izlenmez": True},
+               {"marka": "Aytemiz", "fiyat": 46.8, "durum": durum, "degisim_izlenmez": True}]
+        ac, kapat = unittest.mock.Mock(), unittest.mock.Mock()
+        l.po_lpgsini_denetle({"ANKARA": {"LPG": lpg}}, ac, kapat)
+        return ac.call_count, kapat.call_count
+
+    def test_yanlis_sutun_uyari_acar_olagan_fiyat_kapatir(self):
+        self.assertEqual(self._denetle(59.45), (1, 0))  # kalorifer yakıtı sütunu; oran bandından geçiyordu
+        self.assertEqual(self._denetle(46.6), (0, 1))
+
+    def test_taze_karsilastirma_yoksa_uyariya_dokunulmaz(self):
+        self.assertEqual(self._denetle(59.45, durum="stale"), (0, 0))
 
 
 class IlOzetiTest(unittest.TestCase):

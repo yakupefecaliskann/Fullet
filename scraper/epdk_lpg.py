@@ -29,9 +29,9 @@ from typing import Any, Callable, Iterable, Mapping
 import epdk_sayfa
 import epdk_soap
 from config import ISTANBUL_REGION_DISTRICTS
-from epdk_bot import AYKIRI_ORAN, BOLGE_KODLARI, ES_ZAMANLI, TSI
+from epdk_bot import ARDISIK_HATA_SINIRI, AYKIRI_ORAN, BOLGE_KODLARI, ES_ZAMANLI, TSI
 from freshness import FRESH_MAX_HOURS, STALE_MAX_HOURS, iso_utc, parse_timestamp
-from http_utils import build_session
+from http_utils import ErisimReddi, build_session
 from il_adlari import IL_KODLARI
 from normalization import normalize_city
 
@@ -46,11 +46,18 @@ UNVANLAR = {
 }
 # LPG yan veridir, fiyat yayınını bekletemez: bu süreden sonra yeni bölge sorulmaz.
 SURE_SINIRI_SN = 240
-# Servis bütün süreyi tüketse de yedeğe kalan pay. Üç sorgu ~25 sn sürüyor (2 Ocak 2027).
-YEDEK_SURESI_SN = 90
+# Servis bütün süreyi tüketse de yedeğe kalan pay. Sayfaya dağıtıcı başına en çok ~25 istek
+# gider, istek ~1,3 sn sürer.
+YEDEK_SURESI_SN = 150
 # Sayfa bildirimleri listeler, geçerli olan en yenisidir. Fiyat ayda bir değişebiliyor (Aytemiz ve
 # Likitgaz: 3 Kasım, 3 Aralık 2026); üç ayda bildirimi olmayan dağıtıcı alınmaz.
 MAX_BILDIRIM_YASI = timedelta(days=92)
+# Üç dağıtıcının sayfa okuması 90 istek tutuyor (2 Ocak 2027) ve yayın günde altı kez çıkıyor. Fiyat
+# ayda bir değiştiğinden, servis kapalıyken sayfaya ancak taşınan fiyat bu kadar saat eskiyince gidilir.
+SAYFA_ARALIGI = timedelta(hours=11)
+# Petrol Ofisi LPG'sini karşılaştıracak başka site yok. Dört dağıtıcının medyanı %3 içinde (2 Ocak
+# 2027); gerçek değişimleri bir gün arayla gelebiliyor, bu yüzden fiyat durdurulmaz, uyarı açılır.
+PO_LPG_MAX_SAPMA = 0.15
 ZAMAN_ASIMI = (5, 15)
 _OTURUM = build_session(total_retries=1)
 # Shell 81, Aytemiz ve Likitgaz 82 bölgede tarife veriyor (28 Aralık 2026). Bunun altında okuma
@@ -114,7 +121,8 @@ def tarifeyi_oku(
     saat: Callable[[], float] = time.monotonic,
     yedek: Callable[[date, Callable[[], bool]], dict[str, dict[str, float]]] = sayfadan_oku,
 ) -> tuple[Tarife, list[str]]:
-    """(tarife, sorunlu markalar). Bölge hatası okumayı durdurmaz, SURE_SINIRI_SN durdurur.
+    """(tarife, sorunlu markalar). Tek bölgenin hatası okumayı durdurmaz; ret, üst üste
+    ARDISIK_HATA_SINIRI hata ve SURE_SINIRI_SN durdurur.
 
     Servisten okunamayan bölgelerin fiyatı `yedek`ten alınır.
 
@@ -124,15 +132,20 @@ def tarifeyi_oku(
     """
     gun = gun or datetime.now(TSI).date()
     bitis = saat() + SURE_SINIRI_SN
+    ardisik_hata = 0  # iş parçacıkları paylaşır; birkaç istek fazladan gidebilir
 
     def dene(kod: str) -> tuple[str, dict[str, float] | None]:
-        if saat() > bitis:
+        nonlocal ardisik_hata
+        if saat() > bitis or ardisik_hata >= ARDISIK_HATA_SINIRI:
             return kod, None
         try:
-            return kod, sor(kod, gun)
+            fiyatlar = sor(kod, gun)
         except Exception as exc:  # ağ, HTTP ya da bozuk XML: yalnızca bu bölge düşer
+            ardisik_hata += ARDISIK_HATA_SINIRI if isinstance(exc, ErisimReddi) else 1
             print(f"[WARN] EPDK LPG bölge {kod} okunamadı: {exc}")
             return kod, None
+        ardisik_hata = 0
+        return kod, fiyatlar
 
     with ThreadPoolExecutor(ES_ZAMANLI) as havuz:
         yanitlar = dict(havuz.map(dene, bolgeler))
@@ -191,6 +204,17 @@ def il_satirlari(
     return satirlar
 
 
+def sayfa_gerekli(onceki: Mapping[str, Mapping[str, list[dict[str, Any]]]], simdi: datetime) -> bool:
+    """Önceki yayında bir markanın fiyatı hiç yoksa ya da SAYFA_ARALIGI'ndan eskiyse True."""
+    zamanlar: dict[str, list[datetime | None]] = {}
+    for yakitlar in onceki.values():
+        for kayit in yakitlar.get("LPG", []):
+            if kayit.get("degisim_izlenmez"):
+                zamanlar.setdefault(kayit["marka"], []).append(parse_timestamp(kayit.get("son_dogrulama")))
+    return any(marka not in zamanlar or None in zamanlar[marka] or simdi - min(zamanlar[marka]) >= SAYFA_ARALIGI
+               for marka in UNVANLAR.values())
+
+
 def eksikleri_tasi(
     iller: Mapping[str, dict[str, list[dict[str, Any]]]],
     onceki: Mapping[str, Mapping[str, list[dict[str, Any]]]],
@@ -219,6 +243,28 @@ def eksikleri_tasi(
             yakitlar["LPG"] = sorted(kayitlar + eklenen, key=lambda kayit: kayit["marka"])
             tasinan += len(eklenen)
     return tasinan
+
+
+def po_lpgsini_denetle(
+    iller: Mapping[str, Mapping[str, list[dict[str, Any]]]],
+    alarm_ac: Callable[..., None],
+    alarm_kapat: Callable[..., None],
+) -> None:
+    """Petrol Ofisi'nin LPG'si öbür dağıtıcıların EPDK tarifesinden kopuksa uyarı açar."""
+    kayitlar = [k for yakitlar in iller.values() for k in yakitlar.get("LPG", []) if k["durum"] == "fresh"]
+    po = [k["fiyat"] for k in kayitlar if k["marka"] == "Petrol Ofisi"]
+    oburleri = [k["fiyat"] for k in kayitlar if k.get("degisim_izlenmez")]
+    if not po or not oburleri:
+        return  # karşılaştırılamadı: açık uyarı olduğu gibi kalır
+    po_orta, obur_orta = statistics.median(po), statistics.median(oburleri)
+    baslik = "Petrol Ofisi LPG fiyatı EPDK tarifelerinden kopuk"
+    if abs(po_orta - obur_orta) <= PO_LPG_MAX_SAPMA * obur_orta:
+        alarm_kapat(source="epdk_lpg", title=baslik)
+        return
+    alarm_ac(severity="warning", source="epdk_lpg", title=baslik,
+             message=f"Petrol Ofisi LPG'si ortanca {po_orta:.2f} TL, öbür dağıtıcılar {obur_orta:.2f} TL. Otogaz zammı "
+                     "ya da indirimi yoksa Petrol Ofisi sayfasında sütun değişmiş olabilir. Zam varsa öbür "
+                     "dağıtıcılar geçince uyarı kendiliğinden kapanır.")
 
 
 def alarmlari_guncelle(

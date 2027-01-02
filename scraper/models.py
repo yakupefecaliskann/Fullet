@@ -44,3 +44,5 @@ class SaveSummary:
     not_written_reason: str = ""
     # Markanın kaynağında bu koşuda hiçbir satırda bulunmayan, beklenen yakıtlar.
     missing_fuels: tuple[str, ...] = ()
+    # Çapraz doğrulama kapısının bu koşuda reddettiği yakıtlar.
+    rejected_fuels: tuple[str, ...] = ()

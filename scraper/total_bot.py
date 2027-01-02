@@ -1,7 +1,7 @@
 import sys
 from datetime import datetime
 
-from http_utils import HTTP, scrape_targets
+from http_utils import HTTP, scrape_targets, yaniti_denetle
 
 from db_utils import finish_bot_run, parse_price, save_regional_prices_to_supabase
 from normalization import PROVINCES, covered_provinces
@@ -22,7 +22,7 @@ HEADERS = {
 
 def _get_json(path):
     response = HTTP.get(f"{API_BASE}{path}", headers=HEADERS, timeout=(5, 30))
-    response.raise_for_status()
+    yaniti_denetle(response)
     return response.json()
 
 

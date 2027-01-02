@@ -133,6 +133,41 @@ def prices_from_row(
     return prices
 
 
+def _hucreler(table) -> list[list[str]]:
+    """Tablonun satırları, hücre metinleriyle.
+
+    Belge sırasıyla yürür: Aytemiz hücreleri kapatmıyor (`<td>79,30<td>86,30`) ve
+    html.parser bunları iç içe koyuyor; satırın `find_all("td")` metni sonraki bütün
+    hücreleri de içerirdi.
+    """
+    satirlar: list[list[list[str]]] = []
+    for oge in table.descendants:
+        ad = getattr(oge, "name", None)
+        if ad == "tr":
+            satirlar.append([])
+        elif ad in ("th", "td"):
+            if satirlar:
+                satirlar[-1].append([])
+        elif ad is None and satirlar and satirlar[-1]:
+            satirlar[-1][-1].append(str(oge))
+    return [[" ".join(" ".join(hucre).split()) for hucre in satir] for satir in satirlar if satir]
+
+
+def tablo_satirlari(table) -> tuple[list[str], list[list[str]]]:
+    """(başlıklar, veri satırları). Hücre sayısı başlığa uymayan satır alınmaz.
+
+    Eksik ya da fazla hücreli satırda hangi sayının hangi yakıt olduğu bilinemez.
+    """
+    satirlar = _hucreler(table)
+    if not satirlar:
+        return [], []
+    basliklar, veri = satirlar[0], satirlar[1:]
+    uyan = [satir for satir in veri if len(satir) == len(basliklar)]
+    if len(uyan) < len(veri):
+        print(f"[WARN] Hücre sayısı başlığa ({len(basliklar)}) uymayan {len(veri) - len(uyan)} satır alınmadı.")
+    return basliklar, uyan
+
+
 def describe_column_map(column_map: dict[str, list[int]]) -> str:
     """Log için okunabilir özet — koşu çıktısında hangi kolonun seçildiği görünür."""
     if not column_map:

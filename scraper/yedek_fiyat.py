@@ -2,9 +2,10 @@
 
 Petrol Ofisi, TotalEnergies, Aytemiz ve Türkiye Petrolleri kendi sitelerinden
 okunur. Biri engellerse ya da kapanırsa fiyatı 48 saat sonra gizlenirdi (Opet, 24
-Aralık 2026). epdk_bot her koşuda bu markaların bildirimlerini de okuyup dosyaya
-yazar; run_all_bots, botu düşen markaları bu betiğe verir. Bot düzelince sonraki
-koşu yine markanın kendi kaynağından yazar.
+Aralık 2026). EPDK servisi her yanıtında bu markaların bildirimlerini de verir, epdk_bot
+dosyaya yazar; run_all_bots, botu düşen markaları bu betiğe verir. Servis kapalıysa dosyada
+yalnızca Shell ve Opet vardır: düşen marka EPDK'nın sorgu sayfasından okunur
+(`sayfadan_tamamla`). Bot düzelince sonraki koşu yine markanın kendi kaynağından yazar.
 
 Bildirim körlemesine yazılmaz (25 Aralık 2026, 82 bölge ölçümü):
 - Marka × ilin fiyatı Shell ve Opet'in aynı ildeki bildirimine MAX_KIYAS_FARKI_TL'den
@@ -20,8 +21,9 @@ Sınırlar: LPG'nin yedeği yoktur (kayıtlı LPG'ye dokunulmaz, tazelik kuralı
 bayatlar). TP'nin EPDK'da yalnızca 29 bölgesi, istasyonlarının yarısı vardır.
 
 Botu çalışan markada aynı bildirim ikinci kaynaktır: kayıtlı fiyatlarla
-karşılaştırılır (`farklari_say`), hiçbir şey yazılmaz. Bot hatasız çalışıp yanlış ya
-da eski fiyat getirirse bunu yalnızca bu denetim görür.
+karşılaştırılır (`farklari_say`). Bot hatasız çalışıp yanlış ya da eski fiyat getirirse
+bunu bu denetim görür. Bot bazı illeri getiremediyse yalnızca o illerin ESKIYEN_SAAT'tir
+doğrulanmayan fiyatları EPDK'dan sürdürülür (`eskiyenleri_yaz`).
 """
 from __future__ import annotations
 
@@ -29,13 +31,14 @@ import argparse
 import json
 import statistics
 import sys
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from epdk_bot import MARKALAR, TSI, YEDEK_KAYNAKLAR
-from freshness import now_utc, parse_timestamp
+from epdk_bot import MARKALAR, TSI, YEDEK_KAYNAKLAR, YEDEK_MARKALAR, kayitlari_kur, sayfadan_oku
+from freshness import STALE_MAX_HOURS, age_hours, now_utc, parse_timestamp
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -58,6 +61,13 @@ AYNI_FIYAT_TL = 0.30
 # Olağan günde satırların %96-100'ü AYNI_FIYAT_TL içindeydi (25 Aralık 2026).
 FARK_GUNU = 1
 MAX_FARKLI_ORAN = 0.20
+
+# Sorgu sayfası marka başına ~30-60 sn sürer; dört marka birden düşse de koşuyu uzatamaz.
+SAYFA_SURESI_SN = 300
+
+# Botu çalışan markada bu kadar saattir doğrulanmayan fiyat yedekten sürdürülür: iki koşu
+# kaçmıştır ve 18. saatte bayat işaretlenecektir. 48 saati geçip gizlenmiş fiyat diriltilmez.
+ESKIYEN_SAAT = 11
 
 ALARM_KAYNAGI = "yedek_fiyat"
 
@@ -123,7 +133,7 @@ def _mevcut_fiyatlar(istasyon_idleri: Iterable[str]) -> dict[tuple[str, str], di
     mevcut = {}
     for parca in _chunks(sorted(set(istasyon_idleri)), 200):
         satirlar = (
-            supabase.table("fiyatlar").select("istasyon_id,yakit_tipi,fiyat,son_guncelleme")
+            supabase.table("fiyatlar").select("istasyon_id,yakit_tipi,fiyat,son_guncelleme,son_dogrulama")
             .in_("istasyon_id", parca).execute().data or []
         )
         mevcut.update({(s["istasyon_id"], s["yakit_tipi"]): s for s in satirlar})
@@ -178,8 +188,23 @@ def farklari_say(marka: str, kayitlar: list[dict[str, Any]]) -> dict[str, tuple[
     return {yakit: (farkli[yakit], toplam[yakit]) for yakit in toplam}
 
 
-def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
-    """Markanın yedek fiyatlarını yazar; satırların sayımını döndürür.
+def eskiyor_mu(satir: Mapping[str, Any] | None) -> bool:
+    yas = age_hours(satir.get("son_dogrulama") or satir.get("son_guncelleme")) if satir else None
+    return yas is not None and ESKIYEN_SAAT <= yas < STALE_MAX_HOURS
+
+
+def eskiyenleri_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
+    """Botu çalışan markanın, botun getiremediği illerdeki fiyatlarını EPDK'dan sürdürür."""
+    from db_utils import normalize_scraped_item
+
+    ogeler = [oge for oge in map(normalize_scraped_item, kayitlar) if oge]
+    if not any(eskiyor_mu(satir) for *_, satir in _eslesmeler(ogeler, marka, kayitlar)):
+        return Counter()
+    return markayi_yaz(marka, kayitlar, sec=eskiyor_mu)
+
+
+def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]], sec=lambda satir: True) -> Counter:
+    """Markanın yedek fiyatlarını yazar; satırların sayımını döndürür. `sec`in elediği satıra dokunulmaz.
 
     dogrulanan: kayıtlı fiyat korundu; degisen: EPDK fiyatı yazıldı; bekleyen:
     bildirim kayıtlı fiyattan eski, satıra dokunulmadı.
@@ -196,6 +221,8 @@ def markayi_yaz(marka: str, kayitlar: list[dict[str, Any]]) -> Counter:
     sayim: Counter = Counter()
     satirlar = []
     for istasyon_id, yakit, epdk_fiyati, bildirim, satir in _eslesmeler(ogeler, marka, kayitlar):
+        if not sec(satir):
+            continue
         fiyat = yazilacak_fiyat(satir, epdk_fiyati, bildirim)
         if fiyat is None:
             sayim["bekleyen"] += 1
@@ -220,7 +247,24 @@ def _dosyayi_oku(dosya: Path | None) -> list[dict[str, Any]]:
     return json.loads(dosya.read_text(encoding="utf-8"))
 
 
-def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=farklari_say) -> bool:
+def sayfadan_tamamla(dusen_botlar: Iterable[str], kayitlar: list[dict[str, Any]], *,
+                     oku=sayfadan_oku) -> list[dict[str, Any]]:
+    """Botu düşen ve EPDK servisinden de gelmeyen markaların sorgu sayfasındaki il kayıtları.
+
+    Çalışan marka sorulmaz. Shell ve Opet kaydı yoksa hiç sorulmaz: kıyas olmadan
+    yazılamazlardı (`ada_fiyatlarini_ayikla`).
+    """
+    gelen = {kayit["marka"] for kayit in kayitlar}
+    dusen = {YEDEKLI_BOTLAR[bot] for bot in dusen_botlar if bot in YEDEKLI_BOTLAR}
+    eksik = [firma for firma, marka in YEDEK_MARKALAR.items() if marka in dusen - gelen]
+    if not eksik or gelen.isdisjoint(MARKALAR.values()):
+        return []
+    bugun, son = datetime.now(TSI).date(), time.monotonic() + SAYFA_SURESI_SN
+    return kayitlari_kur(oku(bugun, lambda: time.monotonic() > son, eksik), bugun)
+
+
+def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=farklari_say,
+                            surdur=eskiyenleri_yaz) -> bool:
     """Botu çalışan markanın fiyatını EPDK ile karşılaştırır; denetim çalışmadıysa False."""
     from telemetry import create_system_alert, resolve_system_alerts
 
@@ -230,11 +274,15 @@ def ikinci_kaynakla_denetle(marka: str, kayitlar: list[dict[str, Any]], *, say=f
         print(f"[WARN] {marka}: karşılaştırılabilir EPDK bildirimi yok, ikinci kaynak denetimi yapılmadı.")
         return True
     try:
+        surdurulen = surdur(marka, uygun)
         sayimlar = say(marka, uygun)
     except Exception as exc:  # bir markanın hatası öbürlerinin denetimini durdurmaz
         print(f"[FAIL] {marka}: ikinci kaynak denetimi yapılamadı ({type(exc).__name__}: {exc}).")
         return False
     ozet = ", ".join(f"{yakit} {farkli}/{toplam}" for yakit, (farkli, toplam) in sorted(sayimlar.items()))
+    if surdurulen:
+        print(f"[YEDEK] {marka}: botun getiremediği illerde {surdurulen['dogrulanan']} fiyat EPDK'dan doğrulandı, "
+              f"{surdurulen['degisen']} fiyat değişti, {surdurulen['bekleyen']} satıra dokunulmadı.")
     print(f"[IKINCI-KAYNAK] {marka}: EPDK'dan farklı fiyat {ozet}")
     if any(farkli > MAX_FARKLI_ORAN * toplam for farkli, toplam in sayimlar.values()):
         create_system_alert(
@@ -290,7 +338,8 @@ def main() -> int:
     ayristirici.add_argument("--dosya", type=Path, help="epdk_bot'un yazdığı bildirim dosyası")
     ayristirici.add_argument("--dusen", nargs="*", default=[], help="bu koşuda fiyat getiremeyen botlar")
     secenekler = ayristirici.parse_args()
-    return calistir(secenekler.dusen, _dosyayi_oku(secenekler.dosya))
+    kayitlar = _dosyayi_oku(secenekler.dosya)
+    return calistir(secenekler.dusen, kayitlar + sayfadan_tamamla(secenekler.dusen, kayitlar))
 
 
 if __name__ == "__main__":

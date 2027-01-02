@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from xml.etree import ElementTree
 
+from http_utils import yaniti_denetle
+
 BASLIKLAR = {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "genelSorgu"}
 
 
@@ -34,5 +36,5 @@ def satirlar(soap_metni: str, satir_etiketi: str) -> list[dict[str, str]]:
 def sor(oturum, uc_nokta: str, zaman_asimi: tuple[int, int], sorgu_no: int, *parametreler: str | int) -> str:
     yanit = oturum.post(uc_nokta, data=istek_govdesi(sorgu_no, *parametreler).encode("utf-8"),
                         headers=BASLIKLAR, timeout=zaman_asimi)
-    yanit.raise_for_status()
+    yaniti_denetle(yanit)
     return yanit.text
