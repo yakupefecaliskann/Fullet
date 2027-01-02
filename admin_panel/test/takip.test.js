@@ -14,46 +14,43 @@ const uyari = (ek = {}) => ({
 const kosu = (bot, an, status = 'failed') => ({ bot_name: bot, started_at: iso(an), status });
 
 describe('işaretler', () => {
-  it('bildirildi → hallettim → kontrol bekler; işaret kaldırılabilir', () => {
+  it('bildirilen uyarı kontrolü bekler; işaret kaldırılabilir', () => {
     expect(isaretDurumu(uyari(), {}, [], SIMDI)).toBeNull();
-    const bildirildi = isaretle({}, uyari(), 'bildirildi', SIMDI);
+    const bildirildi = isaretle({}, uyari(), SIMDI);
     expect(isaretDurumu(uyari(), bildirildi, [], SIMDI).tur).toBe('bildirildi');
-    const halledildi = isaretle(bildirildi, uyari(), 'halledildi', SIMDI);
-    expect(isaretDurumu(uyari(), halledildi, [], SIMDI).tur).toBe('bekliyor');
-    expect(halledildi['bot:tp_bot.py'].bildirildi).toBe(SIMDI);
-    expect(isaretiKaldir(halledildi, uyari())).toEqual({});
+    expect(isaretiKaldir(bildirildi, uyari())).toEqual({});
   });
 
   it('sonuç yalnız işaretten sonra başlayan ve bitecek kadar zaman geçen kontrolden okunur', () => {
-    const isaretler = isaretle({}, uyari(), 'halledildi', SIMDI);
+    const isaretler = isaretle({}, uyari(), SIMDI);
     const tur = (kosular, sonra) => isaretDurumu(uyari(), isaretler, kosular, SIMDI + sonra).tur;
-    expect(tur([kosu('tp_bot.py', SIMDI - SAAT)], 3 * SAAT)).toBe('bekliyor');
-    expect(tur([kosu('po_bot.py', SIMDI + SAAT)], 3 * SAAT)).toBe('bekliyor');
+    expect(tur([kosu('tp_bot.py', SIMDI - SAAT)], 3 * SAAT)).toBe('bildirildi');
+    expect(tur([kosu('po_bot.py', SIMDI + SAAT)], 3 * SAAT)).toBe('bildirildi');
     expect(tur([kosu('tp_bot.py', SIMDI + SAAT)], 1.2 * SAAT)).toBe('kontrolde');
     expect(tur([kosu('tp_bot.py', SIMDI + SAAT)], 2 * SAAT)).toBe('suruyor');
     // Botu olmayan uyarı (yayın, kapsam) fiyat koşusuyla sınanır.
     const yayin = uyari({ bot: null, anahtar: 'yayin:veri' });
-    const i = isaretle({}, yayin, 'halledildi', SIMDI);
-    expect(isaretDurumu(yayin, i, [kosu('news_bot.py', SIMDI + SAAT)], SIMDI + 3 * SAAT).tur).toBe('bekliyor');
+    const i = isaretle({}, yayin, SIMDI);
+    expect(isaretDurumu(yayin, i, [kosu('news_bot.py', SIMDI + SAAT)], SIMDI + 3 * SAAT).tur).toBe('bildirildi');
     expect(isaretDurumu(yayin, i, [kosu('po_bot.py', SIMDI + SAAT)], SIMDI + 3 * SAAT).tur).toBe('suruyor');
   });
 
-  it('yeniden bildirmek "henüz düzelmemiş"i siler', () => {
-    const i = isaretle(isaretle({}, uyari(), 'halledildi', SIMDI), uyari(), 'bildirildi', SIMDI + 3 * SAAT);
+  it('yeniden bildirmek "sorun sürüyor"u siler', () => {
+    const i = isaretle(isaretle({}, uyari(), SIMDI), uyari(), SIMDI + 3 * SAAT);
     expect(isaretDurumu(uyari(), i, [kosu('tp_bot.py', SIMDI + SAAT)], SIMDI + 4 * SAAT).tur).toBe('bildirildi');
   });
 
   it('sorun kapanıp yeniden açılırsa eski işaret geçmez', () => {
-    const i = isaretle({}, uyari(), 'halledildi', SIMDI);
+    const i = isaretle({}, uyari(), SIMDI);
     expect(isaretDurumu(uyari({ acilis: iso(SIMDI + SAAT) }), i, [], SIMDI + 2 * SAAT)).toBeNull();
     const kapandi = kapananlariIsle(i, new Set(), SIMDI + SAAT);
     expect(isaretDurumu(uyari({ acilis: null }), kapandi, [], SIMDI + 2 * SAAT)).toBeNull();
   });
 });
 
-describe('"hallettim" uyarıyı kapatmaz', () => {
+describe('işaret uyarıyı kapatmaz', () => {
   it('bilinenlere geçen uyarı açık kalır, onarıldı sayılmaz', () => {
-    const isaretler = isaretle({}, uyari(), 'halledildi', SIMDI);
+    const isaretler = isaretle({}, uyari(), SIMDI);
     const acik = acikAnahtarlar({ acil: [], takip: [], bilinen: [uyari()] });
     expect(kapananlariIsle(isaretler, acik, SIMDI + SAAT)).toBe(isaretler);
     expect(onarilanlar([], isaretler, acik, SIMDI + SAAT)).toEqual([]);
@@ -64,7 +61,7 @@ describe('"hallettim" uyarıyı kapatmaz', () => {
     const alarm = { id: 1, severity: 'critical', source: 'bekci', title: 'Fiyat koşuları durdu', status: 'open', created_at: iso(SIMDI - SAAT) };
     const hesapla = () => durumuHesapla({ veri: { alarmlar: [alarm], kosular: [] }, hatalar: [] }, SIMDI);
     const [u] = hesapla().uyarilar.acil;
-    const isaretler = isaretle({}, u, 'halledildi', SIMDI);
+    const isaretler = isaretle({}, u, SIMDI);
     expect(hesapla().genel.ton).toBe('kotu');
     expect(kapananlariIsle(isaretler, new Set([u.anahtar]), SIMDI)).toBe(isaretler);
     expect(onarilanlar([], isaretler, new Set([u.anahtar]), SIMDI)).toEqual([]);
@@ -82,14 +79,14 @@ describe('onarılanlar', () => {
     expect(liste.map((o) => [o.baslik, o.kapanis])).toEqual([['b gelmemişti', SIMDI - 3 * SAAT], ['a', SIMDI - 20 * SAAT]]);
   });
 
-  it('"hallettim" denen sorun sonradan kapandıysa doğrulanmış sayılır, önceden kapandıysa sayılmaz', () => {
-    const i = isaretle({}, uyari(), 'halledildi', SIMDI);
+  it('bildirilen sorun sonradan kapandıysa doğrulanmış sayılır, önceden kapandıysa sayılmaz', () => {
+    const i = isaretle({}, uyari(), SIMDI);
     const isaretli = (kapanis) => onarilanlar([kapanan('bot:tp_bot.py', SIMDI - 5 * SAAT, kapanis)], i, new Set(), SIMDI + 2 * SAAT)[0].isaretli;
     expect([isaretli(SIMDI + SAAT), isaretli(SIMDI - SAAT)]).toEqual([true, false]);
   });
 
   it('alarm kaydı olmayan sorun işaretinden listelenir ve 7 gün sonra düşer', () => {
-    const i = kapananlariIsle(isaretle({}, uyari(), 'halledildi', SIMDI), new Set(), SIMDI + SAAT);
+    const i = kapananlariIsle(isaretle({}, uyari(), SIMDI), new Set(), SIMDI + SAAT);
     expect(onarilanlar([], i, new Set(), SIMDI + 2 * SAAT)).toEqual([
       { anahtar: 'bot:tp_bot.py', baslik: 'TP gelmiyor', acilis: null, kapanis: SIMDI + SAAT, isaretli: true },
     ]);

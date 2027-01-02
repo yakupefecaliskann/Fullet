@@ -38,7 +38,7 @@ export function sonrakiKontrol(bot, simdi) {
 const BILDIR = [
   '“Claude’a bildir” düğmesine bas. Hatanın metni kopyalanır.',
   'Claude’u aç, metni yapıştırıp gönder.',
-  'Claude düzelttiğini söyleyince “Hallettim, kontrol et” düğmesine bas.',
+  'Gerisini sistem yapar: düzelince bu uyarı kendiliğinden kapanır.',
 ];
 const bekle = (simdi, { bot = null, sinir = 'Yarın hâlâ buradaysa' } = {}) => [
   `Şimdi bir şey yapma. Sistem ${sonrakiKontrol(bot, simdi)} kendisi yeniden deneyecek.`,

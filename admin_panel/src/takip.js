@@ -1,9 +1,9 @@
-// Yöneticinin uyarılar için yaptıkları: "Claude'a bildirdim", "Hallettim".
+// Yöneticinin "Claude'a bildirdim" işareti.
 //
-// "Hallettim" tek başına uyarıyı kapatmaz. Uyarıyı yalnız sistem kapatır: bot
-// yeniden başarılı koşunca alarmı kendisi kapatır, panelin hesapları da yeni
-// veriyle düzelir. Buradaki işaret, bir sonraki kontrolün sonucunu söylemek
-// içindir: kapandıysa "Onarıldı", kontrol geçti ve hâlâ açıksa "düzelmemiş".
+// İşaret uyarıyı kapatmaz. Uyarıyı yalnız sistem kapatır: bot yeniden başarılı
+// koşunca alarmı kendisi kapatır, panelin hesapları da yeni veriyle düzelir.
+// Buradaki işaret, bildirimden sonraki ilk kontrolün sonucunu söylemek içindir:
+// kapandıysa "Onarıldı", kontrol geçti ve hâlâ açıksa "sürüyor".
 //
 // İşaretler bu cihazın tarayıcısında durur; veritabanına yazılmaz.
 import { FIYAT_BOTLARI, ONARILAN_GUN } from './ozet.js';
@@ -32,11 +32,9 @@ export function isaretleriYaz(isaretler) {
   }
 }
 
-export function isaretle(isaretler, uyari, tur, simdi) {
-  const onceki = gecerliIsaret(uyari, isaretler[uyari.anahtar]);
-  // Yeniden bildirmek önceki "hallettim"i siler: kontrol yeni düzeltmeyi bekler.
-  const yeni = tur === 'bildirildi' ? { bildirildi: simdi } : { bildirildi: onceki?.bildirildi, halledildi: simdi };
-  return { ...isaretler, [uyari.anahtar]: { baslik: uyari.kapaliBaslik ?? uyari.baslik, ...yeni } };
+// Yeniden bildirmek beklemeyi baştan başlatır.
+export function isaretle(isaretler, uyari, simdi) {
+  return { ...isaretler, [uyari.anahtar]: { baslik: uyari.kapaliBaslik ?? uyari.baslik, bildirildi: simdi } };
 }
 
 export function isaretiKaldir(isaretler, uyari) {
@@ -46,21 +44,19 @@ export function isaretiKaldir(isaretler, uyari) {
 
 // Kapanmış bir sorunun işareti, aynı sorun yeniden çıkınca geçmez.
 function gecerliIsaret(uyari, isaret) {
-  if (!isaret || isaret.kapandi) return null;
-  const son = Math.max(isaret.bildirildi ?? 0, isaret.halledildi ?? 0);
-  return (zamanMs(uyari.acilis) ?? 0) > son ? null : isaret;
+  if (!isaret?.bildirildi || isaret.kapandi) return null;
+  return (zamanMs(uyari.acilis) ?? 0) > isaret.bildirildi ? null : isaret;
 }
 
-// null | bildirildi | bekliyor (kontrol gelmedi) | kontrolde (kontrol sürüyor) |
-// suruyor (kontrol geçti, uyarı hâlâ açık).
+// null | bildirildi (kontrol gelmedi) | kontrolde (kontrol sürüyor) | suruyor
+// (kontrol geçti, uyarı hâlâ açık).
 export function isaretDurumu(uyari, isaretler, kosular, simdi) {
   const isaret = gecerliIsaret(uyari, isaretler[uyari.anahtar]);
   if (!isaret) return null;
-  if (!isaret.halledildi) return { tur: 'bildirildi', an: isaret.bildirildi };
   const botlar = uyari.bot ? [uyari.bot] : FIYAT_BOTLARI;
   const kontroller = kosular.filter((k) => botlar.includes(k.bot_name)).map((k) => zamanMs(k.started_at))
-    .filter((an) => an > isaret.halledildi);
-  if (!kontroller.length) return { tur: 'bekliyor', an: isaret.halledildi };
+    .filter((an) => an > isaret.bildirildi);
+  if (!kontroller.length) return { tur: 'bildirildi', an: isaret.bildirildi };
   const ilk = Math.min(...kontroller);
   return { tur: simdi - ilk >= KONTROL_SURESI_MS ? 'suruyor' : 'kontrolde', an: ilk };
 }
@@ -95,19 +91,19 @@ export function onarilanlar(kapananlar, isaretler, acikAnahtarlar, simdi) {
   };
   for (const u of kapananlar) {
     const kapanis = zamanMs(u.kapanis);
-    const halledildi = isaretler[u.anahtar]?.halledildi;
+    const bildirildi = isaretler[u.anahtar]?.bildirildi;
     ekle({
       anahtar: u.anahtar,
       baslik: u.kapaliBaslik ?? u.baslik,
       acilis: zamanMs(u.acilis),
       kapanis,
-      isaretli: Boolean(halledildi) && kapanis >= halledildi,
+      isaretli: Boolean(bildirildi) && kapanis >= bildirildi,
     });
   }
   // Panelin kendi hesabından gelen sorunların alarm kaydı yoktur.
   for (const [anahtar, i] of Object.entries(isaretler)) {
     if (i.kapandi && !liste.has(anahtar) && simdi - i.kapandi <= ONARILAN_GUN * GUN_MS) {
-      ekle({ anahtar, baslik: i.baslik, acilis: null, kapanis: i.kapandi, isaretli: Boolean(i.halledildi) });
+      ekle({ anahtar, baslik: i.baslik, acilis: null, kapanis: i.kapandi, isaretli: Boolean(i.bildirildi) });
     }
   }
   return [...liste.values()].sort((a, b) => b.kapanis - a.kapanis);
