@@ -15,6 +15,9 @@ ilde 0–4 kuruş içinde aynıydı. 25 Aralık'ta Opet 82 bölgenin tamamında 
 164 değerin 158'i 0–5 kuruş içinde, en büyük fark 26 kuruş (Muğla benzin;
 döküm BACKEND_RUNBOOK §10.3).
 
+Servis okunamayan bölge bırakırsa aynı bildirimler EPDK'nın herkese açık sorgu
+sayfasından tamamlanır (epdk_sayfa.py); servis dönünce yine servisten okunur.
+
 Sınırlar:
 - Fiyat il düzeyindedir; İstanbul iki yakadır (341 Anadolu, 342 Avrupa).
 - Artık fiyat bildirmeyen markaların eski satırları da döner (BP'nin son
@@ -36,6 +39,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+import epdk_sayfa
 import epdk_soap
 from http_utils import HTTP
 
@@ -80,6 +84,8 @@ YEDEK_KAYNAKLAR = {
     "Türkiye Petrolleri": "epdk.gov.tr/bildirim/tppd",
 }
 YEDEK_DOSYASI_DEGISKENI = "FULLET_EPDK_YEDEK"
+
+SERVIS_ALARMI = "EPDK servisi kapalı, fiyatlar yedekten geliyor"
 
 # EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
 # pompadaki standart ürün değildir, alınmaz.
@@ -153,12 +159,16 @@ class Bildirim:
 
 
 def yaniti_coz(soap_metni: str) -> list[Bildirim]:
-    """SOAP yanıtındaki bildirimlerden tanınan marka ve yakıtları döndürür.
+    return satirlari_coz(epdk_soap.satirlar(soap_metni, SATIR_ETIKETI))
+
+
+def satirlari_coz(satirlar: Iterable[dict[str, str]]) -> list[Bildirim]:
+    """Servisin ya da sorgu sayfasının satırlarından tanınan marka ve yakıtlar.
 
     Fiyatı ya da tarihi okunamayan satır atlanır.
     """
     bildirimler = []
-    for alan in epdk_soap.satirlar(soap_metni, SATIR_ETIKETI):
+    for alan in satirlar:
         firma = alan.get("FirmaMarkasi", "")
         marka = MARKALAR.get(firma) or YEDEK_MARKALAR.get(firma)
         yakit = YAKITLAR.get(alan.get("YakitTipi", ""))
@@ -267,6 +277,11 @@ def bolgeyi_sor(bolge_kodu: str, oturum=HTTP) -> list[Bildirim]:
     return yaniti_coz(epdk_soap.sor(oturum, UC_NOKTA, ZAMAN_ASIMI, SORGU_NO, bolge_kodu))
 
 
+def sayfadan_oku(bugun: date, sure_doldu: Callable[[], bool]) -> list[Bildirim]:
+    return satirlari_coz(epdk_sayfa.bildirimleri_oku(
+        MARKALAR, YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
+
+
 def kazi(
     bolgeler: Iterable[str] = BOLGE_KODLARI,
     sor: Callable[[str], list[Bildirim]] = bolgeyi_sor,
@@ -274,6 +289,7 @@ def kazi(
     bugun: date | None = None,
     saat: Callable[[], float] = time.monotonic,
     es_zamanli: int = ES_ZAMANLI,
+    yedek: Callable[[date, Callable[[], bool]], list[Bildirim]] = lambda bugun, sure_doldu: [],
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Bütün bölgeleri `es_zamanli` büyüklükte gruplarla sorar.
 
@@ -283,7 +299,9 @@ def kazi(
     yine okunamazsa o ilin fiyatı bu koşuda tazelenmez.
     Güncel fiyatı çıkmayan bölgeler marka marka uyarıyla listelenir ve kapsamda eksik
     görünür. ARDISIK_HATA_SINIRI kadar bölge üst üste düşerse ya da
-    SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz.
+    SURE_BUTCESI_SN dolarsa kalan gruplar sorulmaz. Sonunda okunamayan bölge kaldıysa
+    `yedek` kaynağın bildirimleri eklenir; aynı bütçeyi kullanır ve yanıt veren bölge
+    sayısını değiştirmez (o sayı servisin durumudur).
     """
     bolgeler = list(bolgeler)
     bugun = bugun or datetime.now(TSI).date()
@@ -328,9 +346,16 @@ def kazi(
         dusen = gruplari_sor(havuz, bolgeler)
         if bolge_illeri:  # hiçbiri okunamadıysa servis kapalıdır
             gruplari_sor(havuz, dusen)
+    yedekten: list[Bildirim] = []
+    if len(bolge_illeri) < len(bolgeler):
+        yedekten = yedek(bugun, lambda: saat() - baslangic > SURE_BUTCESI_SN)
+        bildirimler.extend(yedekten)
     kayitlar = tam_kayitlar(aykirilari_ayikla(il_kayitlari(bildirimler, bugun)))
     for marka in MARKALAR.values():
         fiyatli_iller = {kayit["il"] for kayit in kayitlar if kayit["marka"] == marka}
+        if yedekten:  # sorgu sayfası bölge kodu vermez: eksikler yalnızca sayılır
+            print(f"[YEDEK] EPDK {marka}: sorgu sayfasıyla {len(fiyatli_iller)}/{len(bolgeler)} bölge.")
+            continue
         eksik = [kod for kod in bolgeler if not bolge_illeri.get(kod, set()) & fiyatli_iller]
         if eksik:
             print(f"[WARN] EPDK {marka}: güncel fiyatı olmayan {len(eksik)} bölge: {', '.join(eksik)}")
@@ -360,6 +385,21 @@ def kayip_marka_alarmi(bildirimler: list[dict[str, Any]], alarm_ac: Callable[...
                          f"bildirim kesilmiş olabilir; {sonuc}.")
 
 
+def servis_alarmi(yanit_veren: int, fiyatli: int, hedef: int, alarm_ac: Callable[..., None],
+                  alarm_kapat: Callable[..., None]) -> None:
+    """Servis hiç yanıt vermiyorken fiyatların yedekten sürdüğünü bildirir.
+
+    Yedek çalışınca bot başarılı sayılır ve kendi alarmı kapanır; bu kayıt olmasa
+    kesinti görünmez kalırdı. Yedek de boşsa botun kendi alarmı yeter.
+    """
+    if yanit_veren:
+        alarm_kapat(source="epdk", title=SERVIS_ALARMI)
+    elif fiyatli:
+        alarm_ac(severity="warning", source="epdk", title=SERVIS_ALARMI,
+                 message=f"Shell ve Opet fiyatları EPDK'nın sorgu sayfasından güncelleniyor ({fiyatli}/{hedef}). "
+                         "Yapılacak bir şey yok; servis açılınca kendiliğinden geri döner.")
+
+
 def yedegi_kaydet(kayitlar: list[dict[str, Any]]) -> None:
     """Bütün markaların bildirimlerini yedek_fiyat.py için dosyaya yazar (yol verildiyse).
 
@@ -375,7 +415,7 @@ def main() -> int:
 
     baslangic = datetime.now()
     print(f"[{baslangic:%H:%M:%S}] EPDK bot started ({len(BOLGE_KODLARI)} bölge).")
-    bildirimler, yanit_veren, toplam = kazi()
+    bildirimler, yanit_veren, toplam = kazi(yedek=sayfadan_oku)
     yedegi_kaydet(bildirimler)
     kayitlar = [kayit for kayit in bildirimler if kayit["marka"] in KAYNAKLAR]
     # Hedef marka × bölgedir ve yanıt veren değil güncel fiyat veren sayılır: bir
@@ -387,6 +427,7 @@ def main() -> int:
     hedef = toplam * len(MARKALAR)
     print(f"[INFO] EPDK: {yanit_veren}/{toplam} bölge yanıt verdi, "
           f"{fiyatli}/{hedef} marka × bölgede güncel fiyat var.")
+    servis_alarmi(yanit_veren, fiyatli, hedef, create_system_alert, resolve_system_alerts)
     if yanit_veren:  # servis tümden kapalıysa botun kendi alarmı yeter
         kayip_marka_alarmi(bildirimler, create_system_alert, resolve_system_alerts)
     ozet = save_to_supabase(kayitlar)

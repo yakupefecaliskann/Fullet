@@ -425,6 +425,71 @@ class KaziTest(unittest.TestCase):
                       oturum.post.call_args.kwargs["data"].decode("utf-8"))
 
 
+class SorguSayfasiYedegiTest(unittest.TestCase):
+    BOLGELER = [f"{kod:02d}" for kod in range(1, 21)]
+
+    def _kazi(self, sor, yedek, **ek):
+        with unittest.mock.patch("builtins.print"):
+            return e.kazi(self.BOLGELER, sor=sor, bekle=lambda _: None, bugun=BUGUN, yedek=yedek, **ek)
+
+    @staticmethod
+    def _kapali(kod):
+        raise ConnectionError("503")
+
+    def test_servis_kapaliyken_fiyatlar_yedekten_gelir(self):
+        def yedek(bugun, sure_doldu):
+            self.assertEqual((bugun, sure_doldu()), (BUGUN, False))
+            return [b for il in self.BOLGELER for b in _iki(87.1, BUGUN, il=il)]
+
+        kayitlar, yanit_veren, toplam = self._kazi(self._kapali, yedek)
+        self.assertEqual(([k["il"] for k in kayitlar], yanit_veren, toplam), (self.BOLGELER, 0, 20))
+        self.assertEqual({k["veri_kaynagi"] for k in kayitlar}, {e.KAYNAKLAR["Shell"]})
+
+    def test_servis_tam_yanit_verirse_yedege_gidilmez(self):
+        yedek = unittest.mock.Mock()
+        self._kazi(lambda kod: _iki(87.1, BUGUN, il=kod), yedek)
+        yedek.assert_not_called()
+
+    def test_kismi_kesintide_eksik_bolge_tamamlanir_ve_yeni_bildirim_kazanir(self):
+        def sor(kod):
+            if kod == "20":
+                raise ConnectionError("503")
+            return _iki(87.1, BUGUN, il=kod)
+
+        dun = BUGUN - timedelta(days=1)
+        kayitlar, yanit_veren, _ = self._kazi(
+            sor, lambda *_: [b for il in ("19", "20") for b in _iki(88.0, dun, il=il)])
+        motorin = {k["il"]: k["fiyatlar"]["Motorin"] for k in kayitlar}
+        self.assertEqual((len(motorin), yanit_veren), (20, 19))
+        self.assertEqual((motorin["19"], motorin["20"]), (87.1, 88.0))
+
+    def test_yedek_botun_sure_butcesini_paylasir(self):
+        an = [0.0]
+
+        def yedek(bugun, sure_doldu):
+            once = sure_doldu()
+            an[0] = e.SURE_BUTCESI_SN + 1
+            self.assertEqual((once, sure_doldu()), (False, True))
+            return []
+
+        self._kazi(self._kapali, yedek, saat=lambda: an[0])
+
+    def test_sayfa_shell_ve_opeti_bildirim_yasi_kadar_geriye_sorar(self):
+        satir = {"Tarih": "2026-12-20", "Il": "ANKARA", "FirmaMarkasi": "OPET", "YakitTipi": "Motorin", "Fiyat": "87.0"}
+        with unittest.mock.patch.object(e.epdk_sayfa, "bildirimleri_oku", return_value=[satir]) as oku:
+            self.assertEqual(e.sayfadan_oku(BUGUN, bool), [e.Bildirim("ANKARA", "Opet", "Motorin", 87.0, BUGUN)])
+        markalar, yakitlar, baslangic, bitis, _ = oku.call_args.args
+        self.assertEqual((set(markalar), set(yakitlar)), ({"SHELL", "OPET"}, set(e.YAKITLAR)))
+        self.assertEqual((baslangic, bitis), (BUGUN - e.MAX_BILDIRIM_YASI, BUGUN))
+
+    def test_servis_alarmi(self):
+        for yanit_veren, fiyatli, acilir, kapanir in ((0, 164, 1, 0), (0, 0, 0, 0), (82, 164, 0, 1)):
+            with self.subTest(yanit_veren=yanit_veren, fiyatli=fiyatli):
+                ac, kapat = unittest.mock.Mock(), unittest.mock.Mock()
+                e.servis_alarmi(yanit_veren, fiyatli, 164, ac, kapat)
+                self.assertEqual((ac.call_count, kapat.call_count), (acilir, kapanir))
+
+
 class KayipMarkaAlarmiTest(unittest.TestCase):
     def test_epdk_markalari_tek_kaynak_sayilir(self):
         """EPDK'ya eklenen marka zam teyidinde de ortak kaynağa yazılmalı."""
