@@ -36,12 +36,12 @@ kesin ayni (<75 m, guncellenir) ve kesin farkli (>1 km, eklenir). Aradaki
 belirsizlik karantinada raporlanir ve F4-2'de elle karara baglanir.
 Belirsizlikte kopya uretmektense istasyon eklememek yeglenir.
 
---- ERISIM (30 Aralik 2026) ---------------------------------------------------
+--- ERISIM (25 Aralik 2026) ---------------------------------------------------
 
-API, 24 Aralik 2026'dan beri GitHub sunucularindan gelen istegi 403 ile
-reddediyor; ev baglantisindan okunuyor. Bot bu yuzden sunucudaki kosuda degil,
-gelistirici bilgisayarindaki haftalik gorevde kosar (yerel_kosu.py). Orada da
-403 gelirse EXIT_SOURCE_GONE doner ve alarm acilir.
+API, GitHub sunucularindan gelen istegi 403 ile reddediyor. Red dolanilmaz:
+bot 403'te EXIT_SOURCE_GONE doner ve known_outages.py kaydi sayesinde kosu
+kirmizi olmaz. Kayitli istasyonlar ve fiyatlari etkilenmez (fiyat EPDK'dan);
+yalnizca yeni acilan istasyonlar eklenmez. Bot her pazar yeniden yoklar.
 """
 from __future__ import annotations
 

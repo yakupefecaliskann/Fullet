@@ -14,7 +14,7 @@ from supabase import create_client
 from config import get_env
 from freshness import age_hours, parse_timestamp
 from known_outages import outage_for_bot
-from run_all_bots import PRICE_BOTS, STATION_BOTS, YEREL_BOTLAR
+from run_all_bots import PRICE_BOTS, STATION_BOTS
 from sayfalama import tum_satirlar
 from telemetry import NON_FAILURE_STATUSES, create_system_alert, resolve_system_alerts
 
@@ -49,8 +49,6 @@ NEWS_STALE_FAIL_HOURS = 48
 BOT_SILENCE_HOURS = {
     "price": (12, 24),      # kadans 6 saat
     "station": (8 * 24, 10 * 24),  # kadans 7 gün
-    # Kadans 7 gün, ama bilgisayar o gün kapalıysa koşu açılışa kalır.
-    "yerel": (14 * 24, 21 * 24),
     "news": (NEWS_STALE_WARN_HOURS, NEWS_STALE_FAIL_HOURS),  # kadans 12 saat
 }
 
@@ -421,7 +419,7 @@ def _denetle() -> bool:
     # denetim dışı bırakırdı.
     try:
         gruplar = [(bot, "price") for bot in PRICE_BOTS]
-        gruplar += [(bot, "yerel" if bot in YEREL_BOTLAR else "station") for bot in STATION_BOTS]
+        gruplar += [(bot, "station") for bot in STATION_BOTS]
         gruplar += [("news_bot.py", "news")]
 
         now = datetime.now(timezone.utc)

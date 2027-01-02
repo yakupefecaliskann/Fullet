@@ -43,10 +43,6 @@ STATION_BOTS = [
     "aytemiz_station_bot.py",
 ]
 
-# Kaynağı GitHub sunucularını reddeden botlar: sunucudaki istasyon koşusu bunları
-# atlar, geliştirici bilgisayarındaki haftalık görev çalıştırır (yerel_kosu.py).
-YEREL_BOTLAR = ["opet_station_bot.py"]
-
 PRICE_BOTS = [
     "po_bot.py",
     "aytemiz_bot.py",
@@ -93,7 +89,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Run Fullet scraper bots.")
     parser.add_argument(
         "--mode",
-        choices=("prices", "stations", "news", "all", "yerel"),
+        choices=("prices", "stations", "news", "all"),
         default=os.environ.get("FULLET_BOT_MODE", "all"),
         help="Bot group to run. Defaults to FULLET_BOT_MODE or all.",
     )
@@ -461,11 +457,7 @@ def main():
     outages = []
 
     if args.mode in ("stations", "all"):
-        sunucu_botlari = [bot for bot in STATION_BOTS if bot not in YEREL_BOTLAR]
-        _run_bot_group(sunucu_botlari, failures=failures, outages=outages, mode=args.mode)
-
-    if args.mode == "yerel":
-        _run_bot_group(YEREL_BOTLAR, failures=failures, outages=outages, mode=args.mode)
+        _run_bot_group(STATION_BOTS, failures=failures, outages=outages, mode=args.mode)
 
     yedek_dosyasi = ""
     if args.mode in ("prices", "all"):

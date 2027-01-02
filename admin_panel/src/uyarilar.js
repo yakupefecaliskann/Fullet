@@ -26,8 +26,6 @@ const ISTASYON_ZAMANI = 'pazar günü 04:40’ta';
 
 // Uyarının yeniden sınanacağı an: "saat 00:20’de". bot yoksa fiyat koşusu.
 export function sonrakiKontrol(bot, simdi) {
-  // Sunucuda değil, geliştirici bilgisayarında koşar (scripts/opet_gorevi_kur.ps1).
-  if (bot === 'opet_station_bot.py') return 'pazar günü 13:00’te';
   if (bot?.endsWith('_station_bot.py')) return ISTASYON_ZAMANI;
   const [saatler, dakika] = bot === 'news_bot.py'
     ? [HABER_KOSU_SAATLERI_UTC, HABER_KOSU_DAKIKASI] : [FIYAT_KOSU_SAATLERI_UTC, FIYAT_KOSU_DAKIKASI];
