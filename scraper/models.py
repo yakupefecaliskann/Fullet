@@ -20,8 +20,8 @@ def is_shown_price(price_row: dict) -> bool:
 
 # Her markanın kaynağının gerçekten verdiği yakıtlar. ops_report'un kapsam kontrolü
 # yalnızca bunlara bakar; biri kaynakta hiç yoksa bot başarısızdır (db_utils): TotalEnergies, Opet, TP ve Aytemiz kaynakları LPG vermiyor;
-# onların LPG'sizliği arıza değildir. Shell'in LPG'si EPDK'da var ama hangi
-# istasyonun LPG sattığı bilinmediği için yazılmıyor (bkz. epdk_bot.py).
+# onların LPG'sizliği arıza değildir. Shell'in listesinde LPG var ama hangi
+# istasyonun LPG sattığı bilinmediği için yazılmıyor (bkz. shell_bot.py).
 EXPECTED_FUELS = {
     "Shell": ("Kursunsuz 95", "Motorin"),
     "TotalEnergies": ("Kursunsuz 95", "Motorin"),

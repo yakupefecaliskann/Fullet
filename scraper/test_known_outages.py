@@ -319,12 +319,12 @@ class RetiredBrandTest(unittest.TestCase):
 
 
 class ShellRotationTest(unittest.TestCase):
-    """Shell fiyatı EPDK'dan gelir: envanter de fiyat da rotasyonda, sağlık raporu fiyatı denetler."""
+    """Shell fiyatı kendi sitesinden gelir: envanter de fiyat da rotasyonda, sağlık raporu fiyatı denetler."""
 
     def test_shell_rotation_matches_the_product_decision(self):
         import ops_report
 
-        self.assertNotIn("shell_bot.py", run_all_bots.PRICE_BOTS)
+        self.assertIn("shell_bot.py", run_all_bots.PRICE_BOTS)
         self.assertIn("epdk_bot.py", run_all_bots.PRICE_BOTS)
         self.assertIn("shell_station_bot.py", run_all_bots.STATION_BOTS)
         self.assertNotIn("Shell", ops_report.LOCATION_ONLY_BRANDS)

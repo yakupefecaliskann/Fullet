@@ -1,8 +1,8 @@
-"""Shell ve Opet il fiyatları, EPDK'nın açık web servisinden (B9).
+"""Opet'in il fiyatları ve öbür markaların yedeği, EPDK'nın açık web servisinden (B9).
 
-Shell'in kendi fiyat sayfası (turkiyeshell.com/pompatest) 9 Eylül 2026'da
-kapandı. Opet'in fiyat API'si 24 Aralık 2026'da GitHub sunucularını reddetmeye
-başladı (403). Red dolanılmaz; iki markanın fiyatı da resmî beyandan alınır.
+Opet'in fiyat API'si 24 Aralık 2026'da GitHub sunucularını reddetmeye başladı (403;
+2 Ocak 2027'de beş ayrı sunucuda sitesi de öyle). Red dolanılmaz; fiyatı resmî beyandan
+alınır. Shell 2 Ocak 2027'ye kadar buradan okundu, artık kendi sitesinden (shell_bot.py).
 
 EPDK, dağıtıcıların bildirdiği akaryakıt fiyatlarını il il ve marka marka,
 makinece okunur bir SOAP servisiyle yayımlıyor ("İllere Göre Akaryakıt Bayi
@@ -15,15 +15,15 @@ ilde 0–4 kuruş içinde aynıydı. 25 Aralık'ta Opet 82 bölgenin tamamında 
 164 değerin 158'i 0–5 kuruş içinde, en büyük fark 26 kuruş (Muğla benzin;
 döküm BACKEND_RUNBOOK §10.3).
 
-Servis okunamayan bölge bırakırsa Shell ve Opet'in bildirimleri EPDK'nın herkese açık
-sorgu sayfasından tamamlanır (epdk_sayfa.py); servis dönünce yine servisten okunur.
+Servis okunamayan bölge bırakırsa Opet'in bildirimleri EPDK'nın herkese açık sorgu
+sayfasından tamamlanır (epdk_sayfa.py); servis dönünce yine servisten okunur.
 
 Sınırlar:
 - Fiyat il düzeyindedir; İstanbul iki yakadır (341 Anadolu, 342 Avrupa).
 - Artık fiyat bildirmeyen markaların eski satırları da döner (BP'nin son
   bildirimi 26 Şubat 2025). Bu yüzden MAX_BILDIRIM_YASI'ndan eski satır alınmaz.
-- LPG bu serviste yok (ayrı servis: sorgu 54, dağıtıcı unvanıyla). Hangi Shell ya
-  da Opet istasyonunun LPG sattığı envanterde bilinmediği için LPG henüz yazılmaz; il
+- LPG bu serviste yok (ayrı servis: sorgu 54, dağıtıcı unvanıyla). Hangi
+  istasyonun LPG sattığı envanterde bilinmediği için LPG henüz yazılmaz; il
   fiyatı bütün istasyonlara yayılırsa LPG satmayan istasyon LPG'li görünür.
 """
 from __future__ import annotations
@@ -56,13 +56,12 @@ SORGU_NO = 72
 SATIR_ETIKETI = "PetrolPiyasasiIllereGoreAkaryakitFiyatlari"
 
 # EPDK'daki marka adı → Fullet marka adı.
-MARKALAR = {"SHELL": "Shell", "OPET": "Opet"}
+MARKALAR = {"OPET": "Opet"}
 
 # Hepsi config.OFFICIAL_REGIONAL_SOURCES içinde olmalı. Yayındaki uygulama (1.0.7)
 # kaynak etiketini bu metinden çıkarır: "opet" geçtiği için "Opet resmi fiyat
 # listesi" yazar; bu, markanın EPDK'ya bildirdiği resmî fiyattır.
 KAYNAKLAR = {
-    "Shell": "epdk.gov.tr/bildirim/shell",
     "Opet": "epdk.gov.tr/bildirim/opet",
 }
 
@@ -72,6 +71,7 @@ KAYNAKLAR = {
 # sorulur (yedek_fiyat.sayfadan_tamamla). "T", Türkiye Petrolleri'dir: 25 Aralık 2026'da 29 bölgenin
 # hepsinde tppd.com.tr fiyatlarıyla kuruşu kuruşuna aynıydı.
 YEDEK_MARKALAR = {
+    "SHELL": "Shell",
     "PO": "Petrol Ofisi",
     "TOTALENERGİES": "TotalEnergies",
     "AYTEMİZ": "Aytemiz",
@@ -79,6 +79,7 @@ YEDEK_MARKALAR = {
 }
 # Metinler 1.0.7'nin kaynak etiketiyle uyumludur (yukarıdaki not).
 YEDEK_KAYNAKLAR = {
+    "Shell": "epdk.gov.tr/bildirim/shell",
     "Petrol Ofisi": "epdk.gov.tr/bildirim/petrolofisi",
     "TotalEnergies": "epdk.gov.tr/bildirim/totalenergies",
     "Aytemiz": "epdk.gov.tr/bildirim/aytemiz",
@@ -87,7 +88,7 @@ YEDEK_KAYNAKLAR = {
 YEDEK_DOSYASI_DEGISKENI = "FULLET_EPDK_YEDEK"
 
 SERVIS_ALARMI = "EPDK servisi kapalı, fiyatlar yedekten geliyor"
-KESINTI_ALARMI = "EPDK'nın iki yolu da kapalı, Shell ve Opet yenilenemiyor"
+KESINTI_ALARMI = "EPDK'nın iki yolu da kapalı, Opet yenilenemiyor"
 
 # EPDK yakıt adı → Fullet yakıt adı. Etanollü, E10 ve "(Diğer)" türleri
 # pompadaki standart ürün değildir, alınmaz.
@@ -283,7 +284,7 @@ def sayfadan_oku(bugun: date, sure_doldu: Callable[[], bool],
                  markalar: Iterable[str] = tuple(MARKALAR)) -> list[Bildirim]:
     """`markalar`ın (EPDK adıyla) sorgu sayfasındaki bildirimleri.
 
-    Öntanımlı olarak yalnızca başka kaynağı olmayan Shell ve Opet sorulur.
+    Öntanımlı olarak yalnızca başka kaynağı olmayan Opet sorulur.
     """
     return satirlari_coz(epdk_sayfa.bildirimleri_oku(
         markalar, YAKITLAR, bugun - MAX_BILDIRIM_YASI, bugun, sure_doldu))
@@ -418,14 +419,14 @@ def servis_alarmi(yanit_veren: int, fiyatli: int, hedef: int, alarm_ac: Callable
     else:
         alarm_kapat(source="epdk", title=SERVIS_ALARMI)
         alarm_ac(severity="error", source="epdk", title=KESINTI_ALARMI,
-                 message="EPDK'nın servisi de sorgu sayfası da yanıt vermedi. Shell ve Opet'te son doğrulanan fiyat "
-                         "18 saat sonra \"eski\" işaretlenir, 48 saat sonra gizlenir. Öbür dört marka kendi "
+                 message="EPDK'nın servisi de sorgu sayfası da yanıt vermedi. Opet'te son doğrulanan fiyat "
+                         "18 saat sonra \"eski\" işaretlenir, 48 saat sonra gizlenir. Öbür beş marka kendi "
                          "sitesinden geliyor. Her koşuda yeniden denenir.")
     if yanit_veren:
         alarm_kapat(source="epdk", title=SERVIS_ALARMI)
     elif fiyatli:
         alarm_ac(severity="warning", source="epdk", title=SERVIS_ALARMI,
-                 message=f"Shell ve Opet fiyatları EPDK'nın sorgu sayfasından güncelleniyor ({fiyatli}/{hedef}). "
+                 message=f"Opet fiyatları EPDK'nın sorgu sayfasından güncelleniyor ({fiyatli}/{hedef}). "
                          "Yapılacak bir şey yok; servis açılınca kendiliğinden geri döner.")
 
 

@@ -203,16 +203,10 @@ class PiyasaOlaylariTest(unittest.TestCase):
         self.assertTrue(olay.teyitli)
         self.assertFalse(olay.supheli)
 
-    def test_ayni_kaynaktan_iki_marka_teyit_sayilmaz(self):
-        # Shell ve Opet EPDK'dan okunur: servisteki tek hata ikisini birden kaydırır.
+    def test_shell_ve_opet_ayri_kaynaktir(self):
+        # Shell 2 Ocak 2027'den beri kendi sitesinden, Opet EPDK'dan okunur.
         ikisi = _kosu("Shell", "Motorin", 3.0) + _kosu("Opet", "Motorin", 3.0)
-        self.assertFalse(piyasa_olaylari(marka_olaylari(ikisi, POP))[0].teyitli)
-        ucu = ikisi + _kosu("Aytemiz", "Motorin", 3.0)
-        self.assertTrue(piyasa_olaylari(marka_olaylari(ucu, POP))[0].teyitli)
-
-    def test_ayni_kaynagin_buyuk_sicramasi_iki_markada_da_supheli(self):
-        ikisi = _kosu("Shell", "LPG", 25.0, eski=44.0) + _kosu("Opet", "LPG", 25.0, eski=44.0)
-        self.assertEqual(piyasa_olaylari(marka_olaylari(ikisi, POP))[0].supheli_neden, "oran")
+        self.assertTrue(piyasa_olaylari(marka_olaylari(ikisi, {**POP, ("Shell", "Motorin"): 100}))[0].teyitli)
 
     def test_tek_markanin_olagan_zammi_supheli_degil(self):
         olay = piyasa_olaylari(marka_olaylari(_kosu("Petrol Ofisi", "LPG", -4.20, eski=50.6), POP))[0]
@@ -451,13 +445,6 @@ class DuzeltmeTest(unittest.TestCase):
         self.assertEqual(_akis(ozet)[("TotalEnergies",)], ("indirim", "duzeltme", False))
         self.assertEqual({(x["yakit"], x["yon"]): (x["durum"], x["gerceklesen_fark"]) for x in ozet["beklentiler"]},
                          {("LPG", "indirim"): ("yansimadi", None), ("Motorin", "zam"): ("gerceklesti", 2.0)})
-
-    def test_ayni_kaynagin_birlikte_duzelmesi_zam_degildir(self):
-        # EPDK zammı geç yansıttı: piyasa 76'dayken Shell ve Opet birlikte yetişti.
-        ozet = _ozet(_marka("Aytemiz", "Kursunsuz 95", 76.0),
-                     _marka("Shell", "Kursunsuz 95", 76.0, [(T0, 73.7, 76.0)]),
-                     _marka("Opet", "Kursunsuz 95", 76.1, [(T0, 73.8, 76.1)]))
-        self.assertEqual(_akis(ozet), {("Opet", "Shell"): ("zam", "duzeltme", False)})
 
     def test_teyitli_olaya_duzeltme_kurali_uygulanmaz(self):
         # İki bağımsız kaynağın birlikte değişmesi teyittir. Geri hesaplanan

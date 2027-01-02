@@ -83,7 +83,7 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-# Shell ve Opet'in fiyatı EPDK bildirimlerinden geliyor (epdk_bot.py); elenen
+# Opet'in fiyatı EPDK bildirimlerinden geliyor (epdk_bot.py); elenen
 # kaynakların dökümü BACKEND_RUNBOOK §10.3'te.
 KNOWN_OUTAGES: tuple[KnownOutage, ...] = (
     KnownOutage(

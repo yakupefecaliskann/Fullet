@@ -48,7 +48,7 @@ PO, TOTAL, AYTEMIZ, TP, SHELL, OPET = (
     "Petrol Ofisi", "TotalEnergies", "Aytemiz", "Türkiye Petrolleri", "Shell", "Opet")
 MARKALAR = (PO, TOTAL, AYTEMIZ, TP, SHELL, OPET)
 SITE = {PO: "www.petrolofisi.com.tr", AYTEMIZ: "www.aytemiz.com.tr", TP: "www.tppd.com.tr",
-        TOTAL: "apimobile.guzelenerji.com.tr"}
+        TOTAL: "apimobile.guzelenerji.com.tr", SHELL: "pompafiyat.turkiyeshell.com"}
 SERVIS, SAYFA = "lisansws.epdk.gov.tr", "bildirim.epdk.gov.tr"
 DISCORD = "discord.test"
 SEVIYE = {BENZIN: 77.50, MOTORIN: 84.40, LPG: 46.20}
@@ -85,6 +85,7 @@ class Internet:
         self.istekler[ev] += 1
         sayfalar: dict[str, Callable[[requests.PreparedRequest], str]] = {
             SITE[PO]: self._po, SITE[AYTEMIZ]: self._aytemiz, SITE[TP]: self._tp, SITE[TOTAL]: self._total,
+            SITE[SHELL]: self._shell,
             SERVIS: self._servis, SAYFA: self._epdk_sayfasi, DISCORD: self._discord,
             "news.google.com": lambda _: _RSS,
         }
@@ -111,7 +112,16 @@ class Internet:
                 satirlar.append(f"<tr><td>{ad}</td>" + "".join(f"<td>{f:.2f} TL/LT</td>" for f in sayilar) + "</tr>")
         return ("<table><tr>" + "".join(f"<th>{b}</th>" for b in basliklar) + "</tr>" + "".join(satirlar) + "</table>")
 
-    def _aytemiz(self, _) -> str:
+    def _aytemiz(self, istek) -> str:
+        if "/api/archive/" in istek.url:
+            il = self.iller[AYTEMIZ][int(parse_qs(urlsplit(istek.url).query)["cityId"][0])]
+            adlar = ("İstanbul / Avrupa", "İstanbul / Anadolu", "Kadıköy") if il == "ISTANBUL" else (il, "Bir İlçe")
+            return json.dumps([{"City": il, "County": ad, "Price1": self.fiyat(AYTEMIZ, il, BENZIN),
+                                "Price3": self.fiyat(AYTEMIZ, il, MOTORIN), "Price10": 46.7} for ad in adlar])
+        if istek.url.endswith("arsiv-fiyat-listesi"):
+            return (f'<select id=ContentPlaceHolder1_C002_ddlDatePompa><option value="{self.bildirim_gunu}">x</select>'
+                    "<select id=ContentPlaceHolder1_C002_selCities>" + "".join(
+                        f"<option value={no}>{il} " for no, il in enumerate(self.iller[AYTEMIZ])) + "</select>")
         # Site hücreleri kapatmıyor (</td> yok).
         basliklar = ("İl", "Benzin (Aytemiz Optimum Kurş. 95 Oktan) (TL/lt)", "Motorin (Aytemiz Dizel) (TL/lt)",
                      "Motorin (Aytemiz Optimum Euro Dizel) (TL/lt)", "Kalorifer Yakıtı (TL/kg)", "Fuel Oil (TL/kg)")
@@ -144,6 +154,21 @@ class Internet:
         ilceler = ("KADIKOY", "SISLI") if il == "ISTANBUL" else ("MERKEZ",)
         return json.dumps([{"county_name": ilce, "kursunsuz_95_excellium_95": self.fiyat(TOTAL, il, BENZIN),
                             "motorin": self.fiyat(TOTAL, il, MOTORIN), "otogaz": 0} for ilce in ilceler])
+
+    def _shell(self, istek) -> str:
+        if urlsplit(istek.url).path.endswith("sources"):
+            return json.dumps({"EFFECTIVE_DATE": {"content": f"{self.bildirim_gunu:%d.%m.%Y}"}})
+        adlar = {"37  ": "K.Benzin&nbsp;95&nbsp;Oktan</br>(TL/Lt)&nbsp;</br>Shell&nbsp;V-Power&nbsp;",
+                 "34  ": "Motorin&nbsp;</br>(TL/Lt)&nbsp;</br>Shell&nbsp;V-Power&nbsp;Diesel&nbsp;",
+                 "73  ": "Yüksek</br>Kükürtlü</br>Fuel&nbsp;Oil</br>(TL/Kg)",
+                 "5   ": "Otogaz&nbsp;</br>(TL/Lt)</br>Shell&nbsp;Autogas&nbsp;LPG"}
+        return json.dumps({
+            "products": [{"fepProductCode": kod, "webProductName": ad} for kod, ad in adlar.items()],
+            "groups": [{"cityName": il, "counties": [
+                {"countyName": ilce, "prices": {"37  ": self.fiyat(SHELL, il, BENZIN), "73  ": 42.57,
+                                                "34  ": self.fiyat(SHELL, il, MOTORIN), "5   ": 47.36}}
+                for ilce in (("KADIKOY", "SISLI") if il == "ISTANBUL" else ("MERKEZ",))]}
+                for il in self.iller[SHELL]]})
 
     def _servis(self, istek) -> str:
         kod = re.findall(r"<parametreler>([^<]+)</parametreler>", istek.body.decode("utf-8"))[-1]

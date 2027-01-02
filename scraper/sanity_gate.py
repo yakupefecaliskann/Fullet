@@ -91,7 +91,6 @@ from config import supabase
 from freshness import iso_utc, now_utc, parse_timestamp
 from sayfalama import tum_satirlar
 from telemetry import create_system_alert, resolve_system_alerts
-from zam_tespiti import ORTAK_KAYNAK
 
 # Medyan sapma toleransı. %10, bölgesel fiyat farklarının çok üstünde
 # (canlı ölçüm: iller arası medyan fark %0,1) ama birim hatalarının
@@ -393,7 +392,7 @@ def _incoming_medians(items: Iterable[dict[str, Any]]) -> dict[str, list[float]]
 
 def _kaynak(marka: str, veri_kaynagi: Any) -> str:
     """Fiyatın bağımsız kaynağı; aynı kaynaktan okunan markalar birbirini teyit etmez."""
-    return "EPDK" if str(veri_kaynagi or "").startswith("epdk.gov.tr") else ORTAK_KAYNAK.get(marka, marka)
+    return "EPDK" if str(veri_kaynagi or "").startswith("epdk.gov.tr") else marka
 
 
 def _teyit_eden(yakit: str, medyan: float, kaynak: str) -> str | None:

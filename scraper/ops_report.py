@@ -35,7 +35,7 @@ BRANDS = [
 # Resmi fiyat kaynağı olmayan, yalnızca konum olarak gösterilen markalar. Fiyat
 # satırı ve tazelik kontrolleri bunlara uygulanmaz; istasyon sayısı ve görünürlük
 # kontrolleri AYNEN uygulanır (bkz. denetim §G-K4). Shell 10 Kasım 2026'dan B9'a
-# (Aralık 2026) kadar buradaydı; fiyatı artık EPDK'dan geliyor (epdk_bot.py). Bir markanın
+# (Aralık 2026) kadar buradaydı; fiyatı artık geliyor (shell_bot.py). Bir markanın
 # kaynağı kapanırsa yeniden buraya eklenir.
 LOCATION_ONLY_BRANDS: set[str] = set()
 

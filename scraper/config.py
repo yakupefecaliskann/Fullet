@@ -30,10 +30,11 @@ OFFICIAL_REGIONAL_SOURCES = {
     "turkiyeshell.com/pompatest/History.aspx",
     "apimobile.guzelenerji.com.tr/exapi/fuel_prices",
     "www.tppd.com.tr/akaryakit-fiyatlari",
-    # Shell ve Opet, EPDK'ya bildirdikleri il fiyatlarından (epdk_bot.KAYNAKLAR).
-    "epdk.gov.tr/bildirim/shell",
+    "pompafiyat.turkiyeshell.com/prices",
+    # Opet, EPDK'ya bildirdiği il fiyatlarından (epdk_bot.KAYNAKLAR).
     "epdk.gov.tr/bildirim/opet",
     # Öbür markaların yedeği (epdk_bot.YEDEK_KAYNAKLAR, yedek_fiyat.py).
+    "epdk.gov.tr/bildirim/shell",
     "epdk.gov.tr/bildirim/petrolofisi",
     "epdk.gov.tr/bildirim/totalenergies",
     "epdk.gov.tr/bildirim/aytemiz",

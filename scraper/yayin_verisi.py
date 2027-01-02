@@ -2,7 +2,7 @@
 
 zam_tespiti'nin özetini (gerçekleşen zam/indirim akışı, haberden beklenen
 değişimler, il × marka × yakıt fiyatı) GitHub Pages'te durağan dosyalara böler.
-Shell, Aytemiz ve TotalEnergies'in il LPG fiyatı EPDK'dan eklenir (epdk_lpg); okunamazsa önceki
+Shell, Aytemiz ve TotalEnergies'in il LPG fiyatı ayrıca okunup eklenir (epdk_lpg); okunamazsa önceki
 yayındaki (`--onceki`) kendi doğrulama zamanıyla taşınır. Uygulama ve web
 sayfaları veritabanına gitmeden okur; veritabanına alarm dışında bir şey
 yazılmaz. Otopilot her fiyat ve haber koşusundan sonra üretir, Pages iş akışı
@@ -132,10 +132,10 @@ def _lpg_alarmlari(sorunlu: list[str], iller: Mapping[str, Any]) -> None:
 
 
 def _lpg_oku(onceki: Mapping[str, Any]) -> tuple[epdk_lpg.Tarife, list[str]]:
-    """Servisten okur; EPDK'nın sorgu sayfasına ancak taşınacak fiyat eskidiyse gider."""
-    if epdk_lpg.sayfa_gerekli(onceki, now_utc()):
+    """LPG kaynaklarını ancak taşınacak fiyat eskidiyse okur; yeniyse önceki yayından taşınır."""
+    if epdk_lpg.okuma_gerekli(onceki, now_utc()):
         return epdk_lpg.tarifeyi_oku()
-    return epdk_lpg.tarifeyi_oku(yedek=lambda *_: {})
+    return {}, []
 
 
 def main(argv: list[str] | None = None, istemci=None, lpg_oku=_lpg_oku) -> int:
